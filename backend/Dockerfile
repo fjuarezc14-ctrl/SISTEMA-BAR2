@@ -34,7 +34,6 @@ EXPOSE 8080
 # TZ: zona horaria del bar por defecto (docker-compose la sobrescribe con APP_TIMEZONE)
 ENV TZ=America/Lima \
     SPRING_PROFILES_ACTIVE=prod \
-    SPRING_DATASOURCE_URL=jdbc:sqlite:/app/data/jaranabar.db \
     SERVER_PORT=8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \

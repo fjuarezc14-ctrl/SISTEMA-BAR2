@@ -64,8 +64,6 @@ public class SecurityConfig {
                     .referrerPolicy(r -> r.policy(org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
             .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
-                    // Documentación interactiva Swagger / OpenAPI 3
-                    .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
                     // Rutas públicas de autenticación (Login usuario/pass y PIN); registro solo ADMIN
                     .requestMatchers("/api/auth/login", "/api/auth/pin-login").permitAll()
                     .requestMatchers("/api/auth/register").hasRole("ADMIN")

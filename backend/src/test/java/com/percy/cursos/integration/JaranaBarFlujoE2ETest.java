@@ -20,7 +20,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
  * Pruebas de integración E2E completas para JaranaBar:
- * Cubre autenticación, PIN con Rate Limiting, Swagger, Carta, Mesas, Comandas, KDS, Caja, Venta y Arqueo Ciego.
+ * Cubre autenticación, PIN con Rate Limiting, Carta, Mesas, Comandas, KDS, Caja, Venta y Arqueo Ciego.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -163,14 +163,6 @@ class JaranaBarFlujoE2ETest {
                 .content("{\"pin\":\"2222\"}"))
                 .andExpect(status().isTooManyRequests())
                 .andExpect(jsonPath("$.status").value(429));
-    }
-
-    @Test
-    @DisplayName("5. Documentación interactiva Swagger / OpenAPI es pública")
-    void testSwaggerDocsPublico() throws Exception {
-        mvc.perform(get("/v3/api-docs"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.openapi").exists());
     }
 
     @Test

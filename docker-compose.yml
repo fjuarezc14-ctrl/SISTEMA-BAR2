@@ -1,35 +1,60 @@
-name: jaranabar
+name: bar-v4
 
 services:
-  backend:
+  bar-database:
+    image: postgres:16-alpine
+    container_name: bar-database
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME:-jaranabar}
+      POSTGRES_USER: ${DB_USER:-jaranabar}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?Debe definir DB_PASSWORD en el archivo .env}
+      TZ: ${APP_TIMEZONE:-America/Lima}
+    ports:
+      - "127.0.0.1:${DB_PORT:-9182}:5432"
+    volumes:
+      - bar_v4_postgres_data:/var/lib/postgresql/data
+    networks:
+      - bar-v4-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-jaranabar} -d ${DB_NAME:-jaranabar}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  bar-backend:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    image: jaranabar-backend:1.0.0
-    container_name: jaranabar-backend
+    image: bar-v4-backend:1.0.0
+    container_name: bar-backend
     restart: unless-stopped
+    depends_on:
+      bar-database:
+        condition: service_healthy
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       # Zona horaria del bar: el backend guarda fechas sin zona (LocalDateTime) y el navegador las
       # interpreta en hora local; en UTC el KDS marcaba "Hace 0 min" y las horas salían +5 h
       TZ: ${APP_TIMEZONE:-America/Lima}
       SERVER_PORT: 8080
-      SPRING_DATASOURCE_URL: jdbc:sqlite:/app/data/jaranabar.db
+      SPRING_DATASOURCE_URL: jdbc:postgresql://bar-database:5432/${DB_NAME:-jaranabar}
+      SPRING_DATASOURCE_USERNAME: ${DB_USER:-jaranabar}
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Debe definir DB_PASSWORD en el archivo .env}
       JWT_SECRET: ${JWT_SECRET:?Debe definir JWT_SECRET en el archivo .env}
-      CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:-http://localhost:8081,http://localhost:4200}
+      CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:-http://localhost:9181,http://localhost:4200}
       APP_SEED_USERS: ${APP_SEED_USERS:-true}
       # Solo se usan si la BD no tiene usuarios (primer despliegue)
       APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
       APP_ADMIN_PIN: ${APP_ADMIN_PIN:-}
       APP_SEED_DEMO: ${APP_SEED_DEMO:-false}
-    # Solo accesible desde el propio servidor: el tráfico público entra por Nginx (frontend),
+    # Solo accesible desde el propio servidor: el tráfico público entra por Nginx (bar-frontend),
     # que fija X-Forwarded-For con la IP real; exponerlo permitiría falsificar la IP y evadir el bloqueo de PIN
     ports:
-      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
-    volumes:
-      - jaranabar_sqlite_data:/app/data
+      - "127.0.0.1:${BACKEND_PORT:-9180}:8080"
     networks:
-      - jaranabar-net
+      - bar-v4-net
     healthcheck:
       test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v1/categorias > /dev/null || exit 1"]
       interval: 20s
@@ -37,20 +62,20 @@ services:
       retries: 5
       start_period: 25s
 
-  frontend:
+  bar-frontend:
     build:
       context: ./frontend
-      dockerfile: Dockerfile
-    image: jaranabar-frontend:1.0.0
-    container_name: jaranabar-frontend
+      dockerfile: Dockerfile.multistage
+    image: bar-v4-frontend:1.0.0
+    container_name: bar-frontend
     restart: unless-stopped
     depends_on:
-      backend:
+      bar-backend:
         condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-8081}:80"
+      - "${FRONTEND_PORT:-9181}:80"
     networks:
-      - jaranabar-net
+      - bar-v4-net
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
       interval: 20s
@@ -59,10 +84,10 @@ services:
       start_period: 10s
 
 volumes:
-  jaranabar_sqlite_data:
-    name: jaranabar_sqlite_data
+  bar_v4_postgres_data:
+    name: bar_v4_postgres_data
 
 networks:
-  jaranabar-net:
-    name: jaranabar-net
+  bar-v4-net:
+    name: bar-v4-net
     driver: bridge

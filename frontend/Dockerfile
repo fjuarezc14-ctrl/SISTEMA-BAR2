@@ -5,7 +5,7 @@
 # ==========================================================
 FROM nginx:1.27-alpine
 
-# Configuración de Nginx (SPA Angular + proxy inverso /api y Swagger -> backend:8080)
+# Configuración de Nginx (SPA Angular + proxy inverso /api -> bar-backend:8080)
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 # Copiar compilado de producción de Angular (@angular/build:application)
