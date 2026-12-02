@@ -30,6 +30,8 @@ export const routes: Routes = [
     },
   },
   { path: 'login', component: Login },
+  // Kiosco público de autopedido por QR en mesa (sin barra lateral ni autenticación)
+  { path: 'kiosk/:qrToken', loadComponent: () => import('./pages/kiosk/kiosk').then((m) => m.Kiosk) },
   // Panel Ejecutivo financiero: exclusivo del Administrador
   { path: 'dashboard', component: Dashboard, canActivate: [authGuard, adminGuard] },
   { path: 'mesas', component: Mesas, canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])] },

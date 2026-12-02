@@ -18,7 +18,7 @@ export class App implements OnInit, OnDestroy {
   protected tema = inject(TemaService);
   private router = inject(Router);
 
-  // URL actual: en /login se oculta la barra superior y el marco de <main>
+  // URL actual: en rutas públicas (/login, /kiosk, /reservar) se oculta la barra del personal
   private urlActual = toSignal(
     this.router.events.pipe(
       filter((e): e is NavigationEnd => e instanceof NavigationEnd),
@@ -26,7 +26,10 @@ export class App implements OnInit, OnDestroy {
     ),
     { initialValue: this.router.url }
   );
-  esLogin = computed(() => (this.urlActual() ?? '').startsWith('/login'));
+  esLogin = computed(() => {
+    const url = this.urlActual() ?? '';
+    return url.startsWith('/login') || url.startsWith('/kiosk') || url.startsWith('/reservar');
+  });
 
   // Menú lateral como cajón en celular: se cierra al navegar y bloquea el scroll de fondo mientras está abierto
   menuAbierto = signal<boolean>(false);

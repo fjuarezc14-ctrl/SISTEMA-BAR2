@@ -1,7 +1,9 @@
 package com.percy.cursos.service;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.dto.MesaDTO;
@@ -10,8 +12,11 @@ import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.DetallePedido;
 import com.percy.cursos.model.Mesa;
 import com.percy.cursos.model.Pedido;
+import com.percy.cursos.model.TableSessionStatus;
 import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.PedidoRepository;
+import com.percy.cursos.repository.QrOrderPaymentRepository;
+import com.percy.cursos.repository.TableSessionRepository;
 
 @Service
 @Transactional
@@ -19,10 +24,18 @@ public class MesaService {
 
     private final MesaRepository mesaRepository;
     private final PedidoRepository pedidoRepository;
+    private final TableSessionRepository tableSessionRepository;
+    private final QrOrderPaymentRepository qrOrderPaymentRepository;
 
-    public MesaService(MesaRepository mesaRepository, PedidoRepository pedidoRepository) {
+    public MesaService(
+            MesaRepository mesaRepository,
+            PedidoRepository pedidoRepository,
+            TableSessionRepository tableSessionRepository,
+            QrOrderPaymentRepository qrOrderPaymentRepository) {
         this.mesaRepository = mesaRepository;
         this.pedidoRepository = pedidoRepository;
+        this.tableSessionRepository = tableSessionRepository;
+        this.qrOrderPaymentRepository = qrOrderPaymentRepository;
     }
 
     @Transactional(readOnly = true)
@@ -110,13 +123,22 @@ public class MesaService {
         return mesaRepository.save(mesa);
     }
 
-    // Liberación manual: se rechaza si la mesa aún tiene una comanda sin pagar ni anular
+    // Liberación manual: se rechaza si la mesa aún tiene una comanda sin pagar o pagos QR sin liquidar
     public Mesa liberarMesa(Integer id) {
         Mesa mesa = obtenerPorId(id);
         if (pedidoRepository.findActivoPorMesa(id).isPresent()) {
             throw new ConflictException("La " + mesa.getNumeroMesa()
                     + " tiene una comanda sin cobrar. Cóbrala o cancélala antes de liberar la mesa");
         }
+        tableSessionRepository.findCurrentByMesaId(id).ifPresent(session -> {
+            if (qrOrderPaymentRepository.hasPendingSettlementInSession(session.getId())) {
+                throw new ConflictException("La " + mesa.getNumeroMesa()
+                        + " tiene órdenes QR pendientes de cobro o verificación");
+            }
+            session.setStatus(TableSessionStatus.CLOSED);
+            session.setClosedAt(LocalDateTime.now());
+            tableSessionRepository.save(session);
+        });
         mesa.setEstado("LIBRE");
         return mesaRepository.save(mesa);
     }
@@ -124,7 +146,24 @@ public class MesaService {
     // Liberación interna tras el cobro de la cuenta (el pedido ya está PAGADO)
     public Mesa liberarMesaForzado(Integer id) {
         Mesa mesa = obtenerPorId(id);
+        tableSessionRepository.findCurrentByMesaId(id).ifPresent(session -> {
+            session.setStatus(TableSessionStatus.CLOSED);
+            session.setClosedAt(LocalDateTime.now());
+            tableSessionRepository.save(session);
+        });
         mesa.setEstado("LIBRE");
+        return mesaRepository.save(mesa);
+    }
+
+    public Mesa toggleQrEnabled(Integer id, boolean enabled) {
+        Mesa mesa = obtenerPorId(id);
+        mesa.setQrEnabled(enabled);
+        return mesaRepository.save(mesa);
+    }
+
+    public Mesa regenerateQrToken(Integer id) {
+        Mesa mesa = obtenerPorId(id);
+        mesa.setQrToken(UUID.randomUUID().toString());
         return mesaRepository.save(mesa);
     }
 

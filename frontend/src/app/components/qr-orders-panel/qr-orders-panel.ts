@@ -1,0 +1,208 @@
+import { CommonModule } from '@angular/common';
+import { Component, computed, inject, input, OnDestroy, OnInit, output, signal } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { forkJoin } from 'rxjs';
+import { extraerErrorApi } from '../../models/api-error';
+import { QrOrderSummary, TableSession } from '../../models/kiosk.model';
+import { AuthService } from '../../services/auth.service';
+import { NotificacionService } from '../../services/notificacion.service';
+import { QrOperationsService } from '../../services/qr-operations.service';
+import { SecureImageService } from '../../services/secure-image.service';
+
+@Component({
+  selector: 'app-qr-orders-panel',
+  imports: [CommonModule, FormsModule],
+  templateUrl: './qr-orders-panel.html',
+  styleUrl: './qr-orders-panel.css',
+})
+export class QrOrdersPanel implements OnInit, OnDestroy {
+  mode = input<'WAITER' | 'CASHIER'>('WAITER');
+  updated = output<void>();
+
+  protected auth = inject(AuthService);
+  private qrOps = inject(QrOperationsService);
+  private secureImage = inject(SecureImageService);
+  private notif = inject(NotificacionService);
+
+  sessions = signal<TableSession[]>([]);
+  orders = signal<QrOrderSummary[]>([]);
+  busyId = signal<number | null>(null);
+
+  // Modal visor de captura de comprobante (descarga con JWT como blob)
+  receiptModalUrl = signal<string | null>(null);
+  receiptModalTitle = signal<string>('');
+  loadingReceipt = signal<boolean>(false);
+
+  // Modal de rechazo con motivo obligatorio
+  rejectTarget = signal<QrOrderSummary | null>(null);
+  rejectReason = signal<string>('');
+
+  private pollTimer?: ReturnType<typeof setInterval>;
+
+  unclaimedSessions = computed(() =>
+    this.sessions().filter((s) => s.status === 'WAITING_WAITER')
+  );
+
+  visibleOrders = computed(() => {
+    const list = this.orders();
+    if (this.mode() === 'CASHIER') {
+      return list.filter(
+        (o) =>
+          o.paymentStatus === 'PENDING_DIGITAL_VERIFY' ||
+          o.paymentStatus === 'COLLECTED_BY_WAITER'
+      );
+    }
+    return list;
+  });
+
+  ngOnInit(): void {
+    this.refresh();
+    this.pollTimer = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        this.refresh();
+      }
+    }, 6000);
+  }
+
+  ngOnDestroy(): void {
+    if (this.pollTimer) clearInterval(this.pollTimer);
+    this.secureImage.revoke(this.receiptModalUrl());
+  }
+
+  refresh(): void {
+    forkJoin({
+      sessions: this.qrOps.listActiveSessions(),
+      orders: this.qrOps.listPendingOrders(),
+    }).subscribe({
+      next: ({ sessions, orders }) => {
+        this.sessions.set(sessions);
+        this.orders.set(orders);
+      },
+    });
+  }
+
+  claimTable(session: TableSession): void {
+    if (this.busyId()) return;
+    this.busyId.set(session.id);
+    this.qrOps.claimSession(session.id).subscribe({
+      next: () => {
+        this.busyId.set(null);
+        this.notif.mostrar(`Ahora atiendes ${session.tableNumber}`, 'exito');
+        this.refresh();
+        this.updated.emit();
+      },
+      error: (err) => {
+        this.busyId.set(null);
+        this.showApiError(err, 'No se pudo reclamar la mesa');
+        this.refresh();
+      },
+    });
+  }
+
+  verifyDigital(order: QrOrderSummary): void {
+    if (this.busyId()) return;
+    this.busyId.set(order.qrPaymentId);
+    this.qrOps.verifyDigital(order.qrPaymentId).subscribe({
+      next: () => {
+        this.busyId.set(null);
+        this.notif.mostrar(`Pago digital confirmado · Orden #${order.orderId} enviada a preparación`, 'exito');
+        this.refresh();
+        this.updated.emit();
+      },
+      error: (err) => {
+        this.busyId.set(null);
+        this.showApiError(err, 'No se pudo confirmar el pago digital');
+      },
+    });
+  }
+
+  collectCash(order: QrOrderSummary): void {
+    if (this.busyId()) return;
+    this.busyId.set(order.qrPaymentId);
+    this.qrOps.collectCash(order.qrPaymentId).subscribe({
+      next: () => {
+        this.busyId.set(null);
+        this.notif.mostrar(`Cobro en mesa confirmado · Orden #${order.orderId} enviada a preparación`, 'exito');
+        this.refresh();
+        this.updated.emit();
+      },
+      error: (err) => {
+        this.busyId.set(null);
+        this.showApiError(err, 'No se pudo confirmar el cobro');
+      },
+    });
+  }
+
+  settleCash(order: QrOrderSummary): void {
+    if (this.busyId()) return;
+    this.busyId.set(order.qrPaymentId);
+    this.qrOps.settleCash(order.qrPaymentId).subscribe({
+      next: () => {
+        this.busyId.set(null);
+        this.notif.mostrar(`Orden #${order.orderId} liquidada en tu turno de caja`, 'exito');
+        this.refresh();
+        this.updated.emit();
+      },
+      error: (err) => {
+        this.busyId.set(null);
+        this.showApiError(err, 'No se pudo liquidar en caja');
+      },
+    });
+  }
+
+  openReceipt(order: QrOrderSummary): void {
+    if (!order.receiptUrl) return;
+    this.secureImage.revoke(this.receiptModalUrl());
+    this.receiptModalUrl.set(null);
+    this.receiptModalTitle.set(
+      `${order.tableNumber} · Orden #${order.orderId} · Op: ${order.operationCode ?? '—'}`
+    );
+    this.loadingReceipt.set(true);
+    this.secureImage.loadObjectUrl(order.receiptUrl).subscribe({
+      next: (objUrl) => {
+        this.receiptModalUrl.set(objUrl);
+        this.loadingReceipt.set(false);
+      },
+      error: () => {
+        this.loadingReceipt.set(false);
+        this.notif.mostrar('No se pudo cargar la captura del comprobante', 'error');
+      },
+    });
+  }
+
+  closeReceipt(): void {
+    this.secureImage.revoke(this.receiptModalUrl());
+    this.receiptModalUrl.set(null);
+    this.loadingReceipt.set(false);
+  }
+
+  openReject(order: QrOrderSummary): void {
+    this.rejectTarget.set(order);
+    this.rejectReason.set('');
+  }
+
+  confirmReject(): void {
+    const target = this.rejectTarget();
+    const reason = this.rejectReason().trim();
+    if (!target || !reason) return;
+    this.busyId.set(target.qrPaymentId);
+    this.qrOps.rejectOrder(target.qrPaymentId, reason).subscribe({
+      next: () => {
+        this.busyId.set(null);
+        this.rejectTarget.set(null);
+        this.notif.mostrar(`Orden #${target.orderId} rechazada`, 'exito');
+        this.refresh();
+        this.updated.emit();
+      },
+      error: (err) => {
+        this.busyId.set(null);
+        this.showApiError(err, 'No se pudo rechazar la orden');
+      },
+    });
+  }
+
+  private showApiError(err: any, fallback: string): void {
+    const msg = extraerErrorApi(err, fallback);
+    if (msg) this.notif.mostrar(msg, 'error');
+  }
+}

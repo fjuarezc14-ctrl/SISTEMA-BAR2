@@ -34,8 +34,17 @@ public class Pedido {
     private Mesa mesa;
 
     @ManyToOne
-    @JoinColumn(name = "usuario_id", nullable = false)
+    @JoinColumn(name = "usuario_id", nullable = true)
     private Usuario usuario;
+
+    // Sesión de mesa asociada (permite agrupar múltiples órdenes QR bajo un mismo mozo)
+    @ManyToOne
+    @JoinColumn(name = "table_session_id", nullable = true)
+    private TableSession tableSession;
+
+    // Origen del pedido: STAFF (mesero/cajero), QR_TABLE (autopedido), QUICK_SALE
+    @Column(name = "order_source", length = 20)
+    private String orderSource = "STAFF";
 
     @Column(name = "fecha_hora_apertura", nullable = false)
     private LocalDateTime fechaHoraApertura;
@@ -125,4 +134,10 @@ public class Pedido {
 
     public List<DetallePedido> getDetalles() { return detalles; }
     public void setDetalles(List<DetallePedido> detalles) { this.detalles = detalles; }
+
+    public TableSession getTableSession() { return tableSession; }
+    public void setTableSession(TableSession tableSession) { this.tableSession = tableSession; }
+
+    public String getOrderSource() { return orderSource != null ? orderSource : "STAFF"; }
+    public void setOrderSource(String orderSource) { this.orderSource = orderSource; }
 }

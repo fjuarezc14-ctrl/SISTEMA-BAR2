@@ -1,5 +1,6 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ConfirmacionPin, ModalPinAdmin } from '../../components/modal-pin-admin/modal-pin-admin';
+import { QrOrdersPanel } from '../../components/qr-orders-panel/qr-orders-panel';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -24,7 +25,7 @@ interface ItemCarrito {
 
 @Component({
   selector: 'app-comandas',
-  imports: [CommonModule, FormsModule, ModalPinAdmin],
+  imports: [CommonModule, FormsModule, ModalPinAdmin, QrOrdersPanel],
   templateUrl: './comandas.html',
   styleUrl: './comandas.css',
 })

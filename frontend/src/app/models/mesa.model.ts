@@ -3,6 +3,8 @@ export interface Mesa {
   numeroMesa: string;
   capacidad: number;
   estado: 'LIBRE' | 'OCUPADA' | 'PIDIENDO_CUENTA' | string;
+  qrToken?: string;
+  qrEnabled?: boolean;
 }
 
 export interface MesaDTO {

@@ -1,0 +1,140 @@
+@if (unclaimedSessions().length > 0 || visibleOrders().length > 0) {
+  <section class="qr-panel">
+    <div class="qr-panel-head">
+      <h3>📱 Pedidos QR en Mesa</h3>
+      <button type="button" class="btn-sm" (click)="refresh()">↻ Actualizar</button>
+    </div>
+
+    @if (mode() === 'WAITER' && unclaimedSessions().length > 0) {
+      <div class="bolsa-mozos">
+        <span class="bolsa-titulo">Mesas esperando atención ({{ unclaimedSessions().length }})</span>
+        <div class="bolsa-grid">
+          @for (s of unclaimedSessions(); track s.id) {
+            <div class="bolsa-card" [class.urgente]="s.waitingMinutes >= 2">
+              <div>
+                <strong>{{ s.tableNumber }}</strong>
+                <small>
+                  {{ s.pendingQrOrdersCount }} orden(es) · hace {{ s.waitingMinutes }} min
+                  @if (s.waitingMinutes >= 2) { · ⚠ Demora }
+                </small>
+              </div>
+              <button
+                type="button"
+                class="btn-primario btn-sm"
+                [disabled]="busyId() === s.id"
+                (click)="claimTable(s)">
+                Atender Mesa
+              </button>
+            </div>
+          }
+        </div>
+      </div>
+    }
+
+    @if (visibleOrders().length > 0) {
+      <div class="qr-orders-grid">
+        @for (o of visibleOrders(); track o.qrPaymentId) {
+          <article class="qr-order-card">
+            <div class="qr-order-top">
+              <div>
+                <strong>{{ o.tableNumber }} · Orden #{{ o.orderId }}</strong>
+                <span class="qr-chip-waiter">
+                  {{ o.assignedWaiterName ? 'Mozo: ' + o.assignedWaiterName : 'Sin mozo asignado' }}
+                </span>
+              </div>
+              <span class="qr-badge" [attr.data-status]="o.paymentStatus">
+                @if (o.paymentStatus === 'PENDING_DIGITAL_VERIFY') { Verificar Digital }
+                @else if (o.paymentStatus === 'PENDING_WAITER_CASH') { Cobrar en Mesa }
+                @else if (o.paymentStatus === 'COLLECTED_BY_WAITER') { Por Liquidar en Caja }
+              </span>
+            </div>
+
+            <ul class="qr-items">
+              @for (it of o.items; track $index) {
+                <li>{{ it.quantity }}× {{ it.productName }} @if (it.notes) { <small>({{ it.notes }})</small> }</li>
+              }
+            </ul>
+
+            <div class="qr-meta">
+              <span>Total: <strong>S/ {{ o.totalAmount | number:'1.2-2' }}</strong> ({{ o.paymentMode }})</span>
+              @if (o.digitalChannel) {
+                <span>{{ o.digitalChannel }} S/ {{ o.digitalAmount | number:'1.2-2' }} · Op: <strong>{{ o.operationCode }}</strong> · {{ o.payerName }}</span>
+              }
+              @if (o.cashAmount > 0) {
+                <span>Efectivo: <strong>S/ {{ o.cashAmount | number:'1.2-2' }}</strong> @if (o.collectedByName) { (cobró {{ o.collectedByName }}) }</span>
+              }
+            </div>
+
+            <div class="qr-actions">
+              @if (o.receiptUrl) {
+                <button type="button" class="btn-sm" (click)="openReceipt(o)">🖼 Ver Captura</button>
+              }
+              @if (o.paymentStatus === 'PENDING_DIGITAL_VERIFY') {
+                <button type="button" class="btn-exito btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="verifyDigital(o)">
+                  ✓ Confirmar Pago
+                </button>
+                <button type="button" class="btn-peligro btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="openReject(o)">
+                  ✕ Rechazar
+                </button>
+              }
+              @if (o.paymentStatus === 'PENDING_WAITER_CASH' && (auth.esMesero() || auth.esAdmin())) {
+                <button type="button" class="btn-exito btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="collectCash(o)">
+                  💵 Confirmar Cobro
+                </button>
+                <button type="button" class="btn-peligro btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="openReject(o)">
+                  ✕ Rechazar
+                </button>
+              }
+              @if (o.paymentStatus === 'COLLECTED_BY_WAITER' && (auth.esCajero() || auth.esAdmin())) {
+                <button type="button" class="btn-primario btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="settleCash(o)">
+                  🏦 Liquidar en Caja
+                </button>
+              }
+            </div>
+          </article>
+        }
+      </div>
+    }
+  </section>
+}
+
+@if (loadingReceipt() || receiptModalUrl()) {
+  <div class="qr-modal-bg" (click)="closeReceipt()">
+    <div class="qr-modal-box" (click)="$event.stopPropagation()">
+      <div class="qr-modal-head">
+        <strong>{{ receiptModalTitle() }}</strong>
+        <button type="button" (click)="closeReceipt()">×</button>
+      </div>
+      <div class="qr-modal-body">
+        @if (loadingReceipt()) {
+          <p>Cargando captura...</p>
+        } @else if (receiptModalUrl(); as imgUrl) {
+          <img [src]="imgUrl" alt="Captura de comprobante" class="qr-receipt-full" />
+        }
+      </div>
+    </div>
+  </div>
+}
+
+@if (rejectTarget(); as target) {
+  <div class="qr-modal-bg" (click)="rejectTarget.set(null)">
+    <div class="qr-modal-box" (click)="$event.stopPropagation()">
+      <div class="qr-modal-head">
+        <strong>Rechazar Orden #{{ target.orderId }} ({{ target.tableNumber }})</strong>
+        <button type="button" (click)="rejectTarget.set(null)">×</button>
+      </div>
+      <div class="qr-modal-body">
+        <label class="campo-rechazo">
+          <span>Motivo del rechazo *</span>
+          <input type="text" maxlength="200" placeholder="Ej. Comprobante no figura en cuenta" [ngModel]="rejectReason()" (ngModelChange)="rejectReason.set($event)" />
+        </label>
+        <div class="qr-actions">
+          <button type="button" class="btn-sm" (click)="rejectTarget.set(null)">Cancelar</button>
+          <button type="button" class="btn-peligro btn-sm" [disabled]="!rejectReason().trim()" (click)="confirmReject()">
+            Confirmar Rechazo
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+}

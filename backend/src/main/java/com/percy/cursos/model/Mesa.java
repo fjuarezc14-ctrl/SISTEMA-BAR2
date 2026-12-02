@@ -1,10 +1,12 @@
 package com.percy.cursos.model;
 
+import java.util.UUID;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
+import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 /**
@@ -27,6 +29,24 @@ public class Mesa {
     @Column(nullable = false, length = 20)
     private String estado = "LIBRE";
 
+    // Token único para el código QR físico de la mesa y bandera de habilitación de autopedido
+    // (sin unique=true en DDL para compatibilidad con ALTER TABLE en SQLite)
+    @Column(name = "qr_token", length = 64)
+    private String qrToken;
+
+    @Column(name = "qr_enabled")
+    private Boolean qrEnabled = Boolean.TRUE;
+
+    @PrePersist
+    public void prePersist() {
+        if (this.qrToken == null || this.qrToken.isBlank()) {
+            this.qrToken = UUID.randomUUID().toString();
+        }
+        if (this.qrEnabled == null) {
+            this.qrEnabled = Boolean.TRUE;
+        }
+    }
+
     public Mesa() {}
 
     public Mesa(String numeroMesa, Integer capacidad, String estado) {
@@ -46,4 +66,10 @@ public class Mesa {
 
     public String getEstado() { return estado; }
     public void setEstado(String estado) { this.estado = estado; }
+
+    public String getQrToken() { return qrToken; }
+    public void setQrToken(String qrToken) { this.qrToken = qrToken; }
+
+    public boolean isQrEnabled() { return qrEnabled == null || qrEnabled; }
+    public void setQrEnabled(Boolean qrEnabled) { this.qrEnabled = qrEnabled; }
 }

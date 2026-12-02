@@ -1,17 +1,20 @@
 package com.percy.cursos.service;
 
 import java.util.List;
+import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.model.CashRegister;
 import com.percy.cursos.model.DigitalPaymentChannel;
+import com.percy.cursos.model.Mesa;
 import com.percy.cursos.model.Pago;
 import com.percy.cursos.model.PaymentMethodSetting;
 import com.percy.cursos.model.TurnoCaja;
 import com.percy.cursos.model.Venta;
 import com.percy.cursos.repository.CashRegisterRepository;
+import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.PaymentMethodSettingRepository;
 import com.percy.cursos.repository.TurnoCajaRepository;
 import com.percy.cursos.repository.VentaRepository;
@@ -43,16 +46,19 @@ public class CashRegisterBootstrapService {
     private final PaymentMethodSettingRepository paymentMethodSettingRepository;
     private final TurnoCajaRepository turnoCajaRepository;
     private final VentaRepository ventaRepository;
+    private final MesaRepository mesaRepository;
 
     public CashRegisterBootstrapService(
             CashRegisterRepository cashRegisterRepository,
             PaymentMethodSettingRepository paymentMethodSettingRepository,
             TurnoCajaRepository turnoCajaRepository,
-            VentaRepository ventaRepository) {
+            VentaRepository ventaRepository,
+            MesaRepository mesaRepository) {
         this.cashRegisterRepository = cashRegisterRepository;
         this.paymentMethodSettingRepository = paymentMethodSettingRepository;
         this.turnoCajaRepository = turnoCajaRepository;
         this.ventaRepository = ventaRepository;
+        this.mesaRepository = mesaRepository;
     }
 
     /** Punto de entrada único invocado desde DataInitializer. */
@@ -61,6 +67,7 @@ public class CashRegisterBootstrapService {
         ensureDefaultRegisters();
         ensurePaymentMethodSettings();
         migrateLegacyShiftsAndSales();
+        ensureTableQrTokens();
     }
 
     // 1. Cajas iniciales: solo se crean las que no existen (no pisa cambios del Administrador)
@@ -107,6 +114,22 @@ public class CashRegisterBootstrapService {
         if (!legacySales.isEmpty()) {
             ventaRepository.saveAll(legacySales);
             log.info("event=legacy_sales_migrated count={}", legacySales.size());
+        }
+    }
+
+    // 4. Asigna token QR único a mesas existentes que no lo tengan todavía
+    private void ensureTableQrTokens() {
+        List<Mesa> mesas = mesaRepository.findAll();
+        int updated = 0;
+        for (Mesa mesa : mesas) {
+            if (mesa.getQrToken() == null || mesa.getQrToken().isBlank()) {
+                mesa.setQrToken(UUID.randomUUID().toString());
+                mesaRepository.save(mesa);
+                updated++;
+            }
+        }
+        if (updated > 0) {
+            log.info("event=table_qr_tokens_backfilled count={}", updated);
         }
     }
 }

@@ -84,10 +84,28 @@ public class TurnoCajaService {
     // Consultas de turnos
     // ---------------------------------------------------------------------------------------------
 
-    /** Turno abierto del operador, si existe. */
+    /** Turno físico abierto del operador, si existe (excluye el canal virtual CAJA-DIGITAL). */
     @Transactional(readOnly = true)
     public Optional<TurnoCaja> findOpenShiftForUser(Usuario user) {
-        return turnoCajaRepository.findOpenByUserId(user.getId()).stream().findFirst();
+        return turnoCajaRepository.findOpenByUserId(user.getId()).stream()
+                .filter(t -> t.getCashRegister() == null || !t.getCashRegister().isVirtualChannel())
+                .findFirst();
+    }
+
+    /**
+     * Obtiene o abre automáticamente el turno del canal virtual CAJA-DIGITAL
+     * para registrar pagos 100% digitales verificados desde QR sin bloquear cajas físicas.
+     */
+    public TurnoCaja getOrOpenDigitalChannelShift(Usuario operator) {
+        CashRegister digitalRegister = cashRegisterRepository.findByCode(CashRegisterBootstrapService.DIGITAL_REGISTER_CODE)
+                .orElseThrow(() -> new ResourceNotFoundException("No existe el canal digital " + CashRegisterBootstrapService.DIGITAL_REGISTER_CODE));
+        return turnoCajaRepository.findOpenByCashRegisterId(digitalRegister.getId()).stream()
+                .findFirst()
+                .orElseGet(() -> {
+                    TurnoCaja shift = turnoCajaRepository.saveAndFlush(new TurnoCaja(operator, digitalRegister, BigDecimal.ZERO));
+                    log.info("event=digital_channel_shift_opened shiftId={} operator={}", shift.getId(), operator.getUsername());
+                    return shift;
+                });
     }
 
     /** Turno abierto del operador o 409 si no tiene uno (requisito para cobrar). */

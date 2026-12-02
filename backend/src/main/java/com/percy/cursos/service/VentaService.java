@@ -194,6 +194,56 @@ public class VentaService {
     }
 
     /**
+     * Registra un comprobante Venta + Pagos para una orden QR verificada o liquidada,
+     * reutilizando el correlativo, cálculo de IGV y acumulados del turno indicado.
+     */
+    public Venta recordQrOrderSale(Pedido pedido, TurnoCaja turno, Usuario operator, List<ItemPagoRequest> pagos) {
+        if (pagos == null || pagos.isEmpty()) {
+            throw new ConflictException("Debe registrar al menos un método de pago para liquidar la orden QR");
+        }
+        BigDecimal totalAdeudado = pedido.getTotalAcumulado();
+        BigDecimal totalPagado = pagos.stream()
+                .map(ItemPagoRequest::getMontoPagado)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        if (totalPagado.compareTo(totalAdeudado) != 0) {
+            throw new ConflictException("El total pagado no coincide con el total de la orden QR");
+        }
+
+        CobrarVentaRequest req = new CobrarVentaRequest();
+        req.setTipoComprobante("TICKET_VENTA");
+        req.setNombreCliente(pedido.getReferenciaCliente());
+        Venta venta = comprobanteFactory.crear("TICKET_VENTA", req, totalAdeudado);
+
+        Integer ultimoNum = ventaRepository.findUltimoCorrelativo(venta.getSerieComprobante());
+        venta.setNumeroComprobante(String.format("%08d", ultimoNum + 1));
+        venta.setPedido(pedido);
+        venta.setUsuario(operator);
+        venta.setTurnoCaja(turno);
+        venta.setCashRegister(turno.getCashRegister());
+        venta.setFechaHoraEmision(LocalDateTime.now());
+        venta.setTotalVenta(totalAdeudado);
+
+        BigDecimal subtotal = totalAdeudado.divide(new BigDecimal("1.18"), 2, RoundingMode.HALF_UP);
+        venta.setSubtotal(subtotal);
+        venta.setIgv(totalAdeudado.subtract(subtotal));
+
+        for (DetallePedido dp : pedido.getDetalles()) {
+            venta.addDetalle(new DetalleVenta(dp.getProducto(), dp.getCantidad(), dp.getPrecioUnitario()));
+        }
+
+        for (ItemPagoRequest pr : pagos) {
+            BigDecimal recibido = pr.getMontoRecibido() != null ? pr.getMontoRecibido() : pr.getMontoPagado();
+            BigDecimal vuelto = "EFECTIVO".equalsIgnoreCase(pr.getMetodoPago())
+                    ? recibido.subtract(pr.getMontoPagado()).max(BigDecimal.ZERO)
+                    : BigDecimal.ZERO;
+            venta.addPago(new Pago(turno, pr.getMetodoPago().toUpperCase(), pr.getMontoPagado(), recibido, vuelto, pr.getReferenciaOperacion()));
+            turnoCajaService.acumularVentaEnTurno(turno, pr.getMetodoPago(), pr.getMontoPagado());
+        }
+
+        return ventaRepository.save(venta);
+    }
+
+    /**
      * Anula un comprobante emitido con PIN de Administrador: devuelve el stock, descuenta los pagos
      * del turno abierto, marca la comanda como ANULADO y deja la anulación en la bitácora de auditoría.
      * Solo se permite mientras siga abierto el turno en que se cobró (un turno cerrado ya fue arqueado).

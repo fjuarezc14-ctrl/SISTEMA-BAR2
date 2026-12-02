@@ -3,6 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Comprobante } from '../../components/comprobante/comprobante';
+import { QrOrdersPanel } from '../../components/qr-orders-panel/qr-orders-panel';
 import { extraerErrorApi } from '../../models/api-error';
 import { Categoria } from '../../models/categoria.model';
 import { Mesa } from '../../models/mesa.model';
@@ -43,7 +44,7 @@ const PATRON_RUC = /^(10|15|17|20)\d{9}$/;
 
 @Component({
   selector: 'app-caja',
-  imports: [CommonModule, FormsModule, RouterLink, Comprobante],
+  imports: [CommonModule, FormsModule, RouterLink, Comprobante, QrOrdersPanel],
   templateUrl: './caja.html',
   styleUrl: './caja.css',
 })

@@ -6,12 +6,14 @@ import { PanelLateral } from '../../components/panel-lateral/panel-lateral';
 import { catchError, forkJoin, of } from 'rxjs';
 import { extraerErrorApi } from '../../models/api-error';
 import { DetallePedido } from '../../models/detalle-pedido.model';
+import { TableSession } from '../../models/kiosk.model';
 import { Mesa, MesaDTO } from '../../models/mesa.model';
 import { Pedido } from '../../models/pedido.model';
 import { AuthService } from '../../services/auth.service';
 import { MesaService } from '../../services/mesa.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { PedidoService } from '../../services/pedido.service';
+import { QrOperationsService } from '../../services/qr-operations.service';
 import { VentaService } from '../../services/venta.service';
 
 const INTERVALO_VIVO_MS = 8000;
@@ -26,13 +28,22 @@ export class Mesas implements OnInit, OnDestroy {
   protected auth = inject(AuthService);
   private mesaService = inject(MesaService);
   private pedidoService = inject(PedidoService);
+  private qrOps = inject(QrOperationsService);
   private ventaService = inject(VentaService);
   private notif = inject(NotificacionService);
   private router = inject(Router);
 
-  // Mesas y comandas activas (se cargan juntas en cada sincronización)
+  // Mesas, comandas activas y sesiones QR (se cargan juntas en cada sincronización)
   mesas = signal<Mesa[]>([]);
   pedidosActivos = signal<Pedido[]>([]);
+  sesionesActivas = signal<TableSession[]>([]);
+  qrModalMesa = signal<Mesa | null>(null);
+  qrDataUrl = signal<string | null>(null);
+  qrUrlTexto = computed(() => {
+    const m = this.qrModalMesa();
+    if (!m?.qrToken) return '';
+    return `${window.location.origin}/kiosk/${m.qrToken}`;
+  });
   cargando = signal<boolean>(false);
   filtro = signal<string>('TODAS');
   private sincronizando = false;
@@ -143,6 +154,10 @@ export class Mesas implements OnInit, OnDestroy {
     return this.pedidosPorMesa().get(m.id) ?? null;
   }
 
+  sesionDe(m: Mesa): TableSession | null {
+    return this.sesionesActivas().find((s) => s.tableId === m.id) ?? null;
+  }
+
   // Unidades listas para recoger (suma de cantidades de los ítems LISTO)
   listosDeMesa(m: Mesa): number {
     return (this.pedidoDe(m)?.detalles ?? [])
@@ -183,10 +198,12 @@ export class Mesas implements OnInit, OnDestroy {
     forkJoin({
       mesas: this.mesaService.listarTodas(),
       pedidos: this.pedidoService.listarActivosEnMesas().pipe(catchError(() => of([] as Pedido[]))),
+      sesiones: this.qrOps.listActiveSessions().pipe(catchError(() => of([] as TableSession[]))),
     }).subscribe({
-      next: ({ mesas, pedidos }) => {
+      next: ({ mesas, pedidos, sesiones }) => {
         this.mesas.set(mesas);
         this.pedidosActivos.set(pedidos);
+        this.sesionesActivas.set(sesiones);
         this.sincronizando = false;
         this.cargando.set(false);
       },
@@ -398,5 +415,53 @@ export class Mesas implements OnInit, OnDestroy {
 
   private actualizarMesaEnLista(actualizada: Mesa): void {
     this.mesas.update((list) => list.map((m) => (m.id === actualizada.id ? actualizada : m)));
+  }
+
+  async abrirModalQr(mesa: Mesa): Promise<void> {
+    this.qrModalMesa.set(mesa);
+    this.qrDataUrl.set(null);
+    if (!mesa.qrToken) return;
+    const url = `${window.location.origin}/kiosk/${mesa.qrToken}`;
+    try {
+      const QRCode = (await import('qrcode')).default;
+      const dataUrl = await QRCode.toDataURL(url, { width: 280, margin: 2 });
+      this.qrDataUrl.set(dataUrl);
+    } catch {
+      this.notif.mostrar('No se pudo generar la imagen QR.');
+    }
+  }
+
+  toggleQrMesa(mesa: Mesa): void {
+    const next = !(mesa.qrEnabled ?? true);
+    this.mesaService.toggleQr(mesa.id, next).subscribe({
+      next: (actualizada) => {
+        this.actualizarMesaEnLista(actualizada);
+        this.qrModalMesa.set(actualizada);
+        this.notif.mostrar(next ? `QR activado en ${mesa.numeroMesa}` : `QR pausado en ${mesa.numeroMesa}`);
+      },
+      error: (e) => this.mostrarError(e, 'No se pudo actualizar el estado del QR.'),
+    });
+  }
+
+  regenerarQrMesa(mesa: Mesa): void {
+    this.mesaService.regenerateQr(mesa.id).subscribe({
+      next: (actualizada) => {
+        this.actualizarMesaEnLista(actualizada);
+        void this.abrirModalQr(actualizada);
+        this.notif.mostrar(`Nuevo QR generado para ${mesa.numeroMesa}`);
+      },
+      error: (e) => this.mostrarError(e, 'No se pudo regenerar el QR.'),
+    });
+  }
+
+  copiarLinkQr(): void {
+    const url = this.qrUrlTexto();
+    if (!url) return;
+    navigator.clipboard?.writeText(url);
+    this.notif.mostrar('Enlace de kiosco copiado al portapapeles.');
+  }
+
+  imprimirQr(): void {
+    window.print();
   }
 }

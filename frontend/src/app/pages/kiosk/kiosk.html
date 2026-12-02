@@ -1,0 +1,340 @@
+<div class="kiosk-page">
+  @if (loading()) {
+    <div class="kiosk-estado-centro">
+      <div class="spinner-kiosk"></div>
+      <p>Cargando carta de la mesa...</p>
+    </div>
+  } @else if (loadError()) {
+    <div class="kiosk-estado-centro tarjeta">
+      <span class="estado-emoji">🚫</span>
+      <h2>Mesa no disponible</h2>
+      <p>{{ loadError() }}</p>
+      <button type="button" class="btn-primario" (click)="loadKioskData()">Reintentar</button>
+    </div>
+  } @else if (menu(); as m) {
+    <header class="kiosk-header">
+      <div class="kiosk-brand">
+        <img src="logo.svg" alt="JaranaBar" width="36" height="36" />
+        <div>
+          <h1>{{ m.tableNumber }}</h1>
+          <span class="kiosk-sub">
+            @if (m.assignedWaiterName) {
+              Atiende: <strong>{{ m.assignedWaiterName }}</strong>
+            } @else if (m.activeSessionId) {
+              ⏳ Asignando mozo...
+            } @else {
+              Autopedido rápido en mesa
+            }
+          </span>
+        </div>
+      </div>
+
+      <div class="kiosk-header-actions">
+        <button type="button" class="btn-tema-kiosk" (click)="tema.alternar()" title="Cambiar tema">
+          {{ tema.esOscuro() ? '☀️' : '🌙' }}
+        </button>
+        <div class="kiosk-tabs">
+          <button type="button" [class.activo]="activeTab() === 'MENU'" (click)="activeTab.set('MENU')">
+            Carta
+          </button>
+          <button type="button" [class.activo]="activeTab() === 'ORDERS'" (click)="activeTab.set('ORDERS'); refreshOrders()">
+            Mis Pedidos
+            @if (orders().length > 0) {
+              <span class="badge-count">{{ orders().length }}</span>
+            }
+          </button>
+        </div>
+      </div>
+    </header>
+
+    @if (!m.qrEnabled) {
+      <div class="alerta-pausa">
+        Los pedidos por QR están pausados temporalmente en esta mesa. Solicita atención a un mozo.
+      </div>
+    }
+
+    @if (submitSuccess()) {
+      <div class="banner-exito">
+        <span>✓ {{ submitSuccess() }}</span>
+        <button type="button" (click)="submitSuccess.set(null)">×</button>
+      </div>
+    }
+
+    @if (activeTab() === 'MENU') {
+      <div class="kiosk-toolbar">
+        <input
+          type="search"
+          class="kiosk-search"
+          placeholder="Buscar trago, cerveza o piqueo..."
+          [ngModel]="searchTerm()"
+          (ngModelChange)="searchTerm.set($event)"
+        />
+        <div class="cat-pills">
+          <button type="button" [class.activo]="selectedCategoryId() === null" (click)="selectedCategoryId.set(null)">
+            Todos
+          </button>
+          @for (cat of m.categories; track cat.id) {
+            <button
+              type="button"
+              [class.activo]="selectedCategoryId() === cat.id"
+              (click)="selectedCategoryId.set(cat.id)">
+              {{ cat.name }}
+            </button>
+          }
+        </div>
+      </div>
+
+      <section class="kiosk-grid">
+        @for (p of filteredProducts(); track p.id) {
+          <article class="kiosk-card">
+            <div class="kiosk-card-info">
+              <h3>{{ p.name }}</h3>
+              <span class="kiosk-price">S/ {{ p.price | number:'1.2-2' }}</span>
+              <span class="kiosk-stock">Disponibles: {{ p.stock }}</span>
+            </div>
+
+            <div class="kiosk-card-controls">
+              @if (qtyInCart(p.id) === 0) {
+                <button
+                  type="button"
+                  class="btn-agregar"
+                  [disabled]="!m.qrEnabled"
+                  (click)="addToCart(p)">
+                  + Agregar
+                </button>
+              } @else {
+                <div class="qty-stepper">
+                  <button type="button" (click)="removeFromCart(p.id)">−</button>
+                  <span>{{ qtyInCart(p.id) }}</span>
+                  <button type="button" [disabled]="qtyInCart(p.id) >= p.stock" (click)="addToCart(p)">+</button>
+                </div>
+                <button
+                  type="button"
+                  class="btn-nota"
+                  (click)="editingNotesProductId.set(editingNotesProductId() === p.id ? null : p.id)">
+                  {{ notesInCart(p.id) ? '✎ Nota guardada' : '+ Nota' }}
+                </button>
+              }
+            </div>
+
+            @if (qtyInCart(p.id) > 0 && editingNotesProductId() === p.id) {
+              <div class="notas-box">
+                <div class="chips-rapidos">
+                  @for (chip of quickNotes; track chip) {
+                    <button type="button" (click)="appendQuickNote(p.id, chip)">{{ chip }}</button>
+                  }
+                </div>
+                <input
+                  type="text"
+                  maxlength="150"
+                  placeholder="Ej. sin hielo, vaso largo..."
+                  [ngModel]="notesInCart(p.id)"
+                  (ngModelChange)="setLineNotes(p.id, $event)"
+                />
+              </div>
+            }
+          </article>
+        } @empty {
+          <p class="vacio-msg">No hay productos disponibles con ese filtro.</p>
+        }
+      </section>
+    } @else {
+      <section class="orders-list">
+        @for (ord of orders(); track ord.orderId) {
+          <article class="order-card">
+            <div class="order-head">
+              <div>
+                <strong>Orden #{{ ord.orderId }}</strong>
+                <span class="order-mode">{{ ord.paymentMode }}</span>
+              </div>
+              <span class="order-status" [attr.data-status]="ord.paymentStatus">
+                {{ orderStatusLabel(ord) }}
+              </span>
+            </div>
+
+            <ul class="order-items">
+              @for (it of ord.items; track $index) {
+                <li>
+                  <span>{{ it.quantity }}× {{ it.productName }}
+                    @if (it.notes) { <small>({{ it.notes }})</small> }
+                  </span>
+                  <strong>S/ {{ it.subtotal | number:'1.2-2' }}</strong>
+                </li>
+              }
+            </ul>
+
+            @if (ord.rejectionReason) {
+              <p class="order-reject">Motivo de rechazo: {{ ord.rejectionReason }}</p>
+            }
+
+            <div class="order-foot">
+              <span>{{ ord.assignedWaiterName ? 'Mozo: ' + ord.assignedWaiterName : 'Esperando asignación de mozo' }}</span>
+              <strong>Total: S/ {{ ord.totalAmount | number:'1.2-2' }}</strong>
+            </div>
+          </article>
+        } @empty {
+          <div class="kiosk-estado-centro">
+            <p>Aún no has enviado pedidos en esta mesa.</p>
+            <button type="button" class="btn-primario" (click)="activeTab.set('MENU')">Ver Carta</button>
+          </div>
+        }
+      </section>
+    }
+
+    @if (cartCount() > 0 && activeTab() === 'MENU') {
+      <div class="cart-floating-bar">
+        <div class="cart-summary">
+          <span class="cart-badge">{{ cartCount() }}</span>
+          <div>
+            <small>Total de tu pedido</small>
+            <strong>S/ {{ cartTotal() | number:'1.2-2' }}</strong>
+          </div>
+        </div>
+        <button type="button" class="btn-confirmar-kiosk" [disabled]="!m.qrEnabled" (click)="openCheckout()">
+          Pagar y Pedir →
+        </button>
+      </div>
+    }
+
+    @if (checkoutOpen()) {
+      <div class="kiosk-modal-backdrop" (click)="closeCheckout()">
+        <div class="kiosk-modal" (click)="$event.stopPropagation()">
+          <div class="kiosk-modal-head">
+            <h2>Confirmar Pedido · {{ m.tableNumber }}</h2>
+            <button type="button" (click)="closeCheckout()">×</button>
+          </div>
+
+          <div class="kiosk-modal-body">
+            <div class="resumen-carrito">
+              @for (l of cart(); track l.product.id) {
+                <div class="resumen-linea">
+                  <span>{{ l.quantity }}× {{ l.product.name }}
+                    @if (l.notes) { <small>· {{ l.notes }}</small> }
+                  </span>
+                  <strong>S/ {{ (l.product.price * l.quantity) | number:'1.2-2' }}</strong>
+                </div>
+              }
+              <div class="resumen-total">
+                <span>Total a pagar</span>
+                <strong>S/ {{ cartTotal() | number:'1.2-2' }}</strong>
+              </div>
+            </div>
+
+            <label class="campo">
+              <span>Tu nombre o referencia (opcional)</span>
+              <input type="text" maxlength="80" placeholder="Ej. Mesa grupo Carlos" [ngModel]="customerReference()" (ngModelChange)="customerReference.set($event)" />
+            </label>
+
+            <div class="modos-pago">
+              <button
+                type="button"
+                [disabled]="enabledChannels().length === 0"
+                [class.activo]="paymentMode() === 'DIGITAL'"
+                (click)="paymentMode.set('DIGITAL')">
+                📱 Yape / Plin
+              </button>
+              <button
+                type="button"
+                [class.activo]="paymentMode() === 'CASH'"
+                (click)="paymentMode.set('CASH')">
+                💵 Efectivo (Mozo)
+              </button>
+              <button
+                type="button"
+                [disabled]="enabledChannels().length === 0"
+                [class.activo]="paymentMode() === 'MIXED'"
+                (click)="paymentMode.set('MIXED')">
+                🔀 Mixto
+              </button>
+            </div>
+
+            @if (paymentMode() === 'MIXED') {
+              <div class="mixto-grid">
+                <label class="campo">
+                  <span>Monto Digital (S/)</span>
+                  <input type="number" step="0.5" min="0.5" [max]="cartTotal() - 0.5" [ngModel]="digitalAmount()" (ngModelChange)="digitalAmount.set(+$event)" />
+                </label>
+                <div class="campo">
+                  <span>Efectivo al mozo</span>
+                  <strong class="monto-restante">S/ {{ mixedCashAmount() | number:'1.2-2' }}</strong>
+                </div>
+              </div>
+            }
+
+            @if (paymentMode() === 'DIGITAL' || paymentMode() === 'MIXED') {
+              <div class="canales-selector">
+                @for (ch of enabledChannels(); track ch.channel) {
+                  <button
+                    type="button"
+                    [class.activo]="selectedChannelInfo()?.channel === ch.channel"
+                    (click)="digitalChannel.set(ch.channel)">
+                    {{ ch.channel }}
+                  </button>
+                }
+              </div>
+
+              @if (selectedChannelInfo(); as ch) {
+                <div class="qr-pago-box">
+                  @if (ch.qrImageUrl) {
+                    <img [src]="resolveQrImageUrl(ch.qrImageUrl)" [alt]="'QR ' + ch.channel" class="qr-bar-img" />
+                  }
+                  <div class="qr-pago-datos">
+                    <strong>{{ ch.channel }} · S/ {{ (paymentMode() === 'DIGITAL' ? cartTotal() : digitalAmount()) | number:'1.2-2' }}</strong>
+                    <span>Titular: {{ ch.holderName }}</span>
+                    @if (ch.phoneNumber) {
+                      <div class="phone-row">
+                        <span>Nro: <strong>{{ ch.phoneNumber }}</strong></span>
+                        <button type="button" class="btn-copiar" (click)="copyPhone(ch.phoneNumber)">
+                          {{ copiedPhone() ? '✓ Copiado' : 'Copiar' }}
+                        </button>
+                      </div>
+                    }
+                  </div>
+                </div>
+              }
+
+              <div class="digital-campos">
+                <label class="campo">
+                  <span>Nombre de quien realiza el pago *</span>
+                  <input type="text" maxlength="100" placeholder="Ej. María Pérez" [ngModel]="payerName()" (ngModelChange)="payerName.set($event)" />
+                </label>
+                <label class="campo">
+                  <span>Código de operación *</span>
+                  <input type="text" maxlength="60" placeholder="Ej. 0492817" [ngModel]="operationCode()" (ngModelChange)="operationCode.set($event)" />
+                </label>
+                <label class="campo">
+                  <span>Captura del comprobante * (se comprime automáticamente)</span>
+                  <input type="file" accept="image/jpeg,image/png,image/webp" (change)="onReceiptSelected($event)" />
+                </label>
+                @if (compressingImage()) {
+                  <small>Optimizando imagen...</small>
+                }
+                @if (receiptPreviewUrl(); as prev) {
+                  <img [src]="prev" alt="Vista previa" class="voucher-preview" />
+                }
+              </div>
+            }
+
+            @if (paymentMode() === 'CASH' || paymentMode() === 'MIXED') {
+              <label class="campo">
+                <span>¿Con cuánto efectivo pagarás? (para llevar vuelto)</span>
+                <input type="number" step="1" min="0" [ngModel]="cashReceived()" (ngModelChange)="cashReceived.set($event ? +$event : null)" />
+              </label>
+            }
+
+            @if (submitError()) {
+              <div class="error-inline">⚠ {{ submitError() }}</div>
+            }
+          </div>
+
+          <div class="kiosk-modal-foot">
+            <button type="button" class="btn-secundario" [disabled]="submitting()" (click)="closeCheckout()">Cancelar</button>
+            <button type="button" class="btn-confirmar-kiosk" [disabled]="submitting() || compressingImage()" (click)="submitOrder()">
+              {{ submitting() ? 'Enviando...' : 'Enviar Pedido' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+  }
+</div>

@@ -71,4 +71,15 @@ export class MesaService {
       .set('destinoId', destinoId.toString());
     return this.http.post<void>(`${this.api}/fusionar`, null, { params });
   }
+
+  // 12. Habilitar o pausar autopedido QR de una mesa (solo Administrador)
+  toggleQr(id: number, enabled: boolean): Observable<Mesa> {
+    const params = new HttpParams().set('enabled', String(enabled));
+    return this.http.patch<Mesa>(`${this.api}/${id}/qr-toggle`, null, { params });
+  }
+
+  // 13. Regenerar token QR de una mesa (solo Administrador)
+  regenerateQr(id: number): Observable<Mesa> {
+    return this.http.post<Mesa>(`${this.api}/${id}/qr-regenerate`, {});
+  }
 }

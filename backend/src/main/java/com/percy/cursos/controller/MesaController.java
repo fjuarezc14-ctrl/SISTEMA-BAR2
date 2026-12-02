@@ -6,6 +6,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -107,5 +108,19 @@ public class MesaController {
             @RequestParam Integer destinoId) {
         mesaService.fusionarMesas(origenId, destinoId);
         return ResponseEntity.ok().build();
+    }
+
+    // 12. Habilitar o pausar autopedido QR de una mesa (solo Administrador)
+    @PatchMapping("/{id}/qr-toggle")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Mesa> toggleQr(@PathVariable Integer id, @RequestParam boolean enabled) {
+        return ResponseEntity.ok(mesaService.toggleQrEnabled(id, enabled));
+    }
+
+    // 13. Regenerar token QR físico de una mesa (invalida impresiones previas)
+    @PostMapping("/{id}/qr-regenerate")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Mesa> regenerateQr(@PathVariable Integer id) {
+        return ResponseEntity.ok(mesaService.regenerateQrToken(id));
     }
 }
