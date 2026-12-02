@@ -25,11 +25,15 @@ const RUTAS: Record<string, any[]> = {
   // Sub-vistas de Caja: heredan el guard de la ruta padre
   '/caja/comprobantes': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])],
   '/caja/turnos': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])],
+  // Consolidado Multicaja: guard del padre + guard propio de Administrador
+  '/caja/consolidated': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO']), adminGuard],
   '/inventario': [authGuard, adminGuard],
   '/usuarios': [authGuard, adminGuard],
   // Pestañas con dirección propia: heredan los guards de la ruta padre
   '/inventario/compras': [authGuard, adminGuard],
   '/usuarios/anulaciones': [authGuard, adminGuard],
+  '/settings/cash-registers': [authGuard, adminGuard],
+  '/settings/payment-methods': [authGuard, adminGuard],
 };
 
 const INICIO: Record<string, string> = {
@@ -108,9 +112,12 @@ describe('navegación por rol', () => {
   it('Caja usa rutas hijas protegidas por el guard del padre', () => {
     const caja = routes.find((r) => r.path === 'caja')!;
     expect(caja.canActivate?.length).toBe(1);
-    expect((caja.children ?? []).map((c) => c.path)).toEqual(['', 'comprobantes', 'turnos']);
-    // Ninguna hija declara guards propios que puedan contradecir al padre
-    expect((caja.children ?? []).every((c) => !c.canActivate)).toBe(true);
+    expect((caja.children ?? []).map((c) => c.path)).toEqual(['', 'comprobantes', 'turnos', 'consolidated']);
+    // Ninguna hija declara guards propios que contradigan al padre; solo el Consolidado agrega
+    // un guard más restrictivo (exclusivo del Administrador)
+    const conGuard = (caja.children ?? []).filter((c) => c.canActivate);
+    expect(conGuard.map((c) => c.path)).toEqual(['consolidated']);
+    expect(conGuard[0].canActivate).toEqual([adminGuard]);
   });
 
   it('Inventario y Personal: cada pestaña tiene URL propia y una sección desconocida vuelve a la primera', () => {

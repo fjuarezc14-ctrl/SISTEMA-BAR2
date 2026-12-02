@@ -1,15 +1,28 @@
+import { CashRegister } from './cash-register.model';
 import { Usuario } from './usuario.model';
 
 export type EstadoTurnoCaja = 'ABIERTO' | 'CERRADO';
 
 export interface AperturaCajaRequest {
   fondoInicial: number;
+  // Multicaja: caja donde se abre el turno (opcional: el backend usa la primera caja física libre)
+  cashRegisterId?: number;
 }
 
 export interface CierreCajaRequest {
   conteoEfectivoCiego: number;
   // Confirmación explícita para cerrar con cuentas aún sin cobrar
   forzarCierre?: boolean;
+  // Solo Administrador: cierre del turno de otro cajero (ej. turno abandonado)
+  shiftId?: number;
+}
+
+// GET /api/v1/caja/hay-turno-abierto
+export interface EstadoTurnoOperador {
+  // El operador autenticado tiene turno propio abierto
+  abierto: boolean;
+  // Alguna caja del local está operando
+  anyShiftOpen: boolean;
 }
 
 // GET /api/v1/caja/resumen-pendientes
@@ -22,6 +35,8 @@ export interface ResumenPendientesCaja {
 export interface TurnoCaja {
   id: number;
   usuario: Pick<Usuario, 'id' | 'nombreCompleto' | 'username'> | Usuario;
+  // Multicaja: caja donde opera el turno (null solo en datos antiguos sin migrar)
+  cashRegister?: CashRegister | null;
   fechaApertura: string;
   fechaCierre?: string;
   fondoInicial: number;

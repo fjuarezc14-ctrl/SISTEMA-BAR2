@@ -82,3 +82,15 @@
   color: var(--color-aviso-texto);
   font-size: 0.84rem;
 }
+
+/* Multicaja: código de la caja del turno */
+.codigo-caja {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.15rem 0.5rem;
+  border-radius: 8px;
+  background: var(--bg-destacado);
+  color: var(--texto-principal);
+  white-space: nowrap;
+}

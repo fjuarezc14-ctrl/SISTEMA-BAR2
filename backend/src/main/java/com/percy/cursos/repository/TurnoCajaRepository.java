@@ -1,17 +1,43 @@
 package com.percy.cursos.repository;
 
+import java.time.LocalDateTime;
 import java.util.List;
-import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import com.percy.cursos.model.CashRegister;
 import com.percy.cursos.model.TurnoCaja;
 
+/**
+ * Multicaja: pueden coexistir varios turnos ABIERTO (uno por caja y uno por cajero), por eso
+ * las búsquedas de turnos abiertos devuelven listas y nunca un resultado único global.
+ */
 @Repository
 public interface TurnoCajaRepository extends JpaRepository<TurnoCaja, Integer> {
-    // Busca el turno activo actual
-    @Query("SELECT t FROM TurnoCaja t WHERE t.estado = 'ABIERTO' ORDER BY t.fechaApertura DESC")
-    Optional<TurnoCaja> findTurnoAbierto();
 
     List<TurnoCaja> findByUsuarioIdOrderByFechaAperturaDesc(Integer usuarioId);
+
+    // Turno(s) abierto(s) del operador; las reglas de negocio garantizan como máximo uno
+    @Query("SELECT t FROM TurnoCaja t WHERE t.usuario.id = :userId AND t.estado = 'ABIERTO' ORDER BY t.fechaApertura DESC")
+    List<TurnoCaja> findOpenByUserId(@Param("userId") Integer userId);
+
+    // Turno(s) abierto(s) en una caja; las reglas de negocio garantizan como máximo uno
+    @Query("SELECT t FROM TurnoCaja t WHERE t.cashRegister.id = :registerId AND t.estado = 'ABIERTO' ORDER BY t.fechaApertura DESC")
+    List<TurnoCaja> findOpenByCashRegisterId(@Param("registerId") Integer registerId);
+
+    @Query("SELECT t FROM TurnoCaja t WHERE t.estado = 'ABIERTO' ORDER BY t.fechaApertura DESC")
+    List<TurnoCaja> findAllOpen();
+
+    // Turnos del consolidado: los aún abiertos y los abiertos dentro del rango [from, to)
+    @Query("SELECT t FROM TurnoCaja t WHERE t.estado = 'ABIERTO' OR (t.fechaApertura >= :from AND t.fechaApertura < :to) ORDER BY t.fechaApertura DESC")
+    List<TurnoCaja> findOpenOrOpenedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    boolean existsByCashRegisterId(Integer registerId);
+
+    // Migración: turnos anteriores a Multicaja quedan asignados a la caja por defecto
+    @Modifying
+    @Query("UPDATE TurnoCaja t SET t.cashRegister = :register WHERE t.cashRegister IS NULL")
+    int assignRegisterWhereMissing(@Param("register") CashRegister register);
 }

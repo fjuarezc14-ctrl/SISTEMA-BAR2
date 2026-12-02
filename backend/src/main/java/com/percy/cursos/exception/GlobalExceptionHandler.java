@@ -3,7 +3,14 @@ package com.percy.cursos.exception;
 import java.util.HashMap;
 import java.util.Map;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.OptimisticLockingFailureException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import jakarta.persistence.OptimisticLockException;
+import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -20,6 +27,36 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 // Manejo centralizado de errores de los Controllers
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+	private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+	// 409: dos operaciones modificaron el mismo registro a la vez (bloqueo optimista con @Version).
+	// Ej.: dos cajeros abriendo turno en la misma caja en el mismo instante
+	@ExceptionHandler({ OptimisticLockingFailureException.class, OptimisticLockException.class })
+	public ResponseEntity<ApiError> handleOptimisticLock(Exception ex, HttpServletRequest request) {
+		log.warn("event=optimistic_lock_conflict method={} path={} type={}", request.getMethod(), request.getRequestURI(),
+				ex.getClass().getSimpleName());
+		ApiError error = new ApiError(HttpStatus.CONFLICT.value(), "Conflict",
+				"Otra operación modificó este registro al mismo tiempo. Actualiza la pantalla e inténtalo de nuevo.");
+		return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
+	}
+
+	// 413: archivo más grande que el límite del servidor (spring.servlet.multipart.max-file-size)
+	@ExceptionHandler(MaxUploadSizeExceededException.class)
+	public ResponseEntity<ApiError> handleMaxUpload(MaxUploadSizeExceededException ex, HttpServletRequest request) {
+		log.warn("event=upload_too_large method={} path={}", request.getMethod(), request.getRequestURI());
+		ApiError error = new ApiError(HttpStatus.CONTENT_TOO_LARGE.value(), "Payload Too Large",
+				"La imagen supera el tamaño máximo permitido de 3 MB");
+		return ResponseEntity.status(HttpStatus.CONTENT_TOO_LARGE).body(error);
+	}
+
+	// 400: petición multipart mal formada
+	@ExceptionHandler(MultipartException.class)
+	public ResponseEntity<ApiError> handleMultipart(MultipartException ex, HttpServletRequest request) {
+		log.warn("event=multipart_invalid method={} path={} reason={}", request.getMethod(), request.getRequestURI(), ex.getMessage());
+		ApiError error = new ApiError(HttpStatus.BAD_REQUEST.value(), "Bad Request", "No se pudo procesar el archivo enviado");
+		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(error);
+	}
 
 	// 404: recurso no existe
 	@ExceptionHandler(ResourceNotFoundException.class)
@@ -111,7 +148,7 @@ public class GlobalExceptionHandler {
 
 	// 500 genérico con ApiError estructurado
 	@ExceptionHandler(Exception.class)
-	public ResponseEntity<ApiError> handleUnexpected(Exception ex) {
+	public ResponseEntity<ApiError> handleUnexpected(Exception ex, HttpServletRequest request) {
 		if (ex instanceof ErrorResponse er) {
 			HttpStatusCode code = er.getStatusCode();
 			HttpStatus http = HttpStatus.resolve(code.value());
@@ -119,6 +156,9 @@ public class GlobalExceptionHandler {
 			ApiError error = new ApiError(code.value(), reason, "La peticion no puede procesarse: " + reason);
 			return ResponseEntity.status(code).body(error);
 		}
+		// Log estructurado con contexto (método y ruta); al cliente solo se le devuelve un mensaje genérico
+		log.error("event=unhandled_exception method={} path={} type={}", request.getMethod(), request.getRequestURI(),
+				ex.getClass().getName(), ex);
 		ApiError error = new ApiError(HttpStatus.INTERNAL_SERVER_ERROR.value(), "Internal Server Error", "Error interno del servidor");
 		return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(error);
 	}

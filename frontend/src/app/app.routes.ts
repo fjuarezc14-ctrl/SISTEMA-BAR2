@@ -17,6 +17,7 @@ import { CajaTurnos } from './pages/caja/turnos/caja-turnos';
 import { Inventario, SECCIONES_INVENTARIO } from './pages/inventario/inventario';
 import { SECCIONES_USUARIOS, Usuarios } from './pages/usuarios/usuarios';
 import { NoEncontrado } from './pages/no-encontrado/no-encontrado';
+import { SETTINGS_SECTIONS } from './pages/settings/settings-sections';
 
 export const routes: Routes = [
   // Inicio inteligente: cada rol aterriza en su estación de trabajo; sin sesión, al login
@@ -43,6 +44,13 @@ export const routes: Routes = [
       { path: '', component: Caja },
       { path: 'comprobantes', component: CajaComprobantes },
       { path: 'turnos', component: CajaTurnos },
+      // Consolidado Multicaja: solo Administrador (el cajero no ve montos de otras cajas)
+      {
+        path: 'consolidated',
+        canActivate: [adminGuard],
+        // Carga diferida: solo el Administrador descarga esta vista
+        loadComponent: () => import('./pages/caja/consolidated/cash-consolidated').then((m) => m.CashConsolidated),
+      },
     ],
   },
   // Pestañas con dirección propia: /inventario/stock, /inventario/compras... (recargar no pierde la pestaña)
@@ -60,6 +68,19 @@ export const routes: Routes = [
     children: [
       { path: ':seccion', component: Usuarios, canMatch: [seccionValida(SECCIONES_USUARIOS)] },
       { path: '**', redirectTo: 'personal' },
+    ],
+  },
+  // Configuración del negocio (Administrador): /settings/cash-registers y /settings/payment-methods
+  {
+    path: 'settings',
+    canActivate: [authGuard, adminGuard],
+    children: [
+      {
+        path: ':section',
+        canMatch: [seccionValida(SETTINGS_SECTIONS)],
+        loadComponent: () => import('./pages/settings/settings').then((m) => m.Settings),
+      },
+      { path: '**', redirectTo: 'cash-registers' },
     ],
   },
   { path: '**', component: NoEncontrado },

@@ -19,10 +19,12 @@ FROM eclipse-temurin:21-jre
 
 WORKDIR /app
 
-# Crear usuario no-root y directorio persistente para SQLite
+# Crear usuario no-root, directorio persistente para SQLite y directorio de archivos subidos.
+# /app/uploads se crea con dueño appuser para que el volumen nombrado herede los permisos de escritura.
 RUN groupadd -r appgroup && useradd -r -g appgroup appuser \
-    && mkdir -p /app/data \
-    && chown -R appuser:appgroup /app
+    && mkdir -p /app/data /app/uploads \
+    && chown -R appuser:appgroup /app \
+    && chmod 750 /app/uploads
 
 COPY --from=builder /build/target/*.jar /app/app.jar
 RUN chown appuser:appgroup /app/app.jar
@@ -34,7 +36,8 @@ EXPOSE 8080
 # TZ: zona horaria del bar por defecto (docker-compose la sobrescribe con APP_TIMEZONE)
 ENV TZ=America/Lima \
     SPRING_PROFILES_ACTIVE=prod \
-    SERVER_PORT=8080
+    SERVER_PORT=8080 \
+    APP_UPLOADS_DIR=/app/uploads
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=25s --retries=3 \
     CMD curl -fsS http://localhost:8080/api/v1/categorias > /dev/null || exit 1

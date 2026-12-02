@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonManagedReference;
 import jakarta.persistence.CascadeType;
 import jakarta.persistence.Column;
@@ -36,6 +37,18 @@ public class Venta {
     @ManyToOne
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario; // Cajero que cobra
+
+    // Multicaja: caja y turno donde se registró el cobro (nullable por compatibilidad con ventas antiguas,
+    // que DataInitializer migra al turno de sus pagos o a CAJA-01)
+    @ManyToOne
+    @JoinColumn(name = "cash_register_id", nullable = true)
+    private CashRegister cashRegister;
+
+    // Oculto en JSON: el turno abierto lleva los totales del sistema que el cajero no debe ver (arqueo ciego)
+    @JsonIgnore
+    @ManyToOne
+    @JoinColumn(name = "turno_caja_id", nullable = true)
+    private TurnoCaja turnoCaja;
 
     @Column(name = "serie_comprobante", nullable = false, length = 4)
     private String serieComprobante = "B001";
@@ -126,6 +139,15 @@ public class Venta {
 
     public Usuario getUsuario() { return usuario; }
     public void setUsuario(Usuario usuario) { this.usuario = usuario; }
+
+    public CashRegister getCashRegister() { return cashRegister; }
+    public void setCashRegister(CashRegister cashRegister) { this.cashRegister = cashRegister; }
+
+    public TurnoCaja getTurnoCaja() { return turnoCaja; }
+    public void setTurnoCaja(TurnoCaja turnoCaja) { this.turnoCaja = turnoCaja; }
+
+    // Solo el identificador del turno se expone en JSON
+    public Integer getCashShiftId() { return turnoCaja != null ? turnoCaja.getId() : null; }
 
     public String getSerieComprobante() { return serieComprobante; }
     public void setSerieComprobante(String serieComprobante) { this.serieComprobante = serieComprobante; }

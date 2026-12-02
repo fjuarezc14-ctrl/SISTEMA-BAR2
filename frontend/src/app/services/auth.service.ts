@@ -48,6 +48,8 @@ export class AuthService {
     if (this.esAdmin()) return true;
     if (base.startsWith('/mesas') || base.startsWith('/comandas')) return this.esMesero() || this.esCajero();
     if (base.startsWith('/barra')) return this.esBartender();
+    // El Consolidado Multicaja es exclusivo del Administrador (ya resuelto arriba)
+    if (base.startsWith('/caja/consolidated')) return false;
     if (base.startsWith('/caja')) return this.esCajero();
     return false;
   }

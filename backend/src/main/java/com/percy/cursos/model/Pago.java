@@ -3,6 +3,7 @@ package com.percy.cursos.model;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -29,6 +30,8 @@ public class Pago {
     @JsonBackReference(value = "venta-pagos")
     private Venta venta;
 
+    // Oculto en JSON: serializar el turno exponía al cajero los totales del sistema (rompía el arqueo ciego)
+    @JsonIgnore
     @ManyToOne
     @JoinColumn(name = "turno_caja_id", nullable = false)
     private TurnoCaja turnoCaja;
@@ -80,6 +83,9 @@ public class Pago {
     public void setVenta(Venta venta) { this.venta = venta; }
 
     public TurnoCaja getTurnoCaja() { return turnoCaja; }
+
+    // Solo el identificador del turno se expone en JSON
+    public Integer getCashShiftId() { return turnoCaja != null ? turnoCaja.getId() : null; }
     public void setTurnoCaja(TurnoCaja turnoCaja) { this.turnoCaja = turnoCaja; }
 
     public String getMetodoPago() { return metodoPago; }

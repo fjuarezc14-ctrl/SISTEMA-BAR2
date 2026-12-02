@@ -1,0 +1,179 @@
+<div class="consolidado-contenedor">
+  <div class="consolidado-cabecera">
+    <div>
+      <h2>Consolidado Multicaja</h2>
+      <p class="consolidado-subtitulo">
+        @if (summary(); as s) {
+          {{ s.from === s.to ? (s.from | date:'dd/MM/yyyy') : (s.from | date:'dd/MM/yyyy') + ' – ' + (s.to | date:'dd/MM/yyyy') }}
+          · actualizado {{ s.generatedAt | date:'HH:mm:ss' }}
+        } @else {
+          Recaudación por caja, turnos y medios de pago
+        }
+      </p>
+    </div>
+    <button type="button" class="btn btn-secundario" [disabled]="loading()" (click)="load()">
+      {{ loading() ? 'Actualizando...' : '🔄 Actualizar' }}
+    </button>
+  </div>
+
+  <!-- Filtros de rango -->
+  <div class="filtros-rango" role="group" aria-label="Rango de fechas">
+    <div class="atajos-rango">
+      <button type="button" class="atajo" [class.activo]="preset() === 'TODAY'" (click)="applyPreset('TODAY')">Hoy</button>
+      <button type="button" class="atajo" [class.activo]="preset() === 'YESTERDAY'" (click)="applyPreset('YESTERDAY')">Ayer</button>
+      <button type="button" class="atajo" [class.activo]="preset() === 'LAST_7_DAYS'" (click)="applyPreset('LAST_7_DAYS')">Últimos 7 días</button>
+      <button type="button" class="atajo" [class.activo]="preset() === 'THIS_MONTH'" (click)="applyPreset('THIS_MONTH')">Este mes</button>
+    </div>
+    <div class="rango-personalizado">
+      <label for="consolidadoDesde">Desde</label>
+      <input id="consolidadoDesde" type="date" [ngModel]="from()" (ngModelChange)="from.set($event)" />
+      <label for="consolidadoHasta">Hasta</label>
+      <input id="consolidadoHasta" type="date" [ngModel]="to()" (ngModelChange)="to.set($event)" />
+      <button type="button" class="btn btn-sm" (click)="applyCustomRange()">Aplicar</button>
+    </div>
+  </div>
+
+  @if (summary(); as s) {
+    <!-- KPIs generales -->
+    <section class="kpi-grid" aria-label="Totales consolidados">
+      <article class="kpi kpi-total">
+        <span class="kpi-titulo">Gran total recaudado</span>
+        <span class="kpi-monto">{{ money(s.grandTotal) }}</span>
+        <span class="kpi-sub">{{ s.salesCount }} {{ s.salesCount === 1 ? 'venta' : 'ventas' }} · {{ s.openRegisters }} {{ s.openRegisters === 1 ? 'caja abierta' : 'cajas abiertas' }}</span>
+      </article>
+      @for (m of methods; track m) {
+        <article class="kpi">
+          <span class="kpi-titulo">{{ methodLabels[m] }}</span>
+          <span class="kpi-monto">{{ money(s.totalsByMethod[m]) }}</span>
+          <span class="kpi-barra" aria-hidden="true"><span [style.width.%]="share(m)"></span></span>
+          <span class="kpi-sub">{{ share(m) }}% del total</span>
+        </article>
+      }
+      <article class="kpi" [class.kpi-falta]="s.totalCashDifference < 0" [class.kpi-sobra]="s.totalCashDifference > 0">
+        <span class="kpi-titulo">⚖️ Arqueos cerrados</span>
+        <span class="kpi-monto">{{ money(s.totalCashDifference) }}</span>
+        <span class="kpi-sub">{{ differenceText(s.totalCashDifference) }}</span>
+      </article>
+    </section>
+
+    <!-- Cajas con movimiento -->
+    @if (registersWithActivity().length === 0) {
+      <p class="vacio">No hubo turnos de caja en este rango.</p>
+    }
+    <section class="cajas-grid" aria-label="Detalle por caja">
+      @for (r of registersWithActivity(); track r.registerId) {
+        <article class="tarjeta-caja" [class.caja-abierta]="r.status === 'OPEN'">
+          <header class="tarjeta-caja-cabecera">
+            <div>
+              <span class="codigo">{{ r.virtualChannel ? '📲' : '🗄️' }} {{ r.code }}</span>
+              <h3>{{ r.name }}</h3>
+            </div>
+            <span class="badge" [class.badge-libre]="r.status === 'OPEN'" [class.badge-ocupada]="r.status !== 'OPEN'">
+              {{ statusLabel(r.status) }}
+            </span>
+          </header>
+
+          @if (r.status === 'OPEN') {
+            <p class="operador">
+              Operando: <strong>{{ r.currentCashierName }}</strong> desde las {{ r.currentShiftOpenedAt | date:'HH:mm' }}
+            </p>
+          }
+
+          <dl class="montos-caja">
+            @for (m of methods; track m) {
+              <dt>{{ methodLabels[m] }}</dt><dd>{{ money(r.totalsByMethod[m]) }}</dd>
+            }
+            <dt class="total">Total</dt><dd class="total">{{ money(r.total) }}</dd>
+          </dl>
+
+          <div class="pie-caja">
+            @if (r.status === 'OPEN') {
+              <span>Esperado en gaveta: <strong>{{ money(r.expectedCashInDrawer) }}</strong></span>
+            }
+            <span [class.dif-falta]="r.cashDifference < 0" [class.dif-sobra]="r.cashDifference > 0">
+              Arqueos: {{ differenceText(r.cashDifference) }}
+            </span>
+          </div>
+
+          <div class="acciones-caja">
+            <button type="button" class="btn-secundario btn-sm" (click)="toggleRegister(r.registerId)"
+                    [attr.aria-expanded]="expandedRegisterId() === r.registerId">
+              {{ expandedRegisterId() === r.registerId ? 'Ocultar turnos' : 'Ver ' + r.shiftsCount + (r.shiftsCount === 1 ? ' turno' : ' turnos') }}
+            </button>
+            @if (r.status === 'OPEN') {
+              <button type="button" class="btn-peligro btn-sm" (click)="startClosing(r)">🔒 Cerrar turno</button>
+            }
+          </div>
+
+          @if (expandedRegisterId() === r.registerId) {
+            <div class="tabla-scroll">
+              <table class="tabla-turnos-caja">
+                <thead>
+                  <tr>
+                    <th>Turno</th>
+                    <th>Cajero</th>
+                    <th>Horario</th>
+                    <th>Ventas</th>
+                    <th>Total</th>
+                    <th>Arqueo</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (t of r.shifts; track t.shiftId) {
+                    <tr>
+                      <td><strong>#{{ t.shiftId }}</strong></td>
+                      <td>{{ t.cashierName }}</td>
+                      <td>{{ t.openedAt | date:'dd/MM HH:mm' }} – {{ t.closedAt ? (t.closedAt | date:'HH:mm') : 'en curso' }}</td>
+                      <td>{{ t.salesCount }}</td>
+                      <td>{{ money(t.total) }}</td>
+                      <td [class.dif-falta]="(t.difference ?? 0) < 0" [class.dif-sobra]="(t.difference ?? 0) > 0">
+                        {{ t.status === 'OPEN' ? 'Esperado ' + money(t.expectedCash) : differenceText(t.difference) }}
+                      </td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </article>
+      }
+    </section>
+
+    @if (idleRegisters().length > 0) {
+      <p class="cajas-inactivas">
+        Sin movimiento en el rango:
+        @for (r of idleRegisters(); track r.registerId; let last = $last) {
+          <span class="codigo">{{ r.code }}</span>{{ last ? '' : ', ' }}
+        }
+      </p>
+    }
+  } @else if (loading()) {
+    <p class="vacio">Cargando consolidado...</p>
+  }
+</div>
+
+<!-- Modal: cierre administrativo de un turno -->
+@if (closingShift(); as c) {
+  <div class="modal-overlay" (click)="closingShift.set(null)">
+    <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="tituloCierreAdmin" (click)="$event.stopPropagation()">
+      <h3 id="tituloCierreAdmin">🔒 Cerrar turno #{{ c.shift.shiftId }} · {{ c.register.code }}</h3>
+      <p class="modal-desc">
+        Turno de <strong>{{ c.shift.cashierName }}</strong>. Cuenta el efectivo físico de la gaveta y regístralo;
+        el sistema calculará la diferencia contra lo esperado ({{ money(c.shift.expectedCash) }}).
+      </p>
+      <label for="conteoAdmin">Efectivo contado (S/):</label>
+      <input id="conteoAdmin" type="number" min="0" step="0.10"
+             [ngModel]="countedCashInput()" (ngModelChange)="countedCashInput.set($event)" />
+      <label class="check-forzar">
+        <input type="checkbox" [ngModel]="forceClose()" (ngModelChange)="forceClose.set($event)" />
+        Cerrar aunque queden cuentas pendientes (solo si es la última caja abierta)
+      </label>
+      <div class="modal-botones">
+        <button type="button" class="btn-secundario" (click)="closingShift.set(null)">Cancelar</button>
+        <button type="button" class="btn btn-peligro" [disabled]="saving()" (click)="confirmClosing()">
+          {{ saving() ? 'Cerrando...' : 'Confirmar cierre' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

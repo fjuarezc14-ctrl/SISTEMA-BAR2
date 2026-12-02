@@ -78,8 +78,8 @@ public class VentaService {
     }
 
     public Venta cobrarCuenta(CobrarVentaRequest req, Usuario cajero) {
-        // 1. Validar que la caja esté abierta
-        TurnoCaja turnoActual = turnoCajaService.obtenerTurnoActual();
+        // 1. Multicaja: el cobro se registra en el turno abierto del operador que lo ejecuta (arqueo ciego individual)
+        TurnoCaja turnoActual = turnoCajaService.requireOpenShiftForOperator(cajero);
 
         Pedido pedido = null;
         BigDecimal totalAdeudado;
@@ -137,6 +137,8 @@ public class VentaService {
         venta.setNumeroComprobante(String.format("%08d", ultimoNum + 1));
         venta.setPedido(pedido);
         venta.setUsuario(cajero);
+        venta.setTurnoCaja(turnoActual);
+        venta.setCashRegister(turnoActual.getCashRegister());
         venta.setFechaHoraEmision(LocalDateTime.now());
         venta.setTotalVenta(totalAdeudado);
 
@@ -204,17 +206,13 @@ public class VentaService {
             throw new ConflictException("El comprobante " + venta.getComprobante() + " ya fue anulado");
         }
 
-        TurnoCaja turnoActual = turnoCajaService.obtenerTurnoActual();
-        boolean delTurnoActual = !venta.getPagos().isEmpty() && venta.getPagos().stream()
-                .allMatch(p -> p.getTurnoCaja() != null && turnoActual.getId().equals(p.getTurnoCaja().getId()));
-        if (!delTurnoActual) {
-            throw new ConflictException("Solo se pueden anular comprobantes del turno de caja abierto; "
-                    + venta.getComprobante() + " pertenece a un turno ya cerrado");
-        }
+        // Multicaja: la venta se revierte en el turno donde se cobró, que debe seguir abierto
+        // (un turno cerrado ya fue arqueado y no puede alterarse)
+        TurnoCaja turnoVenta = resolveOpenShiftOfSale(venta);
 
         // 1. Descontar del turno lo cobrado por cada método de pago
         for (Pago pago : venta.getPagos()) {
-            turnoCajaService.revertirVentaEnTurno(turnoActual, pago.getMetodoPago(), pago.getMontoPagado());
+            turnoCajaService.revertirVentaEnTurno(turnoVenta, pago.getMetodoPago(), pago.getMontoPagado());
         }
 
         // 2. Devolver el stock vendido
@@ -251,5 +249,20 @@ public class VentaService {
         venta.setFechaHoraAnulacion(LocalDateTime.now());
         venta.setAnuladaPor(admin);
         return ventaRepository.save(venta);
+    }
+
+    // Turno único (y abierto) en que se registraron todos los pagos de la venta; 409 en otro caso
+    private TurnoCaja resolveOpenShiftOfSale(Venta venta) {
+        List<TurnoCaja> turnos = venta.getPagos().stream()
+                .map(Pago::getTurnoCaja)
+                .filter(t -> t != null)
+                .distinct()
+                .toList();
+        boolean pagosSinTurno = venta.getPagos().stream().anyMatch(p -> p.getTurnoCaja() == null);
+        if (turnos.size() != 1 || pagosSinTurno || !turnos.get(0).isOpen()) {
+            throw new ConflictException("Solo se pueden anular comprobantes del turno de caja abierto; "
+                    + venta.getComprobante() + " pertenece a un turno ya cerrado");
+        }
+        return turnos.get(0);
     }
 }

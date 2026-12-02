@@ -2,6 +2,7 @@ package com.percy.cursos.model;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -26,6 +27,12 @@ public class TurnoCaja {
     @ManyToOne
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;
+
+    // Multicaja: caja física o canal donde opera este turno.
+    // Nullable por compatibilidad con filas antiguas (DataInitializer las migra a CAJA-01 al arrancar)
+    @ManyToOne
+    @JoinColumn(name = "cash_register_id", nullable = true)
+    private CashRegister cashRegister;
 
     @Column(name = "fecha_apertura", nullable = false)
     private LocalDateTime fechaApertura;
@@ -66,6 +73,11 @@ public class TurnoCaja {
 
     public TurnoCaja() {}
 
+    public TurnoCaja(Usuario usuario, CashRegister cashRegister, BigDecimal fondoInicial) {
+        this(usuario, fondoInicial);
+        this.cashRegister = cashRegister;
+    }
+
     public TurnoCaja(Usuario usuario, BigDecimal fondoInicial) {
         this.usuario = usuario;
         this.fondoInicial = fondoInicial;
@@ -81,6 +93,12 @@ public class TurnoCaja {
 
     public Usuario getUsuario() { return usuario; }
     public void setUsuario(Usuario usuario) { this.usuario = usuario; }
+
+    public CashRegister getCashRegister() { return cashRegister; }
+    public void setCashRegister(CashRegister cashRegister) { this.cashRegister = cashRegister; }
+
+    @JsonIgnore
+    public boolean isOpen() { return "ABIERTO".equalsIgnoreCase(estado); }
 
     public LocalDateTime getFechaApertura() { return fechaApertura; }
     public void setFechaApertura(LocalDateTime fechaApertura) { this.fechaApertura = fechaApertura; }

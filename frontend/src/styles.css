@@ -964,6 +964,13 @@ p.error {
 }
 
 /* Botón extra pequeño de las tablas (Inventario y Personal) */
+/* Botón compacto global (antes solo existía dentro de Mesas; Caja, Consolidado y Configuración también lo usan) */
+.btn-sm {
+  padding: 0.42rem 0.8rem;
+  font-size: 0.82rem;
+  border-radius: 10px;
+}
+
 .btn-xs {
   padding: 0.3rem 0.65rem;
   font-size: 0.78rem;

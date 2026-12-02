@@ -8,10 +8,12 @@ import { Categoria } from '../../models/categoria.model';
 import { Mesa } from '../../models/mesa.model';
 import { Pedido } from '../../models/pedido.model';
 import { Producto } from '../../models/producto.model';
+import { CashRegisterStatus } from '../../models/cash-register.model';
 import { ResumenPendientesCaja, TurnoCaja } from '../../models/turno-caja.model';
 import { CobrarVentaRequest, ItemPagoRequest, TipoComprobante, Venta } from '../../models/venta.model';
 import { AuthService } from '../../services/auth.service';
 import { CajaService } from '../../services/caja.service';
+import { CashRegisterService } from '../../services/cash-register.service';
 import { CategoriaService } from '../../services/categoria.service';
 import { MesaService } from '../../services/mesa.service';
 import { NotificacionService } from '../../services/notificacion.service';
@@ -48,6 +50,7 @@ const PATRON_RUC = /^(10|15|17|20)\d{9}$/;
 export class Caja implements OnInit, OnDestroy {
   protected auth = inject(AuthService);
   private cajaService = inject(CajaService);
+  private cashRegisterService = inject(CashRegisterService);
   private ventaService = inject(VentaService);
   private mesaService = inject(MesaService);
   private pedidoService = inject(PedidoService);
@@ -58,7 +61,15 @@ export class Caja implements OnInit, OnDestroy {
 
   // Estado del turno activo de caja
   turno = signal<TurnoCaja | null>(null);
-  cajaAbierta = computed(() => this.turno() !== null && this.turno()?.estado === 'ABIERTO');
+  // Multicaja: el turno es del operador logueado (el Administrador sin turno propio solo supervisa el último abierto)
+  isOwnShift = computed(() => {
+    const t = this.turno();
+    return !!t && t.usuario?.username === this.auth.sesion()?.username;
+  });
+  // Solo se puede cobrar sobre el turno propio abierto
+  cajaAbierta = computed(() => this.turno()?.estado === 'ABIERTO' && this.isOwnShift());
+  // Admin viendo el turno abierto de otro cajero
+  supervisingShift = computed(() => this.turno()?.estado === 'ABIERTO' && !this.isOwnShift());
   cargando = signal<boolean>(false);
 
   // Modo del punto de venta: cobrar una cuenta existente o vender directo en mostrador
@@ -121,6 +132,11 @@ export class Caja implements OnInit, OnDestroy {
   // Modales
   modalApertura = signal<boolean>(false);
   fondoInicialInput = signal<number>(200);
+  // Multicaja: cajas disponibles y la elegida para abrir el turno
+  cashRegisters = signal<CashRegisterStatus[]>([]);
+  selectedRegisterId = signal<number | null>(null);
+  loadingRegisters = signal<boolean>(false);
+  freeRegisters = computed(() => this.cashRegisters().filter((r) => r.active && !r.occupied));
 
   modalCierre = signal<boolean>(false);
   conteoCiegoInput = signal<number>(0);
@@ -445,21 +461,50 @@ export class Caja implements OnInit, OnDestroy {
     });
   }
 
-  // Abre el turno con fondo inicial en efectivo
+  // Abre el modal de apertura cargando las cajas y preseleccionando la primera caja física libre
+  openShiftModal(): void {
+    this.modalApertura.set(true);
+    this.loadingRegisters.set(true);
+    this.cashRegisterService.list().subscribe({
+      next: (registers) => {
+        this.cashRegisters.set(registers);
+        this.loadingRegisters.set(false);
+        const current = this.selectedRegisterId();
+        const stillFree = registers.some((r) => r.id === current && !r.occupied);
+        if (!stillFree) {
+          const firstPhysical = registers.find((r) => !r.occupied && !r.virtualChannel) ?? registers.find((r) => !r.occupied);
+          this.selectedRegisterId.set(firstPhysical?.id ?? null);
+        }
+      },
+      error: (e) => {
+        this.loadingRegisters.set(false);
+        const msg = extraerErrorApi(e, 'No se pudieron cargar las cajas.');
+        if (msg) this.notif.mostrar(msg);
+      },
+    });
+  }
+
+  // Abre el turno con fondo inicial en efectivo en la caja elegida
   confirmarApertura(): void {
     const fondo = Number(this.fondoInicialInput());
     if (!Number.isFinite(fondo) || fondo < 0) {
       this.notif.mostrar('Ingresa un fondo inicial válido (0 o mayor).');
       return;
     }
+    const registerId = this.selectedRegisterId();
+    if (registerId === null) {
+      this.notif.mostrar('Selecciona una caja libre para abrir tu turno.');
+      return;
+    }
     if (this.guardando()) return;
     this.guardando.set(true);
-    this.cajaService.abrirTurno({ fondoInicial: fondo }).subscribe({
+    this.cajaService.abrirTurno({ fondoInicial: aSoles(fondo), cashRegisterId: registerId }).subscribe({
       next: (turnoNuevo) => {
         this.guardando.set(false);
         this.turno.set(turnoNuevo);
         this.modalApertura.set(false);
-        this.notif.mostrar(`Caja abierta con fondo inicial de S/ ${turnoNuevo.fondoInicial.toFixed(2)}.`);
+        const caja = turnoNuevo.cashRegister ? ` en ${turnoNuevo.cashRegister.code}` : '';
+        this.notif.mostrar(`Turno abierto${caja} con fondo inicial de S/ ${turnoNuevo.fondoInicial.toFixed(2)}.`);
         // El turno recién creado trae totales: se vuelve a pedir para aplicar el arqueo ciego del backend
         this.verificarTurnoCaja();
       },
@@ -467,6 +512,8 @@ export class Caja implements OnInit, OnDestroy {
         this.guardando.set(false);
         const msg = extraerErrorApi(e, 'Error al abrir caja.');
         if (msg) this.notif.mostrar(msg);
+        // 409: otro cajero tomó la caja mientras el modal estaba abierto; se refresca la disponibilidad
+        if (e?.status === 409) this.openShiftModal();
       },
     });
   }

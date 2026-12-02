@@ -23,6 +23,8 @@
           <thead>
             <tr>
               <th>Turno</th>
+              <th>Caja</th>
+              <th>Cajero</th>
               <th>Apertura</th>
               <th>Cierre</th>
               <th>Fondo</th>
@@ -37,6 +39,8 @@
               <tr class="fila-turno" [class.fila-activa]="seleccionado()?.id === t.id" tabindex="0"
                   (click)="seleccionado.set(t)" (keydown.enter)="seleccionado.set(t)">
                 <td><strong>#{{ t.id }}</strong></td>
+                <td><span class="codigo-caja" [title]="t.cashRegister?.name ?? ''">{{ t.cashRegister?.code ?? '—' }}</span></td>
+                <td>{{ t.usuario.nombreCompleto || t.usuario.username }}</td>
                 <td>{{ t.fechaApertura | date:'short' }}</td>
                 <td>{{ t.fechaCierre ? (t.fechaCierre | date:'short') : '—' }}</td>
                 <td>S/ {{ t.fondoInicial.toFixed(2) }}</td>
@@ -62,6 +66,7 @@
   (cerrar)="seleccionado.set(null)">
   @if (seleccionado(); as t) {
     <dl class="detalle-turno">
+      <dt>Caja</dt><dd>{{ t.cashRegister ? t.cashRegister.code + ' · ' + t.cashRegister.name : 'Sin caja asignada' }}</dd>
       <dt>Cajero</dt><dd>{{ t.usuario.nombreCompleto || t.usuario.username }}</dd>
       <dt>Apertura</dt><dd>{{ t.fechaApertura | date:'medium' }}</dd>
       <dt>Cierre</dt><dd>{{ t.fechaCierre ? (t.fechaCierre | date:'medium') : 'En curso' }}</dd>

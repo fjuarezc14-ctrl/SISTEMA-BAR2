@@ -14,6 +14,9 @@ public interface VentaRepository extends JpaRepository<Venta, Integer> {
     Optional<Venta> findBySerieComprobanteAndNumeroComprobante(String serie, String numero);
     List<Venta> findByFechaHoraEmisionBetweenOrderByFechaHoraEmisionDesc(LocalDateTime inicio, LocalDateTime fin);
 
+    // Migración Multicaja: ventas anteriores sin turno/caja asignados
+    List<Venta> findByTurnoCajaIsNull();
+
     @Query("SELECT COALESCE(MAX(CAST(v.numeroComprobante AS int)), 0) FROM Venta v WHERE v.serieComprobante = :serie")
     Integer findUltimoCorrelativo(@Param("serie") String serie);
 }

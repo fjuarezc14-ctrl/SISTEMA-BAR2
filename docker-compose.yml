@@ -49,10 +49,15 @@ services:
       APP_ADMIN_PASSWORD: ${APP_ADMIN_PASSWORD:-}
       APP_ADMIN_PIN: ${APP_ADMIN_PIN:-}
       APP_SEED_DEMO: ${APP_SEED_DEMO:-false}
+      # Directorio persistente de archivos subidos (QRs oficiales y capturas de pago)
+      APP_UPLOADS_DIR: /app/uploads
     # Solo accesible desde el propio servidor: el tráfico público entra por Nginx (bar-frontend),
     # que fija X-Forwarded-For con la IP real; exponerlo permitiría falsificar la IP y evadir el bloqueo de PIN
     ports:
       - "127.0.0.1:${BACKEND_PORT:-9180}:8080"
+    volumes:
+      # Volumen persistente de archivos subidos: sobrevive a reconstrucciones del contenedor
+      - bar_v4_uploads:/app/uploads
     networks:
       - bar-v4-net
     healthcheck:
@@ -86,6 +91,8 @@ services:
 volumes:
   bar_v4_postgres_data:
     name: bar_v4_postgres_data
+  bar_v4_uploads:
+    name: bar_v4_uploads
 
 networks:
   bar-v4-net:

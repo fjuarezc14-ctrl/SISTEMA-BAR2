@@ -1,0 +1,112 @@
+package com.percy.cursos.service;
+
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.percy.cursos.model.CashRegister;
+import com.percy.cursos.model.DigitalPaymentChannel;
+import com.percy.cursos.model.Pago;
+import com.percy.cursos.model.PaymentMethodSetting;
+import com.percy.cursos.model.TurnoCaja;
+import com.percy.cursos.model.Venta;
+import com.percy.cursos.repository.CashRegisterRepository;
+import com.percy.cursos.repository.PaymentMethodSettingRepository;
+import com.percy.cursos.repository.TurnoCajaRepository;
+import com.percy.cursos.repository.VentaRepository;
+
+/**
+ * Siembra y migración idempotente del módulo Multicaja y de los canales de pago digital.
+ * Se ejecuta en cada arranque (independiente de app.seed-users) y solo crea o completa lo que falta,
+ * por lo que es seguro sobre bases existentes en PostgreSQL y SQLite.
+ */
+@Service
+public class CashRegisterBootstrapService {
+
+    private static final Logger log = LoggerFactory.getLogger(CashRegisterBootstrapService.class);
+
+    /** Caja a la que se migran turnos y ventas anteriores a Multicaja. */
+    public static final String DEFAULT_REGISTER_CODE = "CAJA-01";
+    public static final String DOOR_REGISTER_CODE = "CAJA-PUERTA";
+    public static final String DIGITAL_REGISTER_CODE = "CAJA-DIGITAL";
+
+    private record DefaultRegister(String code, String name, String location, boolean virtualChannel) {}
+
+    private static final List<DefaultRegister> DEFAULT_REGISTERS = List.of(
+            new DefaultRegister(DEFAULT_REGISTER_CODE, "Caja Principal", "Salón principal", false),
+            new DefaultRegister("CAJA-02", "Caja Barra", "Barra", false),
+            new DefaultRegister(DOOR_REGISTER_CODE, "Caja Puerta / Entradas", "Ingreso", false),
+            new DefaultRegister(DIGITAL_REGISTER_CODE, "Canal Digital QR", "Kiosco QR (virtual)", true));
+
+    private final CashRegisterRepository cashRegisterRepository;
+    private final PaymentMethodSettingRepository paymentMethodSettingRepository;
+    private final TurnoCajaRepository turnoCajaRepository;
+    private final VentaRepository ventaRepository;
+
+    public CashRegisterBootstrapService(
+            CashRegisterRepository cashRegisterRepository,
+            PaymentMethodSettingRepository paymentMethodSettingRepository,
+            TurnoCajaRepository turnoCajaRepository,
+            VentaRepository ventaRepository) {
+        this.cashRegisterRepository = cashRegisterRepository;
+        this.paymentMethodSettingRepository = paymentMethodSettingRepository;
+        this.turnoCajaRepository = turnoCajaRepository;
+        this.ventaRepository = ventaRepository;
+    }
+
+    /** Punto de entrada único invocado desde DataInitializer. */
+    @Transactional
+    public void run() {
+        ensureDefaultRegisters();
+        ensurePaymentMethodSettings();
+        migrateLegacyShiftsAndSales();
+    }
+
+    // 1. Cajas iniciales: solo se crean las que no existen (no pisa cambios del Administrador)
+    private void ensureDefaultRegisters() {
+        for (DefaultRegister def : DEFAULT_REGISTERS) {
+            if (!cashRegisterRepository.existsByCode(def.code())) {
+                cashRegisterRepository.save(new CashRegister(def.code(), def.name(), def.location(), def.virtualChannel()));
+                log.info("event=cash_register_seeded code={}", def.code());
+            }
+        }
+    }
+
+    // 2. Una fila por canal digital (deshabilitada hasta que el Administrador cargue titular, teléfono y QR)
+    private void ensurePaymentMethodSettings() {
+        for (DigitalPaymentChannel channel : DigitalPaymentChannel.values()) {
+            if (paymentMethodSettingRepository.findByChannel(channel).isEmpty()) {
+                paymentMethodSettingRepository.save(new PaymentMethodSetting(channel));
+                log.info("event=payment_method_seeded channel={}", channel);
+            }
+        }
+    }
+
+    // 3. Turnos y ventas previos a Multicaja se asignan a CAJA-01 (o al turno de sus pagos)
+    private void migrateLegacyShiftsAndSales() {
+        CashRegister defaultRegister = cashRegisterRepository.findByCode(DEFAULT_REGISTER_CODE)
+                .orElseThrow(() -> new IllegalStateException("No existe la caja por defecto " + DEFAULT_REGISTER_CODE));
+
+        int migratedShifts = turnoCajaRepository.assignRegisterWhereMissing(defaultRegister);
+        if (migratedShifts > 0) {
+            log.info("event=legacy_shifts_migrated count={} register={}", migratedShifts, DEFAULT_REGISTER_CODE);
+        }
+
+        List<Venta> legacySales = ventaRepository.findByTurnoCajaIsNull();
+        for (Venta venta : legacySales) {
+            TurnoCaja shift = venta.getPagos().stream()
+                    .map(Pago::getTurnoCaja)
+                    .filter(t -> t != null)
+                    .findFirst()
+                    .orElse(null);
+            venta.setTurnoCaja(shift);
+            CashRegister register = (shift != null && shift.getCashRegister() != null) ? shift.getCashRegister() : defaultRegister;
+            venta.setCashRegister(register);
+        }
+        if (!legacySales.isEmpty()) {
+            ventaRepository.saveAll(legacySales);
+            log.info("event=legacy_sales_migrated count={}", legacySales.size());
+        }
+    }
+}

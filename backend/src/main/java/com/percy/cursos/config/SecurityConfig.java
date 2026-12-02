@@ -70,6 +70,8 @@ public class SecurityConfig {
                     // Lectura pública de la carta digital de JaranaBar
                     .requestMatchers(HttpMethod.GET, "/api/v1/productos/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/v1/categorias/**").permitAll()
+                    // Lectura pública para clientes (kiosco QR): canales Yape/Plin habilitados y su imagen QR
+                    .requestMatchers(HttpMethod.GET, "/api/v1/public/**").permitAll()
                     // Todo lo demás exige token JWT válido
                     .anyRequest().authenticated())
             .exceptionHandling(handling -> handling

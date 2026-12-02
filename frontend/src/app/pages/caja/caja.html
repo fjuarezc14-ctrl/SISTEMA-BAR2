@@ -6,6 +6,8 @@
       <p class="caja-subtitulo">
         @if (cajaAbierta() && turno(); as t) {
           Turno #{{ t.id }} abierto desde las {{ t.fechaApertura | date:'HH:mm' }} · {{ t.usuario.nombreCompleto || t.usuario.username }}
+        } @else if (supervisingShift() && turno(); as t) {
+          Supervisando el turno #{{ t.id }} de {{ t.usuario.nombreCompleto || t.usuario.username }}
         } @else {
           Abre un turno para empezar a cobrar
         }
@@ -13,6 +15,12 @@
     </div>
 
     <div class="caja-estado-acciones">
+      @if (turno()?.cashRegister; as cr) {
+        <span class="chip-caja-operando" [title]="cr.location || cr.name">
+          <span aria-hidden="true">{{ cr.virtualChannel ? '📲' : '🗄️' }}</span>
+          <strong>{{ cr.code }}</strong> · {{ cr.name }}
+        </span>
+      }
       @if (cajaAbierta()) {
         <span class="pulso-en-vivo" title="Cuentas y ventas se sincronizan solas cada 10 segundos">● En Vivo (10s)</span>
         <span class="badge badge-libre">● Turno Abierto</span>
@@ -21,7 +29,7 @@
         </button>
       } @else {
         <span class="badge badge-ocupada">● Caja Cerrada</span>
-        <button type="button" class="btn btn-exito btn-sm" (click)="modalApertura.set(true)">
+        <button type="button" class="btn btn-exito btn-sm" (click)="openShiftModal()">
           🔓 Abrir Turno de Caja
         </button>
       }
@@ -76,9 +84,14 @@
   @if (!cajaAbierta()) {
     <div class="caja-bloqueada-banner">
       <span class="icono-bloqueo">🔒</span>
-      <h3>La caja se encuentra cerrada</h3>
-      <p>Debes realizar la apertura con el fondo inicial en sencillo para registrar ventas y cobros.</p>
-      <button type="button" class="btn btn-exito" (click)="modalApertura.set(true)">
+      @if (supervisingShift()) {
+        <h3>No tienes un turno propio abierto</h3>
+        <p>Estás viendo el turno de otro cajero en modo supervisión. Para cobrar, abre tu propio turno en una caja libre.</p>
+      } @else {
+        <h3>No tienes un turno de caja abierto</h3>
+        <p>Elige una caja libre y registra el fondo inicial en sencillo para empezar a cobrar.</p>
+      }
+      <button type="button" class="btn btn-exito" (click)="openShiftModal()">
         Abrir Caja Ahora
       </button>
     </div>
@@ -485,7 +498,38 @@
   <div class="modal-overlay" (click)="modalApertura.set(false)">
     <div class="modal-contenido" (click)="$event.stopPropagation()">
       <h3>🔓 Apertura de Turno de Caja</h3>
-      <p class="modal-desc">Ingresa el sencillo o fondo inicial en efectivo en la gaveta física:</p>
+      <p class="modal-desc">Elige la caja donde vas a cobrar y registra el sencillo o fondo inicial de la gaveta física:</p>
+
+      <fieldset class="selector-cajas">
+        <legend>Caja a operar</legend>
+        @if (loadingRegisters()) {
+          <p class="selector-cajas-nota">Cargando cajas...</p>
+        } @else if (cashRegisters().length === 0) {
+          <p class="selector-cajas-nota">No hay cajas activas. Pide al Administrador que habilite una.</p>
+        } @else {
+          <div class="opciones-cajas" role="radiogroup" aria-label="Cajas disponibles">
+            @for (r of cashRegisters(); track r.id) {
+              <label class="opcion-caja" [class.seleccionada]="selectedRegisterId() === r.id" [class.ocupada]="r.occupied">
+                <input type="radio" name="cajaApertura" [value]="r.id" [disabled]="r.occupied"
+                       [checked]="selectedRegisterId() === r.id" (change)="selectedRegisterId.set(r.id)" />
+                <span class="opcion-caja-icono" aria-hidden="true">{{ r.virtualChannel ? '📲' : '🗄️' }}</span>
+                <span class="opcion-caja-texto">
+                  <strong>{{ r.code }}</strong>
+                  <span>{{ r.name }}</span>
+                  @if (r.occupied) {
+                    <small class="opcion-caja-estado ocupada">En uso por {{ r.currentCashierName }}</small>
+                  } @else {
+                    <small class="opcion-caja-estado libre">Libre{{ r.virtualChannel ? ' · canal virtual' : '' }}</small>
+                  }
+                </span>
+              </label>
+            }
+          </div>
+          @if (freeRegisters().length === 0) {
+            <p class="selector-cajas-nota">Todas las cajas están en uso. Espera a que se cierre un turno.</p>
+          }
+        }
+      </fieldset>
 
       <label for="fondoInicial">Fondo Inicial en Efectivo (S/):</label>
       <input
@@ -498,7 +542,7 @@
 
       <div class="modal-botones">
         <button type="button" class="btn-secundario" (click)="modalApertura.set(false)">Cancelar</button>
-        <button type="button" class="btn btn-exito" (click)="confirmarApertura()" [disabled]="guardando()">
+        <button type="button" class="btn btn-exito" (click)="confirmarApertura()" [disabled]="guardando() || selectedRegisterId() === null">
           Confirmar Apertura
         </button>
       </div>

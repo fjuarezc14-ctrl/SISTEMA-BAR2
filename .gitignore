@@ -21,3 +21,6 @@ frontend/.angular/
 *.zip
 *.tar.gz
 *.log
+
+# Archivos subidos en desarrollo local (QRs y capturas de pago)
+backend/uploads/

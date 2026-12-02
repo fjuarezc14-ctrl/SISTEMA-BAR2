@@ -22,7 +22,9 @@ import com.percy.cursos.service.TurnoCajaService;
 import jakarta.validation.Valid;
 
 /**
- * Controlador REST para el control de turnos de caja y arqueo ciego en JaranaBar.
+ * Controlador REST para el control de turnos de caja y arqueo ciego en JaranaBar (Multicaja).
+ * Cada operador trabaja sobre SU turno abierto; el Administrador supervisa el consolidado
+ * en /api/v1/cash-registers/consolidated-summary.
  * Base URL: /api/v1/caja
  */
 @RestController
@@ -37,18 +39,19 @@ public class CajaController {
         this.usuarioRepository = usuarioRepository;
     }
 
-    // 1. Obtener la sesión de caja activa actual
+    // 1. Turno activo del operador (el Administrador sin turno propio ve el último turno abierto del local)
     // Arqueo ciego: solo el Administrador ve los totales del sistema mientras el turno está abierto
     @GetMapping("/turno-actual")
     public ResponseEntity<TurnoCaja> obtenerTurnoActual(Authentication authentication) {
-        return ResponseEntity.ok(vistaSegunRol(turnoCajaService.obtenerTurnoActual(), authentication));
+        TurnoCaja turno = turnoCajaService.obtenerTurnoActual(usuarioActual(authentication), esAdmin(authentication));
+        return ResponseEntity.ok(vistaSegunRol(turno, authentication));
     }
 
-    // 2. Verificar si existe una sesión de caja abierta en este momento
+    // 2. ¿El operador tiene turno abierto? (abierto) y ¿hay alguna caja operando en el local? (anyShiftOpen)
     @GetMapping("/hay-turno-abierto")
-    public ResponseEntity<Map<String, Boolean>> hayTurnoAbierto() {
-        boolean abierto = turnoCajaService.hayTurnoAbierto();
-        return ResponseEntity.ok(Map.of("abierto", abierto));
+    public ResponseEntity<Map<String, Boolean>> hayTurnoAbierto(Authentication authentication) {
+        boolean abierto = turnoCajaService.hayTurnoAbierto(usuarioActual(authentication));
+        return ResponseEntity.ok(Map.of("abierto", abierto, "anyShiftOpen", turnoCajaService.anyShiftOpen()));
     }
 
     // 3. Listar historial de turnos pasados con sus diferencias de arqueo (Admin o Cajero)
@@ -66,6 +69,11 @@ public class CajaController {
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
     }
 
+    private Usuario usuarioActual(Authentication authentication) {
+        return usuarioRepository.findByUsername(authentication.getName())
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario no encontrado: " + authentication.getName()));
+    }
+
     // Copia no administrada del turno sin los totales del sistema (no modifica la entidad persistida).
     // Se aplica solo a turnos ABIERTOS y a usuarios que no son Administrador.
     private TurnoCaja vistaSegunRol(TurnoCaja t, Authentication authentication) {
@@ -75,6 +83,7 @@ public class CajaController {
         TurnoCaja vista = new TurnoCaja();
         vista.setId(t.getId());
         vista.setUsuario(t.getUsuario());
+        vista.setCashRegister(t.getCashRegister());
         vista.setFechaApertura(t.getFechaApertura());
         vista.setFondoInicial(t.getFondoInicial());
         vista.setEstado(t.getEstado());
@@ -91,24 +100,21 @@ public class CajaController {
         return ResponseEntity.ok(turnoCajaService.obtenerResumenPendientes());
     }
 
-    // 4. Apertura de caja con fondo inicial en sencillo
+    // 4. Apertura de turno en una caja libre con fondo inicial en sencillo
     @PostMapping("/abrir")
     @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO')")
     public ResponseEntity<TurnoCaja> abrirTurno(
             @Valid @RequestBody AperturaCajaRequest req,
             Authentication authentication) {
-        Usuario cajero = usuarioRepository.findByUsername(authentication.getName())
-                .orElseThrow(() -> new ResourceNotFoundException("Cajero no encontrado: " + authentication.getName()));
-
-        TurnoCaja turno = turnoCajaService.abrirTurno(cajero, req);
+        TurnoCaja turno = turnoCajaService.abrirTurno(usuarioActual(authentication), req);
         return ResponseEntity.status(HttpStatus.CREATED).body(turno);
     }
 
-    // 5. Cierre de turno con arqueo ciego (calcula la diferencia sin revelar lo esperado)
+    // 5. Cierre del turno propio con arqueo ciego (el Administrador puede indicar shiftId de otro cajero)
     @PostMapping("/cerrar")
     @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO')")
-    public ResponseEntity<TurnoCaja> cerrarTurno(@Valid @RequestBody CierreCajaRequest req) {
-        TurnoCaja cerrado = turnoCajaService.cerrarTurnoConArqueoCiego(req);
+    public ResponseEntity<TurnoCaja> cerrarTurno(@Valid @RequestBody CierreCajaRequest req, Authentication authentication) {
+        TurnoCaja cerrado = turnoCajaService.cerrarTurnoConArqueoCiego(usuarioActual(authentication), esAdmin(authentication), req);
         return ResponseEntity.ok(cerrado);
     }
 }

@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { TurnoCaja, AperturaCajaRequest, CierreCajaRequest, ResumenPendientesCaja } from '../models/turno-caja.model';
+import { TurnoCaja, AperturaCajaRequest, CierreCajaRequest, EstadoTurnoOperador, ResumenPendientesCaja } from '../models/turno-caja.model';
 
 @Injectable({
   providedIn: 'root'
@@ -16,9 +16,9 @@ export class CajaService {
     return this.http.get<TurnoCaja>(`${this.api}/turno-actual`);
   }
 
-  // 2. Verificar si existe una sesión de caja abierta en este momento
-  hayTurnoAbierto(): Observable<{ abierto: boolean }> {
-    return this.http.get<{ abierto: boolean }>(`${this.api}/hay-turno-abierto`);
+  // 2. ¿El operador tiene turno propio abierto? y ¿alguna caja del local está operando?
+  hayTurnoAbierto(): Observable<EstadoTurnoOperador> {
+    return this.http.get<EstadoTurnoOperador>(`${this.api}/hay-turno-abierto`);
   }
 
   // 3. Listar historial de turnos pasados con sus diferencias de arqueo

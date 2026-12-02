@@ -5,6 +5,7 @@ import org.springframework.boot.CommandLineRunner;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import com.percy.cursos.model.Categoria;
@@ -19,6 +20,7 @@ import com.percy.cursos.repository.ProductoRepository;
 import com.percy.cursos.repository.ProveedorRepository;
 import com.percy.cursos.repository.RolRepository;
 import com.percy.cursos.repository.UsuarioRepository;
+import com.percy.cursos.service.CashRegisterBootstrapService;
 
 /**
  * Semilla inicial: Siembra Roles, Personal, Mesas, Categorias y Catalogo de Bebidas para JaranaBar.
@@ -26,7 +28,20 @@ import com.percy.cursos.repository.UsuarioRepository;
 @Configuration
 public class DataInitializer {
 
+    /**
+     * Multicaja y canales de pago digital: siembra idempotente de CAJA-01, CAJA-02, CAJA-PUERTA y
+     * CAJA-DIGITAL, filas de configuración Yape/Plin y migración de turnos/ventas antiguos a CAJA-01.
+     * No depende de app.seed-users: la migración debe correr siempre, incluso sin datos de demostración.
+     * Order(2): se ejecuta después de la semilla de personal y carta.
+     */
     @Bean
+    @Order(2)
+    public CommandLineRunner seedCashRegisters(CashRegisterBootstrapService cashRegisterBootstrapService) {
+        return args -> cashRegisterBootstrapService.run();
+    }
+
+    @Bean
+    @Order(1)
     @ConditionalOnProperty(name = "app.seed-users", havingValue = "true")
     public CommandLineRunner seedPersonal(
             RolRepository rolRepo,

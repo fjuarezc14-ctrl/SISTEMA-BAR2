@@ -8,6 +8,11 @@
   <a routerLink="/caja/turnos" routerLinkActive="activo">
     <span aria-hidden="true">📚</span> Turnos
   </a>
+  @if (auth.esAdmin()) {
+    <a routerLink="/caja/consolidated" routerLinkActive="activo">
+      <span aria-hidden="true">🧮</span> Consolidado Multicaja
+    </a>
+  }
 </nav>
 
 <router-outlet />

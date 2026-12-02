@@ -1,0 +1,199 @@
+<div class="settings-contenedor">
+  <div class="settings-cabecera">
+    <div>
+      <h2>Configuración del negocio</h2>
+      <p class="settings-subtitulo">Cajas del local y medios de cobro digital que verá el cliente en el kiosco QR</p>
+    </div>
+  </div>
+
+  <nav class="settings-pestanas" aria-label="Secciones de Configuración">
+    <a class="tab-btn" routerLink="/settings/cash-registers" routerLinkActive="activo"
+       [attr.aria-current]="section() === 'cash-registers' ? 'page' : null">
+      🗄️ Cajas ({{ activeRegisters() }} activas)
+    </a>
+    <a class="tab-btn" routerLink="/settings/payment-methods" routerLinkActive="activo"
+       [attr.aria-current]="section() === 'payment-methods' ? 'page' : null">
+      📱 QRs Yape / Plin
+    </a>
+  </nav>
+
+  <!-- ================= CAJAS ================= -->
+  @if (section() === 'cash-registers') {
+    <section class="settings-seccion">
+      <div class="seccion-cabecera">
+        <p class="seccion-desc">
+          Cada caja admite un solo turno abierto a la vez. Las cajas con historial no se eliminan: se desactivan.
+        </p>
+        <div class="seccion-acciones">
+          <button type="button" class="btn-secundario btn-sm" [disabled]="loadingRegisters()" (click)="loadRegisters()">🔄 Actualizar</button>
+          <button type="button" class="btn btn-sm" (click)="newRegister()">+ Nueva caja</button>
+        </div>
+      </div>
+
+      <div class="tabla-scroll">
+        <table class="tabla-settings">
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Nombre</th>
+              <th>Ubicación</th>
+              <th>Tipo</th>
+              <th>Estado</th>
+              <th>Operación actual</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (r of registers(); track r.id) {
+              <tr [class.fila-inactiva]="!r.active">
+                <td><span class="codigo">{{ r.code }}</span></td>
+                <td>{{ r.name }}</td>
+                <td>{{ r.location || '—' }}</td>
+                <td>{{ r.virtualChannel ? '📲 Virtual' : '🗄️ Física' }}</td>
+                <td>
+                  <span class="badge" [class.badge-libre]="r.active" [class.badge-ocupada]="!r.active">{{ r.active ? 'Activa' : 'Inactiva' }}</span>
+                </td>
+                <td>
+                  @if (r.occupied) {
+                    <span class="operando">● {{ r.currentCashierName }} desde {{ r.currentShiftOpenedAt | date:'HH:mm' }}</span>
+                  } @else {
+                    <span class="texto-atenuado">Libre</span>
+                  }
+                </td>
+                <td>
+                  <div class="acciones-fila">
+                    <button type="button" class="btn-secundario btn-xs" (click)="editRegister(r)">Editar</button>
+                    <button type="button" class="btn-xs" [class.btn-aviso]="r.active" [class.btn-exito]="!r.active"
+                            [disabled]="saving() || (r.active && r.occupied)" (click)="toggleActive(r)"
+                            [title]="r.active && r.occupied ? 'No se puede desactivar con un turno abierto' : ''">
+                      {{ r.active ? 'Desactivar' : 'Activar' }}
+                    </button>
+                    @if (!r.systemRegister) {
+                      <button type="button" class="btn-peligro btn-xs" [disabled]="saving()" (click)="registerToDelete.set(r)">Eliminar</button>
+                    }
+                  </div>
+                </td>
+              </tr>
+            } @empty {
+              <tr><td colspan="7" class="texto-atenuado">{{ loadingRegisters() ? 'Cargando cajas...' : 'No hay cajas registradas.' }}</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+  }
+
+  <!-- ================= YAPE / PLIN ================= -->
+  @if (section() === 'payment-methods') {
+    <section class="qr-grid">
+      @for (ch of channels; track ch) {
+        @let setting = settingOf(ch);
+        @let form = paymentForms()[ch];
+        <article class="tarjeta-qr" [class.qr-habilitado]="setting?.enabled">
+          <header class="tarjeta-qr-cabecera">
+            <h3>{{ ch === 'YAPE' ? '📱 Yape' : '📲 Plin' }}</h3>
+            <span class="badge" [class.badge-libre]="setting?.enabled" [class.badge-ocupada]="!setting?.enabled">
+              {{ setting?.enabled ? 'Visible en el kiosco' : 'Deshabilitado' }}
+            </span>
+          </header>
+
+          <div class="qr-cuerpo">
+            <div class="qr-preview">
+              @if (qrPreviews()[ch]; as src) {
+                <img [src]="src" [alt]="'QR oficial de ' + ch" width="180" height="180" />
+              } @else {
+                <span class="qr-vacio">Sin QR cargado</span>
+              }
+              <label class="btn-secundario btn-sm btn-subir" [class.deshabilitado]="uploadingChannel() === ch">
+                <input type="file" accept="image/png,image/jpeg,image/webp" (change)="onQrSelected(ch, $event)"
+                       [disabled]="uploadingChannel() !== null" />
+                {{ uploadingChannel() === ch ? 'Subiendo...' : (setting?.hasQrImage ? 'Reemplazar QR' : 'Subir QR') }}
+              </label>
+              <small class="texto-atenuado">JPG, PNG o WEBP · máx. 3 MB</small>
+            </div>
+
+            <div class="qr-formulario">
+              <label [for]="'titular' + ch">Nombre del titular</label>
+              <input [id]="'titular' + ch" type="text" maxlength="80" autocomplete="off"
+                     placeholder="Ej. Jarana Bar SAC"
+                     [ngModel]="form.holderName" (ngModelChange)="patchPaymentForm(ch, { holderName: $event })" />
+
+              <label [for]="'celular' + ch">Celular asociado</label>
+              <input [id]="'celular' + ch" type="tel" inputmode="numeric" maxlength="11" autocomplete="off"
+                     placeholder="9XXXXXXXX"
+                     [ngModel]="form.phoneNumber" (ngModelChange)="patchPaymentForm(ch, { phoneNumber: $event })" />
+
+              <label class="check-habilitar">
+                <input type="checkbox" [ngModel]="form.enabled" (ngModelChange)="patchPaymentForm(ch, { enabled: $event })" />
+                Mostrar este canal a los clientes
+              </label>
+              @if (form.enabled && !setting?.hasQrImage) {
+                <p class="aviso-qr">Sube primero la imagen del QR para poder habilitarlo.</p>
+              }
+
+              <button type="button" class="btn btn-sm" [disabled]="saving()" (click)="savePaymentSetting(ch)">Guardar {{ ch }}</button>
+              @if (setting) {
+                <small class="texto-atenuado">Última actualización: {{ setting.updatedAt | date:'short' }}</small>
+              }
+            </div>
+          </div>
+        </article>
+      }
+    </section>
+  }
+</div>
+
+<!-- Modal: alta / edición de caja -->
+@if (registerForm(); as f) {
+  <div class="modal-overlay" (click)="registerForm.set(null)">
+    <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="tituloCaja" (click)="$event.stopPropagation()">
+      <h3 id="tituloCaja">{{ f.id === null ? '🗄️ Nueva caja' : '✏️ Editar ' + f.code }}</h3>
+
+      @if (f.id === null) {
+        <label for="codigoCaja">Código</label>
+        <input id="codigoCaja" type="text" maxlength="20" placeholder="Ej. CAJA-03" autocomplete="off"
+               [ngModel]="f.code" (ngModelChange)="patchRegisterForm({ code: $event })" />
+      }
+
+      <label for="nombreCaja">Nombre</label>
+      <input id="nombreCaja" type="text" maxlength="60" placeholder="Ej. Caja Terraza"
+             [ngModel]="f.name" (ngModelChange)="patchRegisterForm({ name: $event })" />
+
+      <label for="ubicacionCaja">Ubicación (opcional)</label>
+      <input id="ubicacionCaja" type="text" maxlength="80" placeholder="Ej. Segundo piso"
+             [ngModel]="f.location" (ngModelChange)="patchRegisterForm({ location: $event })" />
+
+      <label class="check-habilitar">
+        <input type="checkbox" [ngModel]="f.virtualChannel" (ngModelChange)="patchRegisterForm({ virtualChannel: $event })" />
+        Canal virtual (sin efectivo físico, ej. cobros QR)
+      </label>
+      @if (f.id !== null) {
+        <label class="check-habilitar">
+          <input type="checkbox" [ngModel]="f.active" (ngModelChange)="patchRegisterForm({ active: $event })" />
+          Caja activa
+        </label>
+      }
+
+      <div class="modal-botones">
+        <button type="button" class="btn-secundario" (click)="registerForm.set(null)">Cancelar</button>
+        <button type="button" class="btn" [disabled]="saving()" (click)="saveRegister()">{{ saving() ? 'Guardando...' : 'Guardar' }}</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- Modal: confirmar eliminación -->
+@if (registerToDelete(); as r) {
+  <div class="modal-overlay" (click)="registerToDelete.set(null)">
+    <div class="modal-contenido" role="alertdialog" aria-modal="true" aria-labelledby="tituloEliminar" (click)="$event.stopPropagation()">
+      <h3 id="tituloEliminar">Eliminar {{ r.code }}</h3>
+      <p class="modal-desc">
+        Se eliminará la caja <strong>{{ r.name }}</strong>. Solo es posible si nunca tuvo turnos; en otro caso, desactívala.
+      </p>
+      <div class="modal-botones">
+        <button type="button" class="btn-secundario" (click)="registerToDelete.set(null)">Cancelar</button>
+        <button type="button" class="btn btn-peligro" [disabled]="saving()" (click)="confirmDelete()">Eliminar</button>
+      </div>
+    </div>
+  </div>
+}
