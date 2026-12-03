@@ -102,7 +102,7 @@ public class CajaController {
 
     // 4. Apertura de turno en una caja libre con fondo inicial en sencillo
     @PostMapping("/abrir")
-    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'HOST')")
     public ResponseEntity<TurnoCaja> abrirTurno(
             @Valid @RequestBody AperturaCajaRequest req,
             Authentication authentication) {
@@ -112,7 +112,7 @@ public class CajaController {
 
     // 5. Cierre del turno propio con arqueo ciego (el Administrador puede indicar shiftId de otro cajero)
     @PostMapping("/cerrar")
-    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'HOST')")
     public ResponseEntity<TurnoCaja> cerrarTurno(@Valid @RequestBody CierreCajaRequest req, Authentication authentication) {
         TurnoCaja cerrado = turnoCajaService.cerrarTurnoConArqueoCiego(usuarioActual(authentication), esAdmin(authentication), req);
         return ResponseEntity.ok(cerrado);

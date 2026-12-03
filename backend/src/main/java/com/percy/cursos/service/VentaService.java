@@ -244,6 +244,54 @@ public class VentaService {
     }
 
     /**
+     * Registra la venta de entradas en puerta/preventa vinculada al turno abierto del operador.
+     */
+    public Venta recordTicketSale(
+            BigDecimal totalAmount,
+            String customerName,
+            TurnoCaja turno,
+            Usuario operator,
+            String paymentMethod,
+            BigDecimal cashReceived,
+            String operationRef) {
+        if (totalAmount == null || totalAmount.signum() <= 0) {
+            throw new ConflictException("El monto de venta de entradas debe ser mayor a cero");
+        }
+        String metodo = paymentMethod == null ? "EFECTIVO" : paymentMethod.trim().toUpperCase();
+        if (!List.of("EFECTIVO", "YAPE", "PLIN", "TARJETA").contains(metodo)) {
+            throw new ConflictException("Método de pago no válido: " + paymentMethod);
+        }
+
+        CobrarVentaRequest req = new CobrarVentaRequest();
+        req.setTipoComprobante("TICKET_VENTA");
+        req.setNombreCliente(customerName != null ? customerName : "Público Puerta");
+        Venta venta = comprobanteFactory.crear("TICKET_VENTA", req, totalAmount);
+
+        Integer ultimoNum = ventaRepository.findUltimoCorrelativo(venta.getSerieComprobante());
+        venta.setNumeroComprobante(String.format("%08d", ultimoNum + 1));
+        venta.setPedido(null);
+        venta.setUsuario(operator);
+        venta.setTurnoCaja(turno);
+        venta.setCashRegister(turno.getCashRegister());
+        venta.setFechaHoraEmision(LocalDateTime.now());
+        venta.setTotalVenta(totalAmount);
+
+        BigDecimal subtotal = totalAmount.divide(new BigDecimal("1.18"), 2, RoundingMode.HALF_UP);
+        venta.setSubtotal(subtotal);
+        venta.setIgv(totalAmount.subtract(subtotal));
+
+        BigDecimal recibido = cashReceived != null ? cashReceived : totalAmount;
+        if ("EFECTIVO".equals(metodo) && recibido.compareTo(totalAmount) < 0) {
+            throw new ConflictException("El efectivo recibido no puede ser menor al total de entradas");
+        }
+        BigDecimal vuelto = "EFECTIVO".equals(metodo) ? recibido.subtract(totalAmount) : BigDecimal.ZERO;
+        venta.addPago(new Pago(turno, metodo, totalAmount, recibido, vuelto, operationRef));
+        turnoCajaService.acumularVentaEnTurno(turno, metodo, totalAmount);
+
+        return ventaRepository.save(venta);
+    }
+
+    /**
      * Anula un comprobante emitido con PIN de Administrador: devuelve el stock, descuenta los pagos
      * del turno abierto, marca la comanda como ANULADO y deja la anulación en la bitácora de auditoría.
      * Solo se permite mientras siga abierto el turno en que se cobró (un turno cerrado ya fue arqueado).

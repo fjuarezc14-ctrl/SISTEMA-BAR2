@@ -21,6 +21,7 @@ const RUTAS: Record<string, any[]> = {
   '/mesas': [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])],
   '/comandas': [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])],
   '/barra': [roleGuard(['ROLE_ADMIN', 'ROLE_BARTENDER'])],
+  '/puerta': [roleGuard(['ROLE_ADMIN', 'ROLE_HOST', 'ROLE_CAJERO'])],
   '/caja': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])],
   // Sub-vistas de Caja: heredan el guard de la ruta padre
   '/caja/comprobantes': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])],
@@ -41,6 +42,7 @@ const INICIO: Record<string, string> = {
   ROLE_MESERO: '/mesas',
   ROLE_BARTENDER: '/barra',
   ROLE_CAJERO: '/caja',
+  ROLE_HOST: '/puerta',
 };
 
 describe('navegación por rol', () => {

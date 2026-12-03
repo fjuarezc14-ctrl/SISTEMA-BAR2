@@ -78,6 +78,8 @@ export class App implements OnInit, OnDestroy {
         return 'Bartender';
       case 'ROLE_CAJERO':
         return 'Cajero';
+      case 'ROLE_HOST':
+        return 'Puerta / Recepción';
       default:
         return 'Personal';
     }

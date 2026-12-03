@@ -1,0 +1,46 @@
+package com.percy.cursos.repository;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+import org.springframework.stereotype.Repository;
+import com.percy.cursos.model.Reservation;
+import com.percy.cursos.model.ReservationStatus;
+
+@Repository
+public interface ReservationRepository extends JpaRepository<Reservation, Integer> {
+
+    Optional<Reservation> findByReservationCodeIgnoreCase(String reservationCode);
+
+    Optional<Reservation> findByQrToken(String qrToken);
+
+    List<Reservation> findByStatusInOrderByReservationDateTimeAsc(List<ReservationStatus> statuses);
+
+    // Reservas activas que ocupan una mesa dentro de la ventana de solapamiento [from, to]
+    @Query("SELECT r FROM Reservation r WHERE r.mesa.id = :mesaId "
+            + "AND r.status IN ('CONFIRMED', 'PARTIAL_CHECKIN') "
+            + "AND r.reservationDateTime >= :from AND r.reservationDateTime <= :to")
+    List<Reservation> findOverlappingForTable(
+            @Param("mesaId") Integer mesaId,
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+    // Reservas activas en una ventana horaria para calcular mesas disponibles
+    @Query("SELECT r FROM Reservation r WHERE r.mesa IS NOT NULL "
+            + "AND r.status IN ('CONFIRMED', 'PARTIAL_CHECKIN') "
+            + "AND r.reservationDateTime >= :from AND r.reservationDateTime <= :to")
+    List<Reservation> findActiveTableReservationsBetween(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+    // Búsqueda rápida en puerta por código, nombre de contacto o nombre de cualquier invitado
+    @Query("SELECT DISTINCT r FROM Reservation r LEFT JOIN r.guests g "
+            + "WHERE LOWER(r.reservationCode) LIKE LOWER(CONCAT('%', :q, '%')) "
+            + "OR LOWER(r.contactName) LIKE LOWER(CONCAT('%', :q, '%')) "
+            + "OR LOWER(g.guestName) LIKE LOWER(CONCAT('%', :q, '%')) "
+            + "ORDER BY r.reservationDateTime ASC")
+    List<Reservation> searchDoorReservations(@Param("q") String query);
+}

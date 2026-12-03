@@ -24,6 +24,7 @@ export class AuthService {
   readonly esBartender = computed(() => this._sesion()?.rol === 'ROLE_BARTENDER');
   readonly esMesero = computed(() => this._sesion()?.rol === 'ROLE_MESERO');
   readonly esCajero = computed(() => this._sesion()?.rol === 'ROLE_CAJERO');
+  readonly esHost = computed(() => this._sesion()?.rol === 'ROLE_HOST');
 
   // Estación de trabajo de cada rol: a dónde aterriza tras el login y a dónde vuelve si entra a una ruta prohibida.
   // Debe ser una ruta que el propio rol pueda abrir (si no, los guards entrarían en bucle).
@@ -37,6 +38,8 @@ export class AuthService {
         return '/barra';
       case 'ROLE_CAJERO':
         return '/caja';
+      case 'ROLE_HOST':
+        return '/puerta';
       default:
         return '/login';
     }
@@ -48,6 +51,7 @@ export class AuthService {
     if (this.esAdmin()) return true;
     if (base.startsWith('/mesas') || base.startsWith('/comandas')) return this.esMesero() || this.esCajero();
     if (base.startsWith('/barra')) return this.esBartender();
+    if (base.startsWith('/puerta')) return this.esHost() || this.esCajero();
     // El Consolidado Multicaja es exclusivo del Administrador (ya resuelto arriba)
     if (base.startsWith('/caja/consolidated')) return false;
     if (base.startsWith('/caja')) return this.esCajero();

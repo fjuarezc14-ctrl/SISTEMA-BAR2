@@ -11,11 +11,13 @@ import com.percy.cursos.model.DigitalPaymentChannel;
 import com.percy.cursos.model.Mesa;
 import com.percy.cursos.model.Pago;
 import com.percy.cursos.model.PaymentMethodSetting;
+import com.percy.cursos.model.Rol;
 import com.percy.cursos.model.TurnoCaja;
 import com.percy.cursos.model.Venta;
 import com.percy.cursos.repository.CashRegisterRepository;
 import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.PaymentMethodSettingRepository;
+import com.percy.cursos.repository.RolRepository;
 import com.percy.cursos.repository.TurnoCajaRepository;
 import com.percy.cursos.repository.VentaRepository;
 
@@ -47,27 +49,38 @@ public class CashRegisterBootstrapService {
     private final TurnoCajaRepository turnoCajaRepository;
     private final VentaRepository ventaRepository;
     private final MesaRepository mesaRepository;
+    private final RolRepository rolRepository;
 
     public CashRegisterBootstrapService(
             CashRegisterRepository cashRegisterRepository,
             PaymentMethodSettingRepository paymentMethodSettingRepository,
             TurnoCajaRepository turnoCajaRepository,
             VentaRepository ventaRepository,
-            MesaRepository mesaRepository) {
+            MesaRepository mesaRepository,
+            RolRepository rolRepository) {
         this.cashRegisterRepository = cashRegisterRepository;
         this.paymentMethodSettingRepository = paymentMethodSettingRepository;
         this.turnoCajaRepository = turnoCajaRepository;
         this.ventaRepository = ventaRepository;
         this.mesaRepository = mesaRepository;
+        this.rolRepository = rolRepository;
     }
 
     /** Punto de entrada único invocado desde DataInitializer. */
     @Transactional
     public void run() {
+        ensureHostRole();
         ensureDefaultRegisters();
         ensurePaymentMethodSettings();
         migrateLegacyShiftsAndSales();
         ensureTableQrTokens();
+    }
+
+    private void ensureHostRole() {
+        if (!rolRepository.existsByNombre("ROLE_HOST")) {
+            rolRepository.save(new Rol("ROLE_HOST", "Personal de recepción, reservas y control de puerta"));
+            log.info("event=role_seeded name=ROLE_HOST");
+        }
     }
 
     // 1. Cajas iniciales: solo se crean las que no existen (no pisa cambios del Administrador)

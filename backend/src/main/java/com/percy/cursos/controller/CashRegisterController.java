@@ -43,7 +43,7 @@ public class CashRegisterController {
     // Cajas con su ocupación (el cajero la usa para elegir una caja libre al abrir turno).
     // includeInactive solo tiene efecto para el Administrador.
     @GetMapping
-    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'HOST')")
     public ResponseEntity<List<CashRegisterResponse>> list(
             @RequestParam(defaultValue = "false") boolean includeInactive,
             Authentication authentication) {

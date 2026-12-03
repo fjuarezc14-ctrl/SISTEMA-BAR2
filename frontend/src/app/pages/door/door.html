@@ -1,0 +1,244 @@
+<div class="door-page">
+  <header class="door-header">
+    <div>
+      <h2>🎟️ Control de Puerta, Reservas y Entradas</h2>
+      <p>Check-in por lista nominal, emisión de tickets QR y control de aforo en vivo</p>
+    </div>
+
+    @if (activeEvent(); as ev) {
+      <div class="aforo-card" [class.alerta]="capacityPct() >= 85" [class.lleno]="capacityPct() >= 100">
+        <div class="aforo-top">
+          <strong>{{ ev.name }}</strong>
+          <span>Aforo: <strong>{{ ev.currentAttendance }} / {{ ev.maxCapacity }}</strong> ({{ capacityPct() }}%)</span>
+        </div>
+        <div class="aforo-bar">
+          <div class="aforo-fill" [style.width.%]="capacityPct()"></div>
+        </div>
+      </div>
+    }
+  </header>
+
+  <div class="door-tabs">
+    <button type="button" [class.activo]="activeTab() === 'RESERVATIONS'" (click)="activeTab.set('RESERVATIONS')">
+      📋 Check-in Reservas ({{ reservations().length }})
+    </button>
+    <button type="button" [class.activo]="activeTab() === 'TICKETS'" (click)="activeTab.set('TICKETS')">
+      🎫 Entradas y Escáner QR
+    </button>
+    @if (auth.esAdmin()) {
+      <button type="button" [class.activo]="activeTab() === 'EVENTS'" (click)="activeTab.set('EVENTS')">
+        🎉 Eventos y Tarifas
+      </button>
+    }
+  </div>
+
+  @if (activeTab() === 'RESERVATIONS') {
+    <section class="door-card">
+      <div class="search-row">
+        <input
+          type="search"
+          placeholder="Buscar por código (RES-...), nombre del titular o nombre de cualquier invitado..."
+          [ngModel]="reservationQuery()"
+          (ngModelChange)="reservationQuery.set($event)"
+          (keyup.enter)="searchReservations()"
+        />
+        <button type="button" class="btn-primario btn-sm" (click)="searchReservations()">Buscar</button>
+      </div>
+
+      <div class="res-grid">
+        @for (r of reservations(); track r.id) {
+          <article class="res-card">
+            <div class="res-head">
+              <div>
+                <strong>{{ r.reservationCode }} · {{ r.contactName }}</strong>
+                <small>{{ r.reservationDateTime | date:'dd/MM HH:mm' }} · {{ r.tableNumber || r.zonePreference || 'Sin mesa' }}</small>
+              </div>
+              <span class="res-status" [attr.data-status]="r.status">
+                {{ r.checkedInCount }}/{{ r.guests.length }} adentro · {{ r.status }}
+              </span>
+            </div>
+
+            <ul class="guest-checklist">
+              @for (g of r.guests; track g.id) {
+                <li [class.checked]="g.checkedIn">
+                  <span>
+                    {{ g.guestName }}
+                    @if (g.documentNumber) { <small>({{ g.documentNumber }})</small> }
+                    @if (g.isHost) { <small class="tag-host">Titular</small> }
+                  </span>
+                  @if (g.checkedIn) {
+                    <span class="tag-in">✓ {{ g.checkedInAt | date:'HH:mm' }}</span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn-exito btn-sm"
+                      [disabled]="busy() || r.status === 'CANCELLED' || r.status === 'NO_SHOW'"
+                      (click)="checkInGuest(r.id, g.id)">
+                      Check-in
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+
+            @if (r.status === 'CONFIRMED' && r.checkedInCount === 0) {
+              <div class="res-foot">
+                <button type="button" class="btn-peligro btn-sm" (click)="cancelReservation(r.id)">Cancelar Reserva</button>
+              </div>
+            }
+          </article>
+        } @empty {
+          <p class="vacio">No hay reservas activas con ese criterio.</p>
+        }
+      </div>
+    </section>
+  }
+
+  @if (activeTab() === 'TICKETS') {
+    <div class="tickets-split">
+      <!-- Escáner QR Antifraude -->
+      <section class="door-card">
+        <h3>📷 Escáner QR Antifraude</h3>
+        <div class="scan-row">
+          <input
+            type="text"
+            placeholder="Escanea o pega código QR / ENT-..."
+            [ngModel]="scanInput()"
+            (ngModelChange)="scanInput.set($event)"
+            (keyup.enter)="scanCode()"
+          />
+          <button type="button" class="btn-primario btn-sm" [disabled]="busy()" (click)="scanCode()">Validar</button>
+          <button type="button" class="btn-secundario btn-sm" (click)="toggleCameraScanner()">
+            {{ cameraActive() ? '⏹ Cerrar Cámara' : '📷 Cámara' }}
+          </button>
+        </div>
+
+        @if (cameraActive()) {
+          <video id="door-qr-video" class="qr-video" muted playsinline></video>
+        }
+
+        @if (scanResult(); as sr) {
+          <div class="scan-feedback" [class.ok]="sr.ok" [class.bad]="!sr.ok">
+            <strong>{{ sr.title }}</strong>
+            <span>{{ sr.detail }}</span>
+          </div>
+        }
+
+        <h4>Últimos tickets emitidos</h4>
+        <div class="tickets-mini-list">
+          @for (t of recentTickets(); track t.id) {
+            <div class="mini-ticket">
+              <span><strong>{{ t.ticketCode }}</strong> · {{ t.tierName }} @if (t.attendeeName) { ({{ t.attendeeName }}) }</span>
+              <span class="t-status" [attr.data-status]="t.status">{{ t.status }}</span>
+            </div>
+          }
+        </div>
+      </section>
+
+      <!-- Venta rápida de entradas en puerta -->
+      <section class="door-card">
+        <h3>🎫 Emitir / Vender Entradas</h3>
+        @if (!hasOpenShift()) {
+          <div class="alerta-turno">
+            <span>Para vender entradas pagadas necesitas un turno abierto en Caja Puerta.</span>
+            <button type="button" class="btn-exito btn-sm" (click)="openDoorShift()">🔓 Abrir Turno Puerta</button>
+          </div>
+        }
+
+        <div class="form-grid">
+          <label class="campo">
+            <span>Evento y Tarifa *</span>
+            <select [ngModel]="selectedTierId()" (ngModelChange)="selectedTierId.set(+$event)">
+              @for (tier of availableTiers(); track tier.id) {
+                <option [ngValue]="tier.id">
+                  {{ tier.eventName }} — {{ tier.name }} (S/ {{ tier.price | number:'1.2-2' }} · Disp: {{ tier.availableQuota }})
+                </option>
+              }
+            </select>
+          </label>
+
+          <label class="campo">
+            <span>Cantidad</span>
+            <input type="number" min="1" max="20" [ngModel]="ticketQuantity()" (ngModelChange)="ticketQuantity.set(+$event)" />
+          </label>
+
+          <label class="campo">
+            <span>Nombre asistente (opcional en cola)</span>
+            <input type="text" maxlength="100" [ngModel]="attendeeName()" (ngModelChange)="attendeeName.set($event)" />
+          </label>
+
+          <label class="campo">
+            <span>DNI (opcional)</span>
+            <input type="text" maxlength="15" [ngModel]="attendeeDni()" (ngModelChange)="attendeeDni.set($event)" />
+          </label>
+
+          <label class="campo">
+            <span>Método de Pago</span>
+            <select [ngModel]="paymentMethod()" (ngModelChange)="paymentMethod.set($event)">
+              <option value="EFECTIVO">Efectivo</option>
+              <option value="YAPE">Yape</option>
+              <option value="PLIN">Plin</option>
+              <option value="TARJETA">Tarjeta</option>
+            </select>
+          </label>
+
+          <label class="campo-check">
+            <input type="checkbox" [ngModel]="admitImmediately()" (ngModelChange)="admitImmediately.set($event)" />
+            <span>Ingreso inmediato (+ aforo al emitir)</span>
+          </label>
+        </div>
+
+        <button type="button" class="btn-primario" [disabled]="busy() || !selectedTierId()" (click)="issueTickets()">
+          Emitir Entrada(s) QR
+        </button>
+
+        @if (lastIssuedTickets().length > 0) {
+          <div class="issued-preview-grid">
+            @for (item of lastIssuedTickets(); track item.ticket.id) {
+              <div class="issued-qr-card">
+                @if (item.qrDataUrl) {
+                  <img [src]="item.qrDataUrl" alt="QR Entrada" />
+                }
+                <strong>{{ item.ticket.ticketCode }}</strong>
+                <small>{{ item.ticket.tierName }} · {{ item.ticket.status }}</small>
+              </div>
+            }
+          </div>
+        }
+      </section>
+    </div>
+  }
+
+  @if (activeTab() === 'EVENTS' && auth.esAdmin()) {
+    <section class="door-card">
+      <h3>🎉 Crear Nuevo Evento</h3>
+      <div class="form-grid">
+        <label class="campo"><span>Nombre *</span><input type="text" [ngModel]="newEventName()" (ngModelChange)="newEventName.set($event)" placeholder="Ej. Sábado de Salsa & Urbano" /></label>
+        <label class="campo"><span>Fecha *</span><input type="date" [ngModel]="newEventDate()" (ngModelChange)="newEventDate.set($event)" /></label>
+        <label class="campo"><span>Hora inicio *</span><input type="time" [ngModel]="newEventStart()" (ngModelChange)="newEventStart.set($event)" /></label>
+        <label class="campo"><span>Aforo máximo *</span><input type="number" min="1" [ngModel]="newEventCapacity()" (ngModelChange)="newEventCapacity.set(+$event)" /></label>
+        <label class="campo"><span>Tarifa inicial *</span><input type="text" [ngModel]="newTierName()" (ngModelChange)="newTierName.set($event)" /></label>
+        <label class="campo"><span>Precio (S/) *</span><input type="number" min="0" step="1" [ngModel]="newTierPrice()" (ngModelChange)="newTierPrice.set(+$event)" /></label>
+        <label class="campo"><span>Cupo tarifa *</span><input type="number" min="1" [ngModel]="newTierQuota()" (ngModelChange)="newTierQuota.set(+$event)" /></label>
+      </div>
+      <button type="button" class="btn-primario" [disabled]="busy() || !newEventName().trim()" (click)="createEvent()">
+        Crear Evento
+      </button>
+
+      <h4>Eventos Registrados</h4>
+      <div class="events-list">
+        @for (ev of events(); track ev.id) {
+          <div class="event-row">
+            <div>
+              <strong>{{ ev.name }}</strong>
+              <small>{{ ev.eventDate }} {{ ev.startTime }} · Aforo {{ ev.currentAttendance }}/{{ ev.maxCapacity }} · {{ ev.status }}</small>
+            </div>
+            <button type="button" class="btn-secundario btn-sm" (click)="toggleEventStatus(ev)">
+              {{ ev.status === 'ACTIVE' ? 'Cerrar Evento' : 'Activar' }}
+            </button>
+          </div>
+        }
+      </div>
+    </section>
+  }
+</div>

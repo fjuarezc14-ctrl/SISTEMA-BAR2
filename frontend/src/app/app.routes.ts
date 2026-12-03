@@ -32,11 +32,18 @@ export const routes: Routes = [
   { path: 'login', component: Login },
   // Kiosco público de autopedido por QR en mesa (sin barra lateral ni autenticación)
   { path: 'kiosk/:qrToken', loadComponent: () => import('./pages/kiosk/kiosk').then((m) => m.Kiosk) },
+  // Reservas 100% web con lista de invitados y pase QR (sin WhatsApp ni login)
+  { path: 'reservar', loadComponent: () => import('./pages/reserve/reserve').then((m) => m.Reserve) },
   // Panel Ejecutivo financiero: exclusivo del Administrador
   { path: 'dashboard', component: Dashboard, canActivate: [authGuard, adminGuard] },
   { path: 'mesas', component: Mesas, canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])] },
   { path: 'comandas', component: Comandas, canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])] },
   { path: 'barra', component: Barra, canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_BARTENDER'])] },
+  {
+    path: 'puerta',
+    loadComponent: () => import('./pages/door/door').then((m) => m.Door),
+    canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_HOST', 'ROLE_CAJERO'])],
+  },
   // Caja con sub-vistas: el guard del padre protege también a las rutas hijas
   {
     path: 'caja',

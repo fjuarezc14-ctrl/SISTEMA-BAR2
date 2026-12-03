@@ -1,0 +1,263 @@
+package com.percy.cursos.service;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.List;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import com.percy.cursos.dto.BarEventCreateRequest;
+import com.percy.cursos.dto.BarEventResponse;
+import com.percy.cursos.dto.IssueTicketsRequest;
+import com.percy.cursos.dto.IssuedTicketResponse;
+import com.percy.cursos.dto.ScanTicketRequest;
+import com.percy.cursos.dto.ScanTicketResponse;
+import com.percy.cursos.exception.ConflictException;
+import com.percy.cursos.exception.ResourceNotFoundException;
+import com.percy.cursos.model.BarEvent;
+import com.percy.cursos.model.BarEventStatus;
+import com.percy.cursos.model.IssuedTicket;
+import com.percy.cursos.model.IssuedTicketStatus;
+import com.percy.cursos.model.TicketTier;
+import com.percy.cursos.model.TurnoCaja;
+import com.percy.cursos.model.Usuario;
+import com.percy.cursos.model.Venta;
+import com.percy.cursos.repository.BarEventRepository;
+import com.percy.cursos.repository.IssuedTicketRepository;
+import com.percy.cursos.repository.TicketTierRepository;
+import com.percy.cursos.util.InputSanitizer;
+
+/**
+ * Gestión de eventos, tarifas de entrada, emisión de tickets QR en puerta/preventa
+ * y validación antifraude con control de aforo en vivo.
+ */
+@Service
+@Transactional
+public class EventAndTicketService {
+
+    private static final Logger log = LoggerFactory.getLogger(EventAndTicketService.class);
+    private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm");
+
+    private final BarEventRepository barEventRepository;
+    private final TicketTierRepository ticketTierRepository;
+    private final IssuedTicketRepository issuedTicketRepository;
+    private final TurnoCajaService turnoCajaService;
+    private final VentaService ventaService;
+
+    public EventAndTicketService(
+            BarEventRepository barEventRepository,
+            TicketTierRepository ticketTierRepository,
+            IssuedTicketRepository issuedTicketRepository,
+            TurnoCajaService turnoCajaService,
+            VentaService ventaService) {
+        this.barEventRepository = barEventRepository;
+        this.ticketTierRepository = ticketTierRepository;
+        this.issuedTicketRepository = issuedTicketRepository;
+        this.turnoCajaService = turnoCajaService;
+        this.ventaService = ventaService;
+    }
+
+    @Transactional(readOnly = true)
+    public List<BarEventResponse> listEvents() {
+        return barEventRepository.findAllByOrderByEventDateDescStartTimeAsc().stream()
+                .map(this::toEventResponse)
+                .toList();
+    }
+
+    public BarEventResponse createEvent(BarEventCreateRequest req) {
+        BarEvent event = new BarEvent();
+        event.setName(InputSanitizer.cleanText(req.name()));
+        event.setDescription(InputSanitizer.cleanText(req.description()));
+        event.setEventDate(req.eventDate());
+        event.setStartTime(req.startTime());
+        event.setEndTime(req.endTime());
+        event.setMaxCapacity(req.maxCapacity());
+        event.setStatus(BarEventStatus.ACTIVE);
+
+        for (BarEventCreateRequest.TierInput ti : req.tiers()) {
+            event.addTier(new TicketTier(InputSanitizer.cleanText(ti.name()), ti.price(), ti.totalQuota()));
+        }
+
+        BarEvent saved = barEventRepository.save(event);
+        log.info("event=bar_event_created id={} name={} capacity={}", saved.getId(), saved.getName(), saved.getMaxCapacity());
+        return toEventResponse(saved);
+    }
+
+    public BarEventResponse updateEventStatus(Integer eventId, BarEventStatus newStatus) {
+        BarEvent event = barEventRepository.findById(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Evento no encontrado"));
+        event.setStatus(newStatus);
+        return toEventResponse(barEventRepository.save(event));
+    }
+
+    @Transactional(readOnly = true)
+    public List<IssuedTicketResponse> listRecentTickets() {
+        return issuedTicketRepository.findTop50ByOrderByIssuedAtDesc().stream()
+                .map(this::toTicketResponse)
+                .toList();
+    }
+
+    /**
+     * Emite una o varias entradas QR. Si el precio es mayor a 0, exige un turno de caja abierto
+     * (ej. CAJA-PUERTA) y registra el cobro en VentaService.
+     */
+    public List<IssuedTicketResponse> issueTickets(IssueTicketsRequest req, Usuario operator, boolean isAdmin) {
+        TicketTier tier = ticketTierRepository.findById(req.tierId())
+                .orElseThrow(() -> new ResourceNotFoundException("Tarifa de entrada no encontrada"));
+        BarEvent event = tier.getEvent();
+
+        if (!tier.isActive() || (event.getStatus() != BarEventStatus.ACTIVE && event.getStatus() != BarEventStatus.UPCOMING)) {
+            throw new ConflictException("El evento o tarifa no se encuentran habilitados para emisión");
+        }
+        int remaining = tier.getTotalQuota() - tier.getSoldCount();
+        if (req.quantity() > remaining) {
+            throw new ConflictException("Cupo insuficiente para " + tier.getName() + " (disponibles: " + remaining + ")");
+        }
+        if (req.admitImmediately() && event.getCurrentAttendance() + req.quantity() > event.getMaxCapacity()) {
+            throw new ConflictException("Aforo máximo del evento alcanzado (" + event.getCurrentAttendance()
+                    + "/" + event.getMaxCapacity() + ")");
+        }
+
+        BigDecimal totalAmount = tier.getPrice().multiply(BigDecimal.valueOf(req.quantity()));
+        Venta venta = null;
+        if (totalAmount.signum() > 0) {
+            TurnoCaja shift = turnoCajaService.requireOpenShiftForOperator(operator);
+            venta = ventaService.recordTicketSale(
+                    totalAmount,
+                    InputSanitizer.cleanText(req.attendeeName()),
+                    shift,
+                    operator,
+                    req.paymentMethod(),
+                    req.cashReceived(),
+                    InputSanitizer.cleanText(req.operationReference()));
+        } else if (!isAdmin) {
+            throw new ConflictException("Solo un Administrador puede emitir entradas de cortesía sin costo");
+        }
+
+        tier.setSoldCount(tier.getSoldCount() + req.quantity());
+        ticketTierRepository.save(tier);
+
+        LocalDateTime now = LocalDateTime.now();
+        String cleanName = InputSanitizer.cleanText(req.attendeeName());
+        String cleanDni = InputSanitizer.cleanText(req.attendeeDni());
+
+        List<IssuedTicket> issued = new ArrayList<>();
+        for (int i = 0; i < req.quantity(); i++) {
+            IssuedTicket t = new IssuedTicket();
+            t.setTier(tier);
+            t.setVenta(venta);
+            t.setAttendeeName(cleanName);
+            t.setAttendeeDni(cleanDni);
+            if (req.admitImmediately()) {
+                t.setStatus(IssuedTicketStatus.USED);
+                t.setUsedAt(now);
+                t.setScannedBy(operator);
+            } else {
+                t.setStatus(IssuedTicketStatus.VALID);
+            }
+            issued.add(issuedTicketRepository.save(t));
+        }
+
+        if (req.admitImmediately()) {
+            event.setCurrentAttendance(event.getCurrentAttendance() + req.quantity());
+            barEventRepository.save(event);
+        }
+
+        log.info("event=tickets_issued eventId={} tier={} qty={} admitNow={} operator={}",
+                event.getId(), tier.getName(), req.quantity(), req.admitImmediately(), operator.getUsername());
+        return issued.stream().map(this::toTicketResponse).toList();
+    }
+
+    /**
+     * Valida atómicamente una entrada QR en puerta:
+     * si es VALID la marca USED y suma +1 al aforo; si ya fue usada rechaza con 409 Conflict.
+     */
+    public ScanTicketResponse scanTicket(ScanTicketRequest req, Usuario operator) {
+        String tokenOrCode = req.tokenOrCode().trim();
+        IssuedTicket ticket = issuedTicketRepository.findByQrTokenOrTicketCode(tokenOrCode)
+                .orElseThrow(() -> new ResourceNotFoundException("Código de entrada no reconocido"));
+
+        BarEvent event = ticket.getTier().getEvent();
+
+        if (ticket.getStatus() == IssuedTicketStatus.CANCELLED) {
+            throw new ConflictException("Esta entrada (" + ticket.getTicketCode() + ") fue anulada");
+        }
+        if (ticket.getStatus() == IssuedTicketStatus.USED) {
+            String hora = ticket.getUsedAt() != null ? ticket.getUsedAt().format(TIME_FMT) : "—";
+            String who = ticket.getScannedBy() != null ? ticket.getScannedBy().getNombreCompleto() : "Puerta";
+            throw new ConflictException("Entrada ya utilizada a las " + hora + " por " + who);
+        }
+        if (event.getStatus() != BarEventStatus.ACTIVE && event.getStatus() != BarEventStatus.UPCOMING) {
+            throw new ConflictException("El evento '" + event.getName() + "' no está activo para ingresos");
+        }
+        if (event.getCurrentAttendance() >= event.getMaxCapacity()) {
+            throw new ConflictException("Aforo máximo alcanzado (" + event.getCurrentAttendance()
+                    + "/" + event.getMaxCapacity() + ")");
+        }
+
+        ticket.setStatus(IssuedTicketStatus.USED);
+        ticket.setUsedAt(LocalDateTime.now());
+        ticket.setScannedBy(operator);
+        IssuedTicket saved = issuedTicketRepository.saveAndFlush(ticket);
+
+        event.setCurrentAttendance(event.getCurrentAttendance() + 1);
+        BarEvent savedEvent = barEventRepository.save(event);
+
+        log.info("event=ticket_scanned code={} event={} attendance={}/{} by={}",
+                saved.getTicketCode(), savedEvent.getName(), savedEvent.getCurrentAttendance(),
+                savedEvent.getMaxCapacity(), operator.getUsername());
+
+        return new ScanTicketResponse(
+                true,
+                "Pase válido · " + saved.getTier().getName()
+                        + (saved.getAttendeeName() != null ? " (" + saved.getAttendeeName() + ")" : ""),
+                toTicketResponse(saved),
+                savedEvent.getCurrentAttendance(),
+                savedEvent.getMaxCapacity());
+    }
+
+    private BarEventResponse toEventResponse(BarEvent e) {
+        List<BarEventResponse.TierView> tiers = e.getTiers().stream()
+                .map(t -> new BarEventResponse.TierView(
+                        t.getId(),
+                        t.getName(),
+                        t.getPrice(),
+                        t.getTotalQuota(),
+                        t.getSoldCount(),
+                        Math.max(0, t.getTotalQuota() - t.getSoldCount()),
+                        t.isActive()))
+                .toList();
+        return new BarEventResponse(
+                e.getId(),
+                e.getName(),
+                e.getDescription(),
+                e.getEventDate(),
+                e.getStartTime(),
+                e.getEndTime(),
+                e.getMaxCapacity(),
+                e.getCurrentAttendance(),
+                e.getStatus().name(),
+                tiers);
+    }
+
+    private IssuedTicketResponse toTicketResponse(IssuedTicket t) {
+        BarEvent e = t.getTier().getEvent();
+        return new IssuedTicketResponse(
+                t.getId(),
+                e.getId(),
+                e.getName(),
+                t.getTier().getName(),
+                t.getTier().getPrice(),
+                t.getTicketCode(),
+                t.getQrToken(),
+                t.getAttendeeName(),
+                t.getAttendeeDni(),
+                t.getStatus().name(),
+                t.getIssuedAt(),
+                t.getUsedAt(),
+                t.getScannedBy() != null ? t.getScannedBy().getNombreCompleto() : null);
+    }
+}

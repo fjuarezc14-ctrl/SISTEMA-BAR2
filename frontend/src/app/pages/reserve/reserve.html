@@ -1,0 +1,129 @@
+<div class="reserve-page">
+  <header class="reserve-header">
+    <div class="brand">
+      <img src="logo.svg" alt="JaranaBar" width="38" height="38" />
+      <div>
+        <h1>Reservas · JaranaBar</h1>
+        <span>Reserva directa con pase QR y lista de asistentes</span>
+      </div>
+    </div>
+    <button type="button" class="btn-tema-pub" (click)="tema.alternar()">
+      {{ tema.esOscuro() ? '☀️' : '🌙' }}
+    </button>
+  </header>
+
+  @if (createdPass(); as pass) {
+    <section class="pass-card">
+      <span class="pass-badge">✓ Reserva Confirmada</span>
+      <h2>{{ pass.reservationCode }}</h2>
+      <p>{{ pass.reservationDateTime | date:'dd/MM/yyyy HH:mm' }} · {{ pass.partySize }} persona(s)</p>
+      @if (pass.tableNumber) {
+        <p><strong>Mesa asignada:</strong> {{ pass.tableNumber }}</p>
+      }
+
+      @if (passQrDataUrl(); as qrSrc) {
+        <img [src]="qrSrc" alt="QR de Reserva" class="pass-qr" />
+      }
+
+      <div class="pass-guests">
+        <strong>Lista de Asistentes (presentar en puerta):</strong>
+        <ul>
+          @for (g of pass.guests; track g.id) {
+            <li>{{ g.guestName }} @if (g.documentNumber) { <small>· {{ g.documentNumber }}</small> }</li>
+          }
+        </ul>
+      </div>
+
+      <p class="pass-note">Tolerancia de llegada: {{ pass.graceMinutes }} minutos. Tu grupo puede ingresar por partes con este mismo código.</p>
+
+      <div class="pass-actions">
+        <button type="button" class="btn-primario" (click)="printPass()">🖨 Imprimir / Guardar PDF</button>
+        <button type="button" class="btn-secundario" (click)="newReservation()">Hacer otra reserva</button>
+      </div>
+    </section>
+  } @else {
+    <section class="reserve-form-card">
+      <div class="grid-2">
+        <label class="campo">
+          <span>Fecha y hora *</span>
+          <input type="datetime-local" [ngModel]="reservationDateTime()" (ngModelChange)="onDateTimeChange($event)" />
+        </label>
+
+        <label class="campo">
+          <span>Cantidad de personas *</span>
+          <input type="number" min="1" max="20" [ngModel]="partySize()" (ngModelChange)="onPartySizeChange($event)" />
+        </label>
+
+        <label class="campo">
+          <span>Nombre del titular *</span>
+          <input type="text" maxlength="100" placeholder="Ej. Camila Torres" [ngModel]="contactName()" (ngModelChange)="syncHostName($event)" />
+        </label>
+
+        <label class="campo">
+          <span>Teléfono de contacto *</span>
+          <input type="tel" maxlength="25" placeholder="Ej. 999888777" [ngModel]="contactPhone()" (ngModelChange)="contactPhone.set($event)" />
+        </label>
+
+        <label class="campo">
+          <span>Mesa preferida (opcional)</span>
+          <select [ngModel]="selectedMesaId()" (ngModelChange)="selectedMesaId.set($event)">
+            <option [ngValue]="null">Cualquier mesa disponible</option>
+            @for (t of tables(); track t.id) {
+              <option [ngValue]="t.id" [disabled]="!t.available">
+                {{ t.tableNumber }} (Cap: {{ t.capacity }}) {{ t.available ? '' : '— Ocupada en ese horario' }}
+              </option>
+            }
+          </select>
+        </label>
+
+        <label class="campo">
+          <span>Zona</span>
+          <select [ngModel]="zonePreference()" (ngModelChange)="zonePreference.set($event)">
+            <option value="Salón Principal">Salón Principal</option>
+            <option value="Terraza">Terraza</option>
+            <option value="Barra VIP">Barra VIP</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="campo">
+        <span>Notas especiales (cumpleaños, aniversario, etc.)</span>
+        <input type="text" maxlength="200" placeholder="Opcional" [ngModel]="notes()" (ngModelChange)="notes.set($event)" />
+      </label>
+
+      <div class="guests-section">
+        <h3>Lista de Asistentes ({{ guests().length }})</h3>
+        <p class="guests-hint">Puerta validará el ingreso individual conforme vayan llegando.</p>
+        <div class="guests-list">
+          @for (g of guests(); track $index) {
+            <div class="guest-row">
+              <span class="guest-idx">#{{ $index + 1 }}</span>
+              <input
+                type="text"
+                maxlength="100"
+                [placeholder]="$index === 0 ? 'Nombre del titular *' : 'Nombre completo del invitado *'"
+                [ngModel]="g.guestName"
+                (ngModelChange)="updateGuest($index, 'guestName', $event)"
+              />
+              <input
+                type="text"
+                maxlength="15"
+                placeholder="DNI (opcional)"
+                [ngModel]="g.documentNumber"
+                (ngModelChange)="updateGuest($index, 'documentNumber', $event)"
+              />
+            </div>
+          }
+        </div>
+      </div>
+
+      @if (errorMsg()) {
+        <div class="error-box">⚠ {{ errorMsg() }}</div>
+      }
+
+      <button type="button" class="btn-primario btn-submit" [disabled]="submitting()" (click)="submit()">
+        {{ submitting() ? 'Generando Pase QR...' : 'Confirmar Reserva y Obtener Pase QR' }}
+      </button>
+    </section>
+  }
+</div>
