@@ -68,7 +68,10 @@ export class Caja implements OnInit, OnDestroy {
     return !!t && t.usuario?.username === this.auth.sesion()?.username;
   });
   // Solo se puede cobrar sobre el turno propio abierto
-  cajaAbierta = computed(() => this.turno()?.estado === 'ABIERTO' && this.isOwnShift());
+  cajaAbierta = computed(() => {
+    const turno = this.turno();
+    return turno?.estado === 'ABIERTO' && this.isOwnShift() && !turno.cashRegister?.virtualChannel;
+  });
   // Admin viendo el turno abierto de otro cajero
   supervisingShift = computed(() => this.turno()?.estado === 'ABIERTO' && !this.isOwnShift());
   cargando = signal<boolean>(false);
@@ -139,7 +142,7 @@ export class Caja implements OnInit, OnDestroy {
   loadingRegisters = signal<boolean>(false);
   freeRegisters = computed(() => this.cashRegisters().filter((r) => r.active && !r.occupied));
 
-  modalCierre = signal<boolean>(false);
+  closingShiftId = signal<number | null>(null);
   conteoCiegoInput = signal<number>(0);
   guardando = signal<boolean>(false);
   // Candado: cuentas abiertas al cerrar turno
@@ -336,7 +339,7 @@ export class Caja implements OnInit, OnDestroy {
 
     // Caja en vivo: refresca cuentas y ventas sin tocar montos, referencias ni el carrito de mostrador
     this.intervaloVivo = setInterval(() => {
-      if (document.hidden || !this.cajaAbierta() || this.cobrando() || this.modalCierre() || this.modalApertura()) {
+      if (document.hidden || !this.cajaAbierta() || this.cobrando() || this.closingShiftId() !== null || this.modalApertura()) {
         return;
       }
       this.cargarCuentas();
@@ -354,7 +357,7 @@ export class Caja implements OnInit, OnDestroy {
       next: (t) => {
         this.turno.set(t);
         this.cargando.set(false);
-        if (this.mesaIdPendiente !== null && t.estado === 'ABIERTO') {
+        if (this.mesaIdPendiente !== null && this.cajaAbierta()) {
           this.seleccionar('M:' + this.mesaIdPendiente);
           this.mesaIdPendiente = null;
         }
@@ -468,13 +471,11 @@ export class Caja implements OnInit, OnDestroy {
     this.loadingRegisters.set(true);
     this.cashRegisterService.list().subscribe({
       next: (registers) => {
-        this.cashRegisters.set(registers);
+        this.cashRegisters.set(registers.filter((r) => r.active && !r.virtualChannel));
         this.loadingRegisters.set(false);
-        const current = this.selectedRegisterId();
-        const stillFree = registers.some((r) => r.id === current && !r.occupied);
-        if (!stillFree) {
-          const firstPhysical = registers.find((r) => !r.occupied && !r.virtualChannel) ?? registers.find((r) => !r.occupied);
-          this.selectedRegisterId.set(firstPhysical?.id ?? null);
+        const freeRegisters = this.freeRegisters();
+        if (!freeRegisters.some((r) => r.id === this.selectedRegisterId())) {
+          this.selectedRegisterId.set(freeRegisters[0]?.id ?? null);
         }
       },
       error: (e) => {
@@ -521,9 +522,11 @@ export class Caja implements OnInit, OnDestroy {
 
   // Abre el modal de cierre consultando antes las cuentas aún sin cobrar
   abrirCierre(): void {
+    const turno = this.turno();
+    if (!turno || !this.cajaAbierta()) return;
     this.confirmarCierreForzado.set(false);
     this.pendientesCierre.set(null);
-    this.modalCierre.set(true);
+    this.closingShiftId.set(turno.id);
     this.consultarPendientes();
   }
 
@@ -540,6 +543,8 @@ export class Caja implements OnInit, OnDestroy {
 
   // Cierra el turno con arqueo ciego (calcula diferencias)
   confirmarCierre(): void {
+    const shiftId = this.closingShiftId();
+    if (shiftId === null) return;
     const conteo = Number(this.conteoCiegoInput());
     if (!Number.isFinite(conteo) || conteo < 0) {
       this.notif.mostrar('Ingresa el efectivo contado (0 o mayor).');
@@ -552,12 +557,12 @@ export class Caja implements OnInit, OnDestroy {
     if (this.guardando()) return;
     this.guardando.set(true);
     this.cajaService
-      .cerrarTurno({ conteoEfectivoCiego: conteo, forzarCierre: this.confirmarCierreForzado() })
+      .cerrarTurno({ shiftId, conteoEfectivoCiego: conteo, forzarCierre: this.confirmarCierreForzado() })
       .subscribe({
         next: (turnoLiquidado) => {
           this.guardando.set(false);
           this.turno.set(turnoLiquidado);
-          this.modalCierre.set(false);
+          this.closingShiftId.set(null);
           this.conteoCiegoInput.set(0);
           this.pendientesCierre.set(null);
           this.confirmarCierreForzado.set(false);
@@ -572,13 +577,30 @@ export class Caja implements OnInit, OnDestroy {
           this.guardando.set(false);
           const msg = extraerErrorApi(e, 'Error al cerrar caja.');
           if (msg) this.notif.mostrar(msg);
-          // 409: aparecieron cuentas nuevas mientras el modal estaba abierto; se vuelven a listar
-          if (e?.status === 409) {
-            this.confirmarCierreForzado.set(false);
-            this.consultarPendientes();
-          }
+          if (e?.status === 404 || e?.status === 409) this.refreshAfterCloseConflict(shiftId);
         },
       });
+  }
+
+  private refreshAfterCloseConflict(shiftId: number): void {
+    this.confirmarCierreForzado.set(false);
+    this.cajaService.obtenerTurnoActual().subscribe({
+      next: (turno) => {
+        this.turno.set(turno);
+        if (this.closingShiftId() !== shiftId) return;
+        if (turno.id === shiftId && this.cajaAbierta()) {
+          this.consultarPendientes();
+        } else {
+          this.closingShiftId.set(null);
+        }
+      },
+      error: (e) => {
+        if (e?.status === 404) {
+          this.turno.set(null);
+          this.closingShiftId.set(null);
+        }
+      },
+    });
   }
 
   // Pagos según el método elegido (montos redondeados a centavos)
@@ -712,6 +734,7 @@ export class Caja implements OnInit, OnDestroy {
         this.cobrando.set(false);
         const msg = extraerErrorApi(e, 'Error al procesar el cobro.');
         if (msg) this.notif.mostrar(msg);
+        if (e?.status === 409) this.verificarTurnoCaja();
         if (mostrador) this.cargarCatalogo(); // el stock pudo cambiar
       },
     });

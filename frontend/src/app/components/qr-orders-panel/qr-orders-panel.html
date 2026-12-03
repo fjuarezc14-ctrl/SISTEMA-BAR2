@@ -86,9 +86,13 @@
                 </button>
               }
               @if (o.paymentStatus === 'COLLECTED_BY_WAITER' && (auth.esCajero() || auth.esAdmin())) {
-                <button type="button" class="btn-primario btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="settleCash(o)">
-                  🏦 Liquidar en Caja
-                </button>
+                @if (cashShiftOpen()) {
+                  <button type="button" class="btn-primario btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="settleCash(o)">
+                    🏦 Liquidar en Caja
+                  </button>
+                } @else {
+                  <small>Abre tu turno en una caja física para liquidar este pedido.</small>
+                }
               }
             </div>
           </article>

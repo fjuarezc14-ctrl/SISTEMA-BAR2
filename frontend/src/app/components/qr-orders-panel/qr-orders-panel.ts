@@ -17,6 +17,7 @@ import { SecureImageService } from '../../services/secure-image.service';
 })
 export class QrOrdersPanel implements OnInit, OnDestroy {
   mode = input<'WAITER' | 'CASHIER'>('WAITER');
+  cashShiftOpen = input(true);
   updated = output<void>();
 
   protected auth = inject(AuthService);
@@ -134,7 +135,7 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   }
 
   settleCash(order: QrOrderSummary): void {
-    if (this.busyId()) return;
+    if (this.busyId() || !this.cashShiftOpen()) return;
     this.busyId.set(order.qrPaymentId);
     this.qrOps.settleCash(order.qrPaymentId).subscribe({
       next: () => {
@@ -146,6 +147,10 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
       error: (err) => {
         this.busyId.set(null);
         this.showApiError(err, 'No se pudo liquidar en caja');
+        if (err?.status === 409) {
+          this.refresh();
+          this.updated.emit();
+        }
       },
     });
   }

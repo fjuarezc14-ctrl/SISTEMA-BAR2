@@ -37,7 +37,7 @@
   </div>
 
   <!-- Resumen de Balance del Turno -->
-  <app-qr-orders-panel mode="CASHIER" />
+  <app-qr-orders-panel mode="CASHIER" [cashShiftOpen]="cajaAbierta()" (updated)="verificarTurnoCaja(); cargarCuentas()" />
 
   @if (turno(); as t) {
     <div class="balance-grid">
@@ -507,21 +507,21 @@
         @if (loadingRegisters()) {
           <p class="selector-cajas-nota">Cargando cajas...</p>
         } @else if (cashRegisters().length === 0) {
-          <p class="selector-cajas-nota">No hay cajas activas. Pide al Administrador que habilite una.</p>
+          <p class="selector-cajas-nota">No hay cajas físicas activas. Pide al Administrador que habilite una.</p>
         } @else {
           <div class="opciones-cajas" role="radiogroup" aria-label="Cajas disponibles">
             @for (r of cashRegisters(); track r.id) {
               <label class="opcion-caja" [class.seleccionada]="selectedRegisterId() === r.id" [class.ocupada]="r.occupied">
                 <input type="radio" name="cajaApertura" [value]="r.id" [disabled]="r.occupied"
                        [checked]="selectedRegisterId() === r.id" (change)="selectedRegisterId.set(r.id)" />
-                <span class="opcion-caja-icono" aria-hidden="true">{{ r.virtualChannel ? '📲' : '🗄️' }}</span>
+                <span class="opcion-caja-icono" aria-hidden="true">🗄️</span>
                 <span class="opcion-caja-texto">
                   <strong>{{ r.code }}</strong>
                   <span>{{ r.name }}</span>
                   @if (r.occupied) {
                     <small class="opcion-caja-estado ocupada">En uso por {{ r.currentCashierName }}</small>
                   } @else {
-                    <small class="opcion-caja-estado libre">Libre{{ r.virtualChannel ? ' · canal virtual' : '' }}</small>
+                    <small class="opcion-caja-estado libre">Libre</small>
                   }
                 </span>
               </label>
@@ -553,8 +553,8 @@
 }
 
 <!-- Modal Cierre de Caja (Arqueo Ciego) -->
-@if (modalCierre()) {
-  <div class="modal-overlay" (click)="modalCierre.set(false)">
+@if (closingShiftId() !== null) {
+  <div class="modal-overlay" (click)="closingShiftId.set(null)">
     <div class="modal-contenido" (click)="$event.stopPropagation()">
       <h3>🔒 Cierre de Caja con Arqueo Ciego</h3>
       <p class="modal-desc">
@@ -588,7 +588,7 @@
       }
 
       <div class="modal-botones">
-        <button type="button" class="btn-secundario" (click)="modalCierre.set(false)">Cancelar</button>
+        <button type="button" class="btn-secundario" (click)="closingShiftId.set(null)">Cancelar</button>
         <button type="button" class="btn btn-peligro" (click)="confirmarCierre()"
                 [disabled]="guardando() || cargandoPendientes() || (hayPendientesCierre() && !confirmarCierreForzado())">
           Liquidar y Cerrar Turno

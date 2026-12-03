@@ -175,6 +175,16 @@ class MultiCashRegisterIntegrationTest {
     }
 
     @Test
+    @DisplayName("Un turno operativo no puede abrirse manualmente en el canal virtual QR")
+    void cannotManuallyOpenVirtualRegister() throws Exception {
+        openShift(tokenCashier1, registerIdByCode("CAJA-DIGITAL"), "20.00")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(Matchers.containsString("caja física")));
+
+        openShift(tokenCashier1, registerIdByCode("CAJA-01"), "20.00").andExpect(status().isCreated());
+    }
+
+    @Test
     @DisplayName("MC-3. Sin turno propio no se puede cobrar ni cerrar; el cajero no puede cerrar turnos ajenos")
     void operatorWithoutShiftCannotCharge() throws Exception {
         int product = createProduct("Sin Turno Test " + System.nanoTime(), "10.00");

@@ -214,13 +214,6 @@ class KioskQrAndTableSessionIntegrationTest {
                 .findFirst()
                 .orElseThrow();
 
-        // Abrir turno en CAJA-01 para cajero1
-        mvc.perform(post("/api/v1/caja/abrir")
-                        .header("Authorization", "Bearer " + cashierToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"fondoInicial\":100.00}"))
-                .andExpect(status().isCreated());
-
         // Pedido CASH desde QR
         String cashOrderJson = "{\"items\":[{\"productId\":" + producto.getId() + ",\"quantity\":1}],"
                 + "\"paymentMode\":\"CASH\",\"cashReceived\":50.00}";
@@ -243,6 +236,18 @@ class KioskQrAndTableSessionIntegrationTest {
                 .andExpect(jsonPath("$.paymentStatus").value("COLLECTED_BY_WAITER"))
                 .andExpect(jsonPath("$.orderStatus").value("PENDIENTE"));
 
+        mvc.perform(post("/api/v1/qr-orders/" + qrPaymentId + "/settle-cash")
+                        .header("Authorization", "Bearer " + cashierToken))
+                .andExpect(status().isConflict());
+
+        String openedShift = mvc.perform(post("/api/v1/caja/abrir")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fondoInicial\":100.00}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        int shiftId = mapper.readTree(openedShift).get("id").asInt();
+
         // Cajero liquida el efectivo del mozo en su turno físico
         mvc.perform(post("/api/v1/qr-orders/" + qrPaymentId + "/settle-cash")
                         .header("Authorization", "Bearer " + cashierToken))
@@ -259,6 +264,16 @@ class KioskQrAndTableSessionIntegrationTest {
         mvc.perform(post("/api/v1/table-sessions/" + sessionId + "/close")
                         .header("Authorization", "Bearer " + waiter1Token))
                 .andExpect(status().isOk());
+
+        mvc.perform(post("/api/v1/caja/cerrar")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"shiftId\":" + shiftId + ",\"conteoEfectivoCiego\":"
+                                + producto.getPrecioVenta().add(BigDecimal.valueOf(100)) + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(shiftId))
+                .andExpect(jsonPath("$.estado").value("CERRADO"))
+                .andExpect(jsonPath("$.diferencia").value(0));
     }
 
     private int findQrPaymentId(int orderId) throws Exception {

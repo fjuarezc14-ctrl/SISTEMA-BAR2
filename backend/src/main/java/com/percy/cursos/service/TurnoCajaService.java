@@ -88,7 +88,7 @@ public class TurnoCajaService {
     @Transactional(readOnly = true)
     public Optional<TurnoCaja> findOpenShiftForUser(Usuario user) {
         return turnoCajaRepository.findOpenByUserId(user.getId()).stream()
-                .filter(t -> t.getCashRegister() == null || !t.getCashRegister().isVirtualChannel())
+                .filter(TurnoCajaService::isPhysicalShift)
                 .findFirst();
     }
 
@@ -127,7 +127,9 @@ public class TurnoCajaService {
             return own.get();
         }
         if (isAdmin) {
-            return turnoCajaRepository.findAllOpen().stream().findFirst()
+            return turnoCajaRepository.findAllOpen().stream()
+                    .filter(TurnoCajaService::isPhysicalShift)
+                    .findFirst()
                     .orElseThrow(() -> new ResourceNotFoundException("No hay ningún turno de caja abierto en este momento"));
         }
         throw new ResourceNotFoundException("No tienes un turno de caja abierto en este momento");
@@ -168,6 +170,9 @@ public class TurnoCajaService {
         // Bloqueo optimista: si otro cajero abre turno en esta caja al mismo tiempo, uno de los dos recibe 409
         CashRegister register = cashRegisterRepository.findByIdForShiftOpening(registerId)
                 .orElseThrow(() -> new ResourceNotFoundException("La caja seleccionada no existe"));
+        if (register.isVirtualChannel()) {
+            throw new ConflictException("Selecciona una caja física para abrir tu turno. El canal virtual se abre automáticamente para pagos QR.");
+        }
         if (!register.isActive()) {
             throw new ConflictException("La caja " + describeRegister(register) + " está desactivada");
         }
@@ -270,9 +275,13 @@ public class TurnoCajaService {
     }
 
     private boolean isLastOpenPhysicalShift(TurnoCaja closing) {
-        return turnoCajaRepository.findAllOpen().stream()
+        return isPhysicalShift(closing) && turnoCajaRepository.findAllOpen().stream()
                 .filter(t -> !t.getId().equals(closing.getId()))
-                .noneMatch(t -> t.getCashRegister() == null || !t.getCashRegister().isVirtualChannel());
+                .noneMatch(TurnoCajaService::isPhysicalShift);
+    }
+
+    private static boolean isPhysicalShift(TurnoCaja shift) {
+        return shift.getCashRegister() == null || !shift.getCashRegister().isVirtualChannel();
     }
 
     private static String describeRegister(CashRegister register) {
