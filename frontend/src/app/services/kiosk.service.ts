@@ -81,7 +81,7 @@ export class KioskService {
       };
       img.onerror = (err) => {
         URL.revokeObjectURL(url);
-        reject(err);
+        reject(new Error('No se pudo cargar la imagen del comprobante.', { cause: err }));
       };
       img.src = url;
     });

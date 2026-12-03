@@ -454,11 +454,15 @@ export class Mesas implements OnInit, OnDestroy {
     });
   }
 
-  copiarLinkQr(): void {
+  async copiarLinkQr(): Promise<void> {
     const url = this.qrUrlTexto();
     if (!url) return;
-    navigator.clipboard?.writeText(url);
-    this.notif.mostrar('Enlace de kiosco copiado al portapapeles.');
+    try {
+      await navigator.clipboard.writeText(url);
+      this.notif.mostrar('Enlace de kiosco copiado al portapapeles.');
+    } catch {
+      this.notif.mostrar('No se pudo copiar el enlace del kiosco.', 'error');
+    }
   }
 
   imprimirQr(): void {

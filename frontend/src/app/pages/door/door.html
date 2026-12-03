@@ -35,7 +35,9 @@
   @if (activeTab() === 'RESERVATIONS') {
     <section class="door-card">
       <div class="search-row">
+        <label class="visually-hidden" for="door-reservation-search">Buscar reservas</label>
         <input
+          id="door-reservation-search"
           type="search"
           placeholder="Buscar por código (RES-...), nombre del titular o nombre de cualquier invitado..."
           [ngModel]="reservationQuery()"
@@ -100,7 +102,9 @@
       <section class="door-card">
         <h3>📷 Escáner QR Antifraude</h3>
         <div class="scan-row">
+          <label class="visually-hidden" for="door-ticket-code">Código QR o de entrada</label>
           <input
+            id="door-ticket-code"
             type="text"
             placeholder="Escanea o pega código QR / ENT-..."
             [ngModel]="scanInput()"

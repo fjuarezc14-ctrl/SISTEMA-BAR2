@@ -62,7 +62,9 @@
 
     @if (activeTab() === 'MENU') {
       <div class="kiosk-toolbar">
+        <label class="visually-hidden" for="kiosk-menu-search">Buscar en la carta</label>
         <input
+          id="kiosk-menu-search"
           type="search"
           class="kiosk-search"
           placeholder="Buscar trago, cerveza o piqueo..."
@@ -124,7 +126,9 @@
                     <button type="button" (click)="appendQuickNote(p.id, chip)">{{ chip }}</button>
                   }
                 </div>
+                <label class="visually-hidden" [attr.for]="'kiosk-notes-' + p.id">Notas para {{ p.name }}</label>
                 <input
+                  [id]="'kiosk-notes-' + p.id"
                   type="text"
                   maxlength="150"
                   placeholder="Ej. sin hielo, vaso largo..."
@@ -285,7 +289,7 @@
                       <div class="phone-row">
                         <span>Nro: <strong>{{ ch.phoneNumber }}</strong></span>
                         <button type="button" class="btn-copiar" (click)="copyPhone(ch.phoneNumber)">
-                          {{ copiedPhone() ? '✓ Copiado' : 'Copiar' }}
+                          {{ phoneCopyLabel() }}
                         </button>
                       </div>
                     }

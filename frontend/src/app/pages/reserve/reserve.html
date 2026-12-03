@@ -98,14 +98,18 @@
           @for (g of guests(); track $index) {
             <div class="guest-row">
               <span class="guest-idx">#{{ $index + 1 }}</span>
+              <label class="visually-hidden" [attr.for]="'reserve-guest-name-' + $index">Nombre del asistente {{ $index + 1 }}</label>
               <input
+                [id]="'reserve-guest-name-' + $index"
                 type="text"
                 maxlength="100"
                 [placeholder]="$index === 0 ? 'Nombre del titular *' : 'Nombre completo del invitado *'"
                 [ngModel]="g.guestName"
                 (ngModelChange)="updateGuest($index, 'guestName', $event)"
               />
+              <label class="visually-hidden" [attr.for]="'reserve-guest-dni-' + $index">DNI del asistente {{ $index + 1 }} (opcional)</label>
               <input
+                [id]="'reserve-guest-dni-' + $index"
                 type="text"
                 maxlength="15"
                 placeholder="DNI (opcional)"

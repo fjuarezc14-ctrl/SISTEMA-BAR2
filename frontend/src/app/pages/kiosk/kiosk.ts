@@ -60,7 +60,8 @@ export class Kiosk implements OnInit, OnDestroy {
   receiptFile = signal<File | null>(null);
   receiptPreviewUrl = signal<string | null>(null);
   compressingImage = signal<boolean>(false);
-  copiedPhone = signal<boolean>(false);
+  phoneCopyLabel = signal('Copiar');
+  private phoneCopyTimer?: ReturnType<typeof setTimeout>;
 
   readonly quickNotes = ['Sin hielo', 'Bien helada', 'Poco dulce', 'Sin limón'];
   private pollTimer?: ReturnType<typeof setInterval>;
@@ -228,11 +229,16 @@ export class Kiosk implements OnInit, OnDestroy {
     return `${base}${relativeOrApiUrl}`;
   }
 
-  copyPhone(phone: string | null): void {
+  async copyPhone(phone: string | null): Promise<void> {
     if (!phone) return;
-    navigator.clipboard?.writeText(phone);
-    this.copiedPhone.set(true);
-    setTimeout(() => this.copiedPhone.set(false), 1800);
+    try {
+      await navigator.clipboard.writeText(phone);
+      this.phoneCopyLabel.set('✓ Copiado');
+    } catch {
+      this.phoneCopyLabel.set('No se pudo copiar');
+    }
+    clearTimeout(this.phoneCopyTimer);
+    this.phoneCopyTimer = setTimeout(() => this.phoneCopyLabel.set('Copiar'), 1800);
   }
 
   async onReceiptSelected(event: Event): Promise<void> {
