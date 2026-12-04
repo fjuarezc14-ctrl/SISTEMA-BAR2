@@ -16,5 +16,4 @@ public record TableSessionResponse(
         LocalDateTime openedAt,
         LocalDateTime claimedAt,
         long waitingMinutes,
-        int pendingQrOrdersCount,
-        String assignedWaiterUsername) {}
+        int pendingQrOrdersCount) {}

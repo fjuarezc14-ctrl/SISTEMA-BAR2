@@ -192,7 +192,6 @@ public class TableSessionService {
                 session.getOpenedAt(),
                 session.getClaimedAt(),
                 waitingMinutes,
-                pendingCount,
-                session.getAssignedWaiter() != null ? session.getAssignedWaiter().getUsername() : null);
+                pendingCount);
     }
 }
