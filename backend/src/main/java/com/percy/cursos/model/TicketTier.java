@@ -1,6 +1,7 @@
 package com.percy.cursos.model;
 
 import java.math.BigDecimal;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -9,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 /**
  * Tarifa o localidad de entrada para un evento (ej. General, VIP, Preventa, Cortesía).
@@ -39,6 +41,11 @@ public class TicketTier {
 
     @Column(nullable = false)
     private boolean active = true;
+
+    @JsonIgnore
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private Long version;
 
     public TicketTier() {}
 

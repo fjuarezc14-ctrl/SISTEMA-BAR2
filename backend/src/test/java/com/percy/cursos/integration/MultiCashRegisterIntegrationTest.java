@@ -360,6 +360,36 @@ class MultiCashRegisterIntegrationTest {
                 .andExpect(status().isNotFound());
     }
 
+    @Test
+    @DisplayName("MC-6. Correlativos fiscales únicos en Multicaja (sin duplicados entre dos cajas)")
+    void uniqueFiscalCorrelativesAcrossCashRegisters() throws Exception {
+        int caja1 = registerIdByCode("CAJA-01");
+        int caja2 = registerIdByCode("CAJA-02");
+        openShift(tokenCashier1, caja1, "100.00").andExpect(status().isCreated());
+        openShift(tokenCashier2, caja2, "100.00").andExpect(status().isCreated());
+
+        JsonNode producto = getJson("/api/v1/productos/disponibles", tokenCashier1).get(0);
+        int prodId = producto.get("id").asInt();
+        BigDecimal price = producto.get("precioVenta").decimalValue();
+
+        java.util.Set<String> emittedNumbers = new java.util.HashSet<>();
+        for (int i = 0; i < 4; i++) {
+            String token = (i % 2 == 0) ? tokenCashier1 : tokenCashier2;
+            String body = "{\"tipoComprobante\":\"BOLETA\",\"referenciaCliente\":\"Multi-" + i + "\","
+                    + "\"itemsDirectos\":[{\"productoId\":" + prodId + ",\"cantidad\":1}],"
+                    + "\"pagos\":[{\"metodoPago\":\"EFECTIVO\",\"montoPagado\":" + price + ",\"montoRecibido\":" + price + "}]}";
+            String res = mvc.perform(post("/api/v1/ventas/cobrar")
+                            .header("Authorization", bearer(token))
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(body))
+                    .andExpect(status().isCreated())
+                    .andReturn().getResponse().getContentAsString();
+            String comprobante = mapper.readTree(res).get("comprobante").asText();
+            assertTrue(emittedNumbers.add(comprobante), "Correlativo duplicado detectado: " + comprobante);
+        }
+        assertEquals(4, emittedNumbers.size());
+    }
+
     // ---------------------------------------------------------------------------------------------
     // Helpers
     // ---------------------------------------------------------------------------------------------

@@ -35,4 +35,8 @@ public interface CashRegisterRepository extends JpaRepository<CashRegister, Inte
     @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
     @Query("SELECT c FROM CashRegister c WHERE c.id = :id")
     Optional<CashRegister> findByIdForShiftOpening(@Param("id") Integer id);
+
+    @Modifying(flushAutomatically = true)
+    @Query("UPDATE CashRegister c SET c.version = c.version + 1 WHERE c.id = :id AND c.version = :version")
+    int touchVersion(@Param("id") Integer id, @Param("version") Long version);
 }

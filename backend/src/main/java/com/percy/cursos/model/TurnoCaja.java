@@ -12,6 +12,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 /**
  * Sesión de caja del bar con fondo de sencillo y arqueo ciego final.
@@ -60,6 +61,11 @@ public class TurnoCaja {
 
     @Column(nullable = false, length = 15)
     private String estado = "ABIERTO"; // ABIERTO, CERRADO
+
+    @JsonIgnore
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private Long version;
 
     @PrePersist
     public void prePersist() {

@@ -1,6 +1,7 @@
 package com.percy.cursos.model;
 
 import java.math.BigDecimal;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.GeneratedValue;
@@ -9,6 +10,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 
 /**
  * Bebida, cóctel o piqueo en venta con control de stock, precio en Soles y umbral de alerta configurable.
@@ -48,6 +50,11 @@ public class Producto {
 
     @Column(nullable = false)
     private Boolean disponible = true;
+
+    @JsonIgnore
+    @Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private Long version;
 
     public Producto() {}
 

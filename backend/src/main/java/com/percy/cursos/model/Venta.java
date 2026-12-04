@@ -18,12 +18,15 @@ import jakarta.persistence.OneToMany;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 /**
  * Comprobante y venta oficial cerrada de mesa o venta rápida directa en barra.
  */
 @Entity
-@Table(name = "ventas")
+@Table(name = "ventas", uniqueConstraints = {
+    @UniqueConstraint(name = "uk_ventas_serie_numero", columnNames = { "serie_comprobante", "numero_comprobante" })
+})
 public class Venta {
 
     @Id

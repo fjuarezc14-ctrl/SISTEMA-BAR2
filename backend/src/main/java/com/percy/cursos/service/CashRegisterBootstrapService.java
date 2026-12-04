@@ -2,6 +2,7 @@ package com.percy.cursos.service;
 
 import java.util.List;
 import java.util.UUID;
+import jakarta.persistence.EntityManager;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -50,6 +51,7 @@ public class CashRegisterBootstrapService {
     private final VentaRepository ventaRepository;
     private final MesaRepository mesaRepository;
     private final RolRepository rolRepository;
+    private final EntityManager entityManager;
 
     public CashRegisterBootstrapService(
             CashRegisterRepository cashRegisterRepository,
@@ -57,23 +59,37 @@ public class CashRegisterBootstrapService {
             TurnoCajaRepository turnoCajaRepository,
             VentaRepository ventaRepository,
             MesaRepository mesaRepository,
-            RolRepository rolRepository) {
+            RolRepository rolRepository,
+            EntityManager entityManager) {
         this.cashRegisterRepository = cashRegisterRepository;
         this.paymentMethodSettingRepository = paymentMethodSettingRepository;
         this.turnoCajaRepository = turnoCajaRepository;
         this.ventaRepository = ventaRepository;
         this.mesaRepository = mesaRepository;
         this.rolRepository = rolRepository;
+        this.entityManager = entityManager;
     }
 
     /** Punto de entrada único invocado desde DataInitializer. */
     @Transactional
     public void run() {
+        backfillNullVersions();
         ensureHostRole();
         ensureDefaultRegisters();
         ensurePaymentMethodSettings();
         migrateLegacyShiftsAndSales();
         ensureTableQrTokens();
+    }
+
+    // Inicializa version = 0 en filas preexistentes de PostgreSQL/SQLite cuando se añaden columnas @Version
+    private void backfillNullVersions() {
+        for (String table : List.of("turnos_caja", "productos", "ticket_tiers", "usuarios")) {
+            int updated = entityManager.createNativeQuery("UPDATE " + table + " SET version = 0 WHERE version IS NULL")
+                    .executeUpdate();
+            if (updated > 0) {
+                log.info("event=version_backfilled table={} count={}", table, updated);
+            }
+        }
     }
 
     private void ensureHostRole() {

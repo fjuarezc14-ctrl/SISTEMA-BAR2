@@ -33,7 +33,7 @@ import com.percy.cursos.repository.UsuarioRepository;
  * Reglas:
  *  - Pueden coexistir varios turnos ABIERTO, siempre en cajas distintas.
  *  - Una caja admite como máximo 1 turno ABIERTO (serializado con bloqueo optimista sobre la caja).
- *  - Un cajero admite como máximo 1 turno ABIERTO.
+ *  - Un cajero admite como máximo 1 turno ABIERTO (serializado con bloqueo optimista sobre el usuario).
  *  - Todo cobro se registra en el turno abierto del operador que lo ejecuta.
  */
 @Service
@@ -101,12 +101,24 @@ public class TurnoCajaService {
      * para registrar pagos 100% digitales verificados desde QR sin bloquear cajas físicas.
      */
     public TurnoCaja getOrOpenDigitalChannelShift(Usuario operator) {
-        CashRegister digitalRegister = cashRegisterRepository.findByCode(CashRegisterBootstrapService.DIGITAL_REGISTER_CODE)
+        CashRegister found = cashRegisterRepository.findByCode(CashRegisterBootstrapService.DIGITAL_REGISTER_CODE)
                 .orElseThrow(() -> new ResourceNotFoundException("No existe el canal digital " + CashRegisterBootstrapService.DIGITAL_REGISTER_CODE));
-        return turnoCajaRepository.findOpenByCashRegisterId(digitalRegister.getId()).stream()
+        if (!found.isActive()) {
+            throw new ConflictException("El canal digital " + describeRegister(found) + " está desactivado");
+        }
+        Optional<TurnoCaja> existing = turnoCajaRepository.findOpenByCashRegisterId(found.getId()).stream().findFirst();
+        if (existing.isPresent()) {
+            return existing.get();
+        }
+        // Lock atómico en BD sobre CAJA-DIGITAL: impide crear dos turnos virtuales simultáneos
+        Long regVersion = found.getVersion() != null ? found.getVersion() : 0L;
+        if (cashRegisterRepository.touchVersion(found.getId(), regVersion) == 0) {
+            throw new ConflictException("El canal digital está siendo actualizado simultáneamente. Inténtalo de nuevo.");
+        }
+        return turnoCajaRepository.findOpenByCashRegisterId(found.getId()).stream()
                 .findFirst()
                 .orElseGet(() -> {
-                    TurnoCaja shift = turnoCajaRepository.saveAndFlush(new TurnoCaja(operator, digitalRegister, BigDecimal.ZERO));
+                    TurnoCaja shift = turnoCajaRepository.saveAndFlush(new TurnoCaja(operator, found, BigDecimal.ZERO));
                     log.info("event=digital_channel_shift_opened shiftId={} operator={}", shift.getId(), operator.getUsername());
                     return shift;
                 });
@@ -183,16 +195,23 @@ public class TurnoCajaService {
     // ---------------------------------------------------------------------------------------------
 
     public TurnoCaja abrirTurno(Usuario cajero, AperturaCajaRequest req) {
-        userRepository.lockForShiftOpening(cajero.getId());
-        findOpenShiftForUser(cajero).ifPresent(t -> {
+        // Lock atómico de fila sobre el usuario: impide que un mismo cajero abra 2 cajas físicas en paralelo
+        Usuario lockedUser = userRepository.findById(cajero.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Operador no encontrado"));
+        Long userVersion = lockedUser.getVersion() != null ? lockedUser.getVersion() : 0L;
+        if (userRepository.touchVersion(lockedUser.getId(), userVersion) == 0) {
+            throw new ConflictException("Ya hay una apertura de turno en curso para tu usuario. Actualiza e inténtalo de nuevo.");
+        }
+
+        findOpenShiftForUser(lockedUser).ifPresent(t -> {
             throw new ConflictException("Ya tienes un turno abierto en " + describeRegister(t.getCashRegister())
                     + ". Ciérralo antes de abrir otro.");
         });
 
         Integer registerId = (req.getCashRegisterId() != null) ? req.getCashRegisterId() : findFirstFreePhysicalRegisterId();
 
-        // Bloqueo optimista: si otro cajero abre turno en esta caja al mismo tiempo, uno de los dos recibe 409
-        CashRegister register = cashRegisterRepository.findByIdForShiftOpening(registerId)
+        // Lock atómico de fila sobre la caja: si dos cajeros abren la misma caja al mismo tiempo, solo uno pasa
+        CashRegister register = cashRegisterRepository.findById(registerId)
                 .orElseThrow(() -> new ResourceNotFoundException("La caja seleccionada no existe"));
         if (register.isVirtualChannel()) {
             throw new ConflictException("Selecciona una caja física para abrir tu turno. El canal virtual se abre automáticamente para pagos QR.");
@@ -200,11 +219,15 @@ public class TurnoCajaService {
         if (!register.isActive()) {
             throw new ConflictException("La caja " + describeRegister(register) + " está desactivada");
         }
+        Long regVersion = register.getVersion() != null ? register.getVersion() : 0L;
+        if (cashRegisterRepository.touchVersion(register.getId(), regVersion) == 0) {
+            throw new ConflictException("La caja " + describeRegister(register) + " está siendo abierta por otro operador.");
+        }
         ensureRegisterIsFree(register);
 
-        TurnoCaja saved = turnoCajaRepository.saveAndFlush(new TurnoCaja(cajero, register, req.getFondoInicial()));
+        TurnoCaja saved = turnoCajaRepository.saveAndFlush(new TurnoCaja(lockedUser, register, req.getFondoInicial()));
         log.info("event=cash_shift_opened shiftId={} register={} user={} openingFloat={}",
-                saved.getId(), register.getCode(), cajero.getUsername(), req.getFondoInicial());
+                saved.getId(), register.getCode(), lockedUser.getUsername(), req.getFondoInicial());
         return saved;
     }
 
@@ -237,7 +260,7 @@ public class TurnoCajaService {
         } else if ("TARJETA".equalsIgnoreCase(metodoPago)) {
             turno.setTotalTarjetaSistema(turno.getTotalTarjetaSistema().add(monto));
         }
-        turnoCajaRepository.save(turno);
+        turnoCajaRepository.saveAndFlush(turno);
     }
 
     // Anulación de venta: descuenta del turno lo que se había acumulado por ese método de pago

@@ -52,6 +52,7 @@ public class VentaService {
     private final TicketTierRepository ticketTierRepository;
     private final BarEventRepository barEventRepository;
     private final QrOrderPaymentRepository qrOrderPaymentRepository;
+    private final ReceiptSeriesCounterService receiptSeriesCounterService;
 
     public VentaService(
             VentaRepository ventaRepository,
@@ -65,7 +66,8 @@ public class VentaService {
             IssuedTicketRepository issuedTicketRepository,
             TicketTierRepository ticketTierRepository,
             BarEventRepository barEventRepository,
-            QrOrderPaymentRepository qrOrderPaymentRepository) {
+            QrOrderPaymentRepository qrOrderPaymentRepository,
+            ReceiptSeriesCounterService receiptSeriesCounterService) {
         this.ventaRepository = ventaRepository;
         this.pedidoRepository = pedidoRepository;
         this.pedidoService = pedidoService;
@@ -78,6 +80,7 @@ public class VentaService {
         this.ticketTierRepository = ticketTierRepository;
         this.barEventRepository = barEventRepository;
         this.qrOrderPaymentRepository = qrOrderPaymentRepository;
+        this.receiptSeriesCounterService = receiptSeriesCounterService;
     }
 
     @Transactional(readOnly = true)
@@ -158,10 +161,6 @@ public class VentaService {
 
         // 4. La fábrica crea el comprobante (boleta, factura o ticket) con su serie y datos del cliente validados
         Venta venta = comprobanteFactory.crear(req.getTipoComprobante(), req, totalAdeudado);
-
-        // 5. Correlativo propio de cada serie (B001, F001, T001)
-        Integer ultimoNum = ventaRepository.findUltimoCorrelativo(venta.getSerieComprobante());
-        venta.setNumeroComprobante(String.format("%08d", ultimoNum + 1));
         venta.setPedido(pedido);
         venta.setUsuario(cajero);
         venta.setTurnoCaja(turnoActual);
@@ -175,22 +174,22 @@ public class VentaService {
         venta.setSubtotal(subtotal);
         venta.setIgv(igv);
 
-        // 6. Copiar los ítems del pedido a DetalleVenta
+        // 5. Copiar los ítems del pedido a DetalleVenta
         for (DetallePedido dp : pedido.getDetalles()) {
             DetalleVenta dv = new DetalleVenta(dp.getProducto(), dp.getCantidad(), dp.getPrecioUnitario());
             venta.addDetalle(dv);
         }
 
-        // 7. Registrar los pagos y acumular en el turno de caja
+        // 6. Registrar los pagos y acumular en el turno de caja
         for (ItemPagoRequest pr : req.getPagos()) {
-            String metodo = pr.getMetodoPago() == null ? "" : pr.getMetodoPago().toUpperCase();
+            String metodo = pr.getMetodoPago() == null ? "" : pr.getMetodoPago().trim().toUpperCase();
             if (!java.util.List.of("EFECTIVO", "YAPE", "PLIN", "TARJETA").contains(metodo)) {
                 throw new ConflictException("Método de pago no válido: " + pr.getMetodoPago());
             }
             BigDecimal recibido = pr.getMontoRecibido();
             BigDecimal vuelto = BigDecimal.ZERO;
 
-            if ("EFECTIVO".equalsIgnoreCase(pr.getMetodoPago())) {
+            if ("EFECTIVO".equals(metodo)) {
                 if (recibido == null) {
                     recibido = pr.getMontoPagado(); // Pago exacto en efectivo
                 }
@@ -200,14 +199,16 @@ public class VentaService {
                 vuelto = recibido.subtract(pr.getMontoPagado());
             }
 
-            Pago pago = new Pago(turnoActual, pr.getMetodoPago(), pr.getMontoPagado(), recibido, vuelto, pr.getReferenciaOperacion());
+            Pago pago = new Pago(turnoActual, metodo, pr.getMontoPagado(), recibido, vuelto, pr.getReferenciaOperacion());
             venta.addPago(pago);
 
             // Acumular dinero en el turno activo
-            turnoCajaService.acumularVentaEnTurno(turnoActual, pr.getMetodoPago(), pr.getMontoPagado());
+            turnoCajaService.acumularVentaEnTurno(turnoActual, metodo, pr.getMontoPagado());
         }
 
-        Venta ventaGuardada = ventaRepository.save(venta);
+        // 7. Asignar correlativo atómico único tras validar todos los pagos (evita saltos y duplicados en Multicaja)
+        venta.setNumeroComprobante(receiptSeriesCounterService.nextFormattedNumber(venta.getSerieComprobante()));
+        Venta ventaGuardada = ventaRepository.saveAndFlush(venta);
 
         // 8. Cerrar la comanda y liberar la mesa si aplica
         pedido.setEstado("PAGADO");
@@ -241,8 +242,6 @@ public class VentaService {
         req.setNombreCliente(pedido.getReferenciaCliente());
         Venta venta = comprobanteFactory.crear("TICKET_VENTA", req, totalAdeudado);
 
-        Integer ultimoNum = ventaRepository.findUltimoCorrelativo(venta.getSerieComprobante());
-        venta.setNumeroComprobante(String.format("%08d", ultimoNum + 1));
         venta.setPedido(pedido);
         venta.setUsuario(operator);
         venta.setTurnoCaja(turno);
@@ -259,15 +258,20 @@ public class VentaService {
         }
 
         for (ItemPagoRequest pr : pagos) {
+            String metodo = pr.getMetodoPago() == null ? "" : pr.getMetodoPago().trim().toUpperCase();
+            if (!List.of("EFECTIVO", "YAPE", "PLIN", "TARJETA").contains(metodo)) {
+                throw new ConflictException("Método de pago no válido: " + pr.getMetodoPago());
+            }
             BigDecimal recibido = pr.getMontoRecibido() != null ? pr.getMontoRecibido() : pr.getMontoPagado();
-            BigDecimal vuelto = "EFECTIVO".equalsIgnoreCase(pr.getMetodoPago())
+            BigDecimal vuelto = "EFECTIVO".equals(metodo)
                     ? recibido.subtract(pr.getMontoPagado()).max(BigDecimal.ZERO)
                     : BigDecimal.ZERO;
-            venta.addPago(new Pago(turno, pr.getMetodoPago().toUpperCase(), pr.getMontoPagado(), recibido, vuelto, pr.getReferenciaOperacion()));
-            turnoCajaService.acumularVentaEnTurno(turno, pr.getMetodoPago(), pr.getMontoPagado());
+            venta.addPago(new Pago(turno, metodo, pr.getMontoPagado(), recibido, vuelto, pr.getReferenciaOperacion()));
+            turnoCajaService.acumularVentaEnTurno(turno, metodo, pr.getMontoPagado());
         }
 
-        return ventaRepository.save(venta);
+        venta.setNumeroComprobante(receiptSeriesCounterService.nextFormattedNumber(venta.getSerieComprobante()));
+        return ventaRepository.saveAndFlush(venta);
     }
 
     /**
@@ -294,8 +298,6 @@ public class VentaService {
         req.setNombreCliente(customerName != null ? customerName : "Público Puerta");
         Venta venta = comprobanteFactory.crear("TICKET_VENTA", req, totalAmount);
 
-        Integer ultimoNum = ventaRepository.findUltimoCorrelativo(venta.getSerieComprobante());
-        venta.setNumeroComprobante(String.format("%08d", ultimoNum + 1));
         venta.setPedido(null);
         venta.setUsuario(operator);
         venta.setTurnoCaja(turno);
@@ -315,7 +317,8 @@ public class VentaService {
         venta.addPago(new Pago(turno, metodo, totalAmount, recibido, vuelto, operationRef));
         turnoCajaService.acumularVentaEnTurno(turno, metodo, totalAmount);
 
-        return ventaRepository.save(venta);
+        venta.setNumeroComprobante(receiptSeriesCounterService.nextFormattedNumber(venta.getSerieComprobante()));
+        return ventaRepository.saveAndFlush(venta);
     }
 
     /**
