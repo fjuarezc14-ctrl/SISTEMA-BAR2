@@ -25,6 +25,7 @@ import com.percy.cursos.repository.DetallePedidoRepository;
 import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.PedidoRepository;
 import com.percy.cursos.repository.ProductoRepository;
+import com.percy.cursos.repository.TableSessionRepository;
 import com.percy.cursos.repository.UsuarioRepository;
 
 @Service
@@ -38,6 +39,7 @@ public class PedidoService {
     private final UsuarioRepository usuarioRepository;
     private final LoginAttemptService loginAttempts;
     private final AnulacionRepository anulacionRepository;
+    private final TableSessionRepository tableSessionRepository;
 
     public PedidoService(
             PedidoRepository pedidoRepository,
@@ -46,7 +48,8 @@ public class PedidoService {
             ProductoRepository productoRepository,
             UsuarioRepository usuarioRepository,
             LoginAttemptService loginAttempts,
-            AnulacionRepository anulacionRepository) {
+            AnulacionRepository anulacionRepository,
+            TableSessionRepository tableSessionRepository) {
         this.loginAttempts = loginAttempts;
         this.anulacionRepository = anulacionRepository;
         this.pedidoRepository = pedidoRepository;
@@ -54,6 +57,7 @@ public class PedidoService {
         this.mesaRepository = mesaRepository;
         this.productoRepository = productoRepository;
         this.usuarioRepository = usuarioRepository;
+        this.tableSessionRepository = tableSessionRepository;
     }
 
     @Transactional(readOnly = true)
@@ -168,10 +172,13 @@ public class PedidoService {
         return (texto != null && !texto.isBlank()) ? texto.trim() : null;
     }
 
-    // Deriva el estado de la comanda del avance de sus ítems (no toca comandas PAGADO/ANULADO):
+    // Deriva el estado de la comanda del avance de sus ítems (no toca comandas PAGADO/ANULADO ni QR retenidas):
     // todos ENTREGADO -> ENTREGADO; todos LISTO/ENTREGADO -> LISTO; alguno avanzado -> EN_PREPARACION; si no -> PENDIENTE
     private void sincronizarEstadoPedido(Pedido pedido) {
-        if (pedido == null || "PAGADO".equalsIgnoreCase(pedido.getEstado()) || "ANULADO".equalsIgnoreCase(pedido.getEstado())) {
+        if (pedido == null
+                || "PAGADO".equalsIgnoreCase(pedido.getEstado())
+                || "ANULADO".equalsIgnoreCase(pedido.getEstado())
+                || (pedido.getEstado() != null && pedido.getEstado().startsWith("AWAITING_"))) {
             return;
         }
         List<DetallePedido> detalles = pedido.getDetalles();
@@ -203,6 +210,9 @@ public class PedidoService {
             throw new ConflictException("Estado de preparación no válido: " + nuevoEstado);
         }
         validarNoAnulado(detalle);
+        if ("HOLD".equalsIgnoreCase(detalle.getEstadoPreparacion())) {
+            throw new ConflictException("Este ítem QR está retenido hasta verificar el voucher o cobrar el efectivo en mesa");
+        }
         // ENTREGADO sigue la misma regla que el endpoint de despacho (solo desde LISTO)
         if ("ENTREGADO".equals(nuevoEstado)) {
             return marcarEntregado(detalleId);
@@ -299,6 +309,10 @@ public class PedidoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Ítem no encontrado con ID: " + detalleId));
 
         Pedido pedido = detalle.getPedido();
+        if ("QR_TABLE".equalsIgnoreCase(pedido.getOrderSource())
+                || "HOLD".equalsIgnoreCase(detalle.getEstadoPreparacion())) {
+            throw new ConflictException("Las órdenes QR deben rechazarse desde el panel de Órdenes QR o anularse desde Comprobantes si ya fueron liquidadas");
+        }
         if ("PAGADO".equalsIgnoreCase(pedido.getEstado()) || "ANULADO".equalsIgnoreCase(pedido.getEstado())) {
             throw new ConflictException("No se puede anular un ítem de una comanda " + pedido.getEstado());
         }
@@ -319,7 +333,7 @@ public class PedidoService {
         sincronizarEstadoPedido(pedido);
         if (pedido.getDetalles().isEmpty()) {
             pedido.setEstado("ANULADO");
-            if (pedido.getMesa() != null) {
+            if (pedido.getMesa() != null && tableSessionRepository.findCurrentByMesaId(pedido.getMesa().getId()).isEmpty()) {
                 Mesa mesaVacia = pedido.getMesa();
                 mesaVacia.setEstado("LIBRE");
                 mesaRepository.save(mesaVacia);
@@ -332,6 +346,9 @@ public class PedidoService {
         Usuario admin = validarPinAdmin(req.getPinAdmin(), solicitante);
 
         Pedido pedido = obtenerPorId(pedidoId);
+        if ("QR_TABLE".equalsIgnoreCase(pedido.getOrderSource())) {
+            throw new ConflictException("Las órdenes QR deben rechazarse desde el panel de Órdenes QR o anularse desde Comprobantes si ya fueron liquidadas");
+        }
         if ("PAGADO".equalsIgnoreCase(pedido.getEstado())) {
             throw new ConflictException("No se puede cancelar una comanda que ya fue pagada");
         }
@@ -355,8 +372,8 @@ public class PedidoService {
         pedido.setEstado("ANULADO");
         pedidoRepository.save(pedido);
 
-        // Liberar la mesa físicamente
-        if (pedido.getMesa() != null) {
+        // Liberar la mesa físicamente solo si no tiene una sesión QR activa
+        if (pedido.getMesa() != null && tableSessionRepository.findCurrentByMesaId(pedido.getMesa().getId()).isEmpty()) {
             Mesa mesa = pedido.getMesa();
             mesa.setEstado("LIBRE");
             mesaRepository.save(mesa);

@@ -13,17 +13,26 @@ import com.percy.cursos.dto.ItemPagoRequest;
 import com.percy.cursos.exception.ConflictException;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.Anulacion;
+import com.percy.cursos.model.BarEvent;
 import com.percy.cursos.model.DetallePedido;
 import com.percy.cursos.model.DetalleVenta;
+import com.percy.cursos.model.IssuedTicket;
+import com.percy.cursos.model.IssuedTicketStatus;
 import com.percy.cursos.model.Pago;
 import com.percy.cursos.model.Pedido;
 import com.percy.cursos.model.Producto;
+import com.percy.cursos.model.QrPaymentStatus;
+import com.percy.cursos.model.TicketTier;
 import com.percy.cursos.model.TurnoCaja;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.model.Venta;
 import com.percy.cursos.repository.AnulacionRepository;
+import com.percy.cursos.repository.BarEventRepository;
+import com.percy.cursos.repository.IssuedTicketRepository;
 import com.percy.cursos.repository.PedidoRepository;
 import com.percy.cursos.repository.ProductoRepository;
+import com.percy.cursos.repository.QrOrderPaymentRepository;
+import com.percy.cursos.repository.TicketTierRepository;
 import com.percy.cursos.repository.VentaRepository;
 import com.percy.cursos.service.comprobante.ComprobanteFactory;
 
@@ -39,6 +48,10 @@ public class VentaService {
     private final ComprobanteFactory comprobanteFactory;
     private final ProductoRepository productoRepository;
     private final AnulacionRepository anulacionRepository;
+    private final IssuedTicketRepository issuedTicketRepository;
+    private final TicketTierRepository ticketTierRepository;
+    private final BarEventRepository barEventRepository;
+    private final QrOrderPaymentRepository qrOrderPaymentRepository;
 
     public VentaService(
             VentaRepository ventaRepository,
@@ -48,7 +61,11 @@ public class VentaService {
             TurnoCajaService turnoCajaService,
             ComprobanteFactory comprobanteFactory,
             ProductoRepository productoRepository,
-            AnulacionRepository anulacionRepository) {
+            AnulacionRepository anulacionRepository,
+            IssuedTicketRepository issuedTicketRepository,
+            TicketTierRepository ticketTierRepository,
+            BarEventRepository barEventRepository,
+            QrOrderPaymentRepository qrOrderPaymentRepository) {
         this.ventaRepository = ventaRepository;
         this.pedidoRepository = pedidoRepository;
         this.pedidoService = pedidoService;
@@ -57,6 +74,10 @@ public class VentaService {
         this.comprobanteFactory = comprobanteFactory;
         this.productoRepository = productoRepository;
         this.anulacionRepository = anulacionRepository;
+        this.issuedTicketRepository = issuedTicketRepository;
+        this.ticketTierRepository = ticketTierRepository;
+        this.barEventRepository = barEventRepository;
+        this.qrOrderPaymentRepository = qrOrderPaymentRepository;
     }
 
     @Transactional(readOnly = true)
@@ -89,6 +110,9 @@ public class VentaService {
             pedido = pedidoRepository.findById(req.getPedidoId())
                     .orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado con ID: " + req.getPedidoId()));
 
+            if ("QR_TABLE".equalsIgnoreCase(pedido.getOrderSource())) {
+                throw new ConflictException("Las órdenes QR en mesa deben verificarse o liquidarse desde el panel de Órdenes QR");
+            }
             if ("ANULADO".equalsIgnoreCase(pedido.getEstado())) {
                 throw new ConflictException("Esta comanda fue anulada y no puede cobrarse");
             }
@@ -333,6 +357,39 @@ public class VentaService {
             }
             pedido.setEstado("ANULADO");
             pedidoRepository.save(pedido);
+
+            // Si la venta correspondía a una orden QR, también se marca su pago QR como rechazado/anulado
+            qrOrderPaymentRepository.findByPedidoId(pedido.getId()).ifPresent(qrPayment -> {
+                String motivoQr = "Venta anulada: " + req.getMotivo().trim();
+                qrPayment.setStatus(QrPaymentStatus.REJECTED);
+                qrPayment.setRejectionReason(motivoQr.length() > 200 ? motivoQr.substring(0, 200) : motivoQr);
+                qrOrderPaymentRepository.save(qrPayment);
+            });
+        }
+
+        // 3b. Si la venta correspondía a entradas QR de puerta, se anulan los tickets y se revierte cupo/aforo
+        List<IssuedTicket> linkedTickets = issuedTicketRepository.findByVentaId(venta.getId());
+        for (IssuedTicket ticket : linkedTickets) {
+            if (ticket.getStatus() == IssuedTicketStatus.CANCELLED) {
+                continue;
+            }
+            boolean wasUsed = ticket.getStatus() == IssuedTicketStatus.USED;
+            ticket.setStatus(IssuedTicketStatus.CANCELLED);
+            issuedTicketRepository.save(ticket);
+
+            TicketTier tier = ticket.getTier();
+            if (tier != null) {
+                int currentSold = tier.getSoldCount() != null ? tier.getSoldCount() : 0;
+                tier.setSoldCount(Math.max(0, currentSold - 1));
+                ticketTierRepository.save(tier);
+
+                BarEvent event = tier.getEvent();
+                if (wasUsed && event != null) {
+                    int currentAtt = event.getCurrentAttendance() != null ? event.getCurrentAttendance() : 0;
+                    event.setCurrentAttendance(Math.max(0, currentAtt - 1));
+                    barEventRepository.save(event);
+                }
+            }
         }
 
         // 4. Bitácora de auditoría (pestaña Anulaciones de Personal)

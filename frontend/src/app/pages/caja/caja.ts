@@ -79,9 +79,18 @@ export class Caja implements OnInit, OnDestroy {
   // Modo del punto de venta: cobrar una cuenta existente o vender directo en mostrador
   modoPos = signal<ModoPos>('CUENTA');
 
-  // Cuentas disponibles para cobrar: mesas y ventas rápidas pendientes
+  // Cuentas disponibles para cobrar: mesas con comanda POS activa y ventas rápidas pendientes
   mesas = signal<Mesa[]>([]);
+  pedidosMesas = signal<Pedido[]>([]);
   ventasRapidas = signal<Pedido[]>([]);
+  mesasConCuentaPos = computed(() => {
+    const idsConPos = new Set(
+      this.pedidosMesas()
+        .map((p) => p.mesa?.id)
+        .filter((id): id is number => id != null)
+    );
+    return this.mesas().filter((m) => idsConPos.has(m.id));
+  });
   // Valor del selector: 'M:<id>' (mesa) o 'V:<id>' (venta rápida)
   seleccion = signal<string | null>(null);
   private mesaIdPendiente: number | null = null;
@@ -369,16 +378,29 @@ export class Caja implements OnInit, OnDestroy {
     });
   }
 
-  // Mesas y ventas rápidas pendientes de cobro
+  // Mesas con comanda POS activa y ventas rápidas pendientes de cobro
   cargarCuentas(): void {
     this.mesaService.listarTodas().subscribe({
       next: (m) => this.mesas.set(m),
       error: () => {},
     });
+    this.pedidoService.listarActivosEnMesas().subscribe({
+      next: (p) => this.pedidosMesas.set(p),
+      error: () => this.pedidosMesas.set([]),
+    });
     this.pedidoService.listarVentasRapidasPendientes().subscribe({
       next: (v) => this.ventasRapidas.set(v),
       error: () => this.ventasRapidas.set([]),
     });
+  }
+
+  totalComandaDeMesa(mesaId: number): number {
+    return this.pedidosMesas().find((p) => p.mesa?.id === mesaId)?.totalAcumulado ?? 0;
+  }
+
+  onQrUpdated(): void {
+    this.verificarTurnoCaja();
+    this.cargarCuentas();
   }
 
   // Catálogo disponible para la venta en mostrador

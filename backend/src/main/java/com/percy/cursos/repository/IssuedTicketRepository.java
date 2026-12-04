@@ -19,4 +19,6 @@ public interface IssuedTicketRepository extends JpaRepository<IssuedTicket, Inte
     Optional<IssuedTicket> findByQrTokenOrTicketCode(@Param("tokenOrCode") String tokenOrCode);
 
     List<IssuedTicket> findTop50ByOrderByIssuedAtDesc();
+
+    List<IssuedTicket> findByVentaId(Integer ventaId);
 }

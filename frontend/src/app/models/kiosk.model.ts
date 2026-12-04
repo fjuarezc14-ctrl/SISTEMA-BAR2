@@ -71,6 +71,7 @@ export interface TableSession {
   tableNumber: string;
   assignedWaiterId: number | null;
   assignedWaiterName: string | null;
+  assignedWaiterUsername?: string | null;
   status: 'WAITING_WAITER' | 'ACTIVE' | 'CLOSED' | string;
   openedAt: string;
   claimedAt: string | null;
@@ -87,6 +88,7 @@ export interface QrOrderSummary {
   sessionStatus: string;
   assignedWaiterId: number | null;
   assignedWaiterName: string | null;
+  assignedWaiterUsername?: string | null;
   orderStatus: string;
   paymentMode: QrPaymentMode;
   paymentStatus: string;

@@ -44,6 +44,32 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
     this.sessions().filter((s) => s.status === 'WAITING_WAITER')
   );
 
+  waitingCashOrders = computed(() =>
+    this.orders().filter((o) => o.paymentStatus === 'PENDING_WAITER_CASH')
+  );
+
+  canClaimTable = computed(() => this.auth.esMesero() || this.auth.esAdmin());
+
+  canOperateCashOrder(order: QrOrderSummary): boolean {
+    if (this.auth.esAdmin()) return true;
+    if (!this.auth.esMesero()) return false;
+    // Híbrido: sin mozo asignado cualquiera cobra en 1 clic; con mozo asignado solo el propietario
+    if (!order.assignedWaiterUsername) return true;
+    return order.assignedWaiterUsername === this.auth.sesion()?.username;
+  }
+
+  isLockedByOtherWaiter(order: QrOrderSummary): boolean {
+    return this.auth.esMesero()
+      && !!order.assignedWaiterUsername
+      && order.assignedWaiterUsername !== this.auth.sesion()?.username;
+  }
+
+  shouldRenderPanel = computed(() =>
+    this.visibleOrders().length > 0 ||
+    (this.mode() === 'WAITER' && this.canClaimTable() && this.unclaimedSessions().length > 0) ||
+    (this.mode() === 'CASHIER' && this.waitingCashOrders().length > 0)
+  );
+
   visibleOrders = computed(() => {
     const list = this.orders();
     if (this.mode() === 'CASHIER') {

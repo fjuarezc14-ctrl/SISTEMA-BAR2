@@ -16,6 +16,7 @@ public record QrOrderSummaryResponse(
         String sessionStatus,
         Integer assignedWaiterId,
         String assignedWaiterName,
+        String assignedWaiterUsername,
         String orderStatus,
         String paymentMode,
         String paymentStatus,

@@ -173,6 +173,7 @@ public class TableSessionService {
                 session.getMesa().getNumeroMesa(),
                 session.getAssignedWaiter() != null ? session.getAssignedWaiter().getId() : null,
                 session.getAssignedWaiter() != null ? session.getAssignedWaiter().getNombreCompleto() : null,
+                session.getAssignedWaiter() != null ? session.getAssignedWaiter().getUsername() : null,
                 session.getStatus().name(),
                 session.getOpenedAt(),
                 session.getClaimedAt(),

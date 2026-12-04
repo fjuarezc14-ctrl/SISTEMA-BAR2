@@ -11,6 +11,7 @@ public record TableSessionResponse(
         String tableNumber,
         Integer assignedWaiterId,
         String assignedWaiterName,
+        String assignedWaiterUsername,
         String status,
         LocalDateTime openedAt,
         LocalDateTime claimedAt,

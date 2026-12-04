@@ -182,8 +182,8 @@
 
 .mesa-botones {
   display: flex;
-  gap: 0.5rem;
-  flex-wrap: nowrap;
+  gap: 0.45rem;
+  flex-wrap: wrap;
   align-items: center;
   margin-top: auto;
   padding-top: 0.75rem;
@@ -191,14 +191,19 @@
 }
 
 .btn-sm {
-  padding: 0.42rem 0.8rem;
+  padding: 0.42rem 0.75rem;
   font-size: 0.82rem;
   border-radius: 10px;
-  flex: 1;
+  flex: 1 1 auto;
 }
 
 .mesa-botones .btn-sm { white-space: nowrap; }
-.btn-principal { flex: 2; }
+.btn-principal { flex: 1 1 auto; }
+.mesa-qr-resumen {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--color-aviso-texto);
+}
 
 .btn-eliminar-icono {
   background: transparent;
@@ -260,6 +265,7 @@
   font-size: 0.8rem;
   text-decoration: underline;
   padding: 0.3rem 0.4rem;
+  white-space: nowrap;
 }
 
 .btn-cerrar-modal {
@@ -398,4 +404,101 @@
   margin: 0;
   padding: 0;
   border: none;
+}
+
+/* Pedidos QR dentro del panel lateral de la mesa */
+.detalle-qr-seccion {
+  margin-top: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.detalle-qr-cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.65rem 0.9rem;
+  border-radius: 12px;
+  background: var(--color-aviso-suave);
+  border: 1px solid var(--color-aviso-borde);
+  color: var(--color-aviso-texto);
+}
+
+.detalle-qr-total {
+  font-size: 1.1rem;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.banner-qr-espera {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.6rem 0.85rem;
+  border-radius: 12px;
+  background: var(--bg-destacado);
+  border: 1px dashed var(--color-aviso-borde);
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.banner-qr-espera .btn-sm,
+.detalle-qr-acciones .btn-sm {
+  flex: none;
+}
+
+.detalle-qr-card {
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  padding: 0.8rem 0.9rem;
+  border-radius: 14px;
+  background: var(--bg-destacado);
+  border: 1px solid var(--color-borde-suave);
+}
+
+.detalle-qr-card-head,
+.detalle-qr-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.detalle-qr-items {
+  list-style: none;
+  margin: 0.2rem 0;
+  padding: 0.45rem 0;
+  border-top: 1px solid var(--color-borde-suave);
+  border-bottom: 1px solid var(--color-borde-suave);
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.86rem;
+}
+
+.detalle-qr-items li {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.detalle-qr-acciones {
+  display: flex;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.qr-estado-pending_waiter_cash,
+.qr-estado-pending_digital_verify {
+  background: var(--color-aviso-suave);
+  color: var(--color-aviso-texto);
+}
+
+.qr-estado-collected_by_waiter {
+  background: var(--color-exito-suave);
+  color: var(--color-exito-texto);
 }

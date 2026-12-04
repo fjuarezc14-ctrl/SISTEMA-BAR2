@@ -1,11 +1,11 @@
-@if (unclaimedSessions().length > 0 || visibleOrders().length > 0) {
+@if (shouldRenderPanel()) {
   <section class="qr-panel">
     <div class="qr-panel-head">
       <h3>📱 Pedidos QR en Mesa</h3>
       <button type="button" class="btn-sm" (click)="refresh()">↻ Actualizar</button>
     </div>
 
-    @if (mode() === 'WAITER' && unclaimedSessions().length > 0) {
+    @if (mode() === 'WAITER' && canClaimTable() && unclaimedSessions().length > 0) {
       <div class="bolsa-mozos">
         <span class="bolsa-titulo">Mesas esperando atención ({{ unclaimedSessions().length }})</span>
         <div class="bolsa-grid">
@@ -29,6 +29,12 @@
           }
         </div>
       </div>
+    }
+
+    @if (mode() === 'CASHIER' && visibleOrders().length === 0 && waitingCashOrders().length > 0) {
+      <p style="margin: 0.4rem 0 0; font-size: 0.86rem; opacity: 0.85;">
+        ⏳ Hay {{ waitingCashOrders().length }} orden(es) QR en efectivo esperando cobro de mozo en mesa. Aparecerán aquí para liquidar en cuanto el mozo confirme el cobro.
+      </p>
     }
 
     @if (visibleOrders().length > 0) {
@@ -77,13 +83,15 @@
                   ✕ Rechazar
                 </button>
               }
-              @if (o.paymentStatus === 'PENDING_WAITER_CASH' && (auth.esMesero() || auth.esAdmin())) {
+              @if (o.paymentStatus === 'PENDING_WAITER_CASH' && canOperateCashOrder(o)) {
                 <button type="button" class="btn-exito btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="collectCash(o)">
                   💵 Confirmar Cobro
                 </button>
                 <button type="button" class="btn-peligro btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="openReject(o)">
                   ✕ Rechazar
                 </button>
+              } @else if (o.paymentStatus === 'PENDING_WAITER_CASH' && isLockedByOtherWaiter(o)) {
+                <span class="qr-chip-waiter">🔒 Atiende {{ o.assignedWaiterName }}</span>
               }
               @if (o.paymentStatus === 'COLLECTED_BY_WAITER' && (auth.esCajero() || auth.esAdmin())) {
                 @if (cashShiftOpen()) {
@@ -134,7 +142,7 @@
         </label>
         <div class="qr-actions">
           <button type="button" class="btn-sm" (click)="rejectTarget.set(null)">Cancelar</button>
-          <button type="button" class="btn-peligro btn-sm" [disabled]="!rejectReason().trim()" (click)="confirmReject()">
+          <button type="button" class="btn-peligro btn-sm" [disabled]="!rejectReason().trim() || busyId() !== null" (click)="confirmReject()">
             Confirmar Rechazo
           </button>
         </div>

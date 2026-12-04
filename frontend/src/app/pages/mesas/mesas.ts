@@ -6,7 +6,7 @@ import { PanelLateral } from '../../components/panel-lateral/panel-lateral';
 import { catchError, forkJoin, of } from 'rxjs';
 import { extraerErrorApi } from '../../models/api-error';
 import { DetallePedido } from '../../models/detalle-pedido.model';
-import { TableSession } from '../../models/kiosk.model';
+import { QrOrderSummary, TableSession } from '../../models/kiosk.model';
 import { Mesa, MesaDTO } from '../../models/mesa.model';
 import { Pedido } from '../../models/pedido.model';
 import { AuthService } from '../../services/auth.service';
@@ -33,10 +33,11 @@ export class Mesas implements OnInit, OnDestroy {
   private notif = inject(NotificacionService);
   private router = inject(Router);
 
-  // Mesas, comandas activas y sesiones QR (se cargan juntas en cada sincronización)
+  // Mesas, comandas activas, sesiones y órdenes QR pendientes (se cargan juntas en cada sincronización)
   mesas = signal<Mesa[]>([]);
   pedidosActivos = signal<Pedido[]>([]);
   sesionesActivas = signal<TableSession[]>([]);
+  ordenesQrPendientes = signal<QrOrderSummary[]>([]);
   qrModalMesa = signal<Mesa | null>(null);
   qrDataUrl = signal<string | null>(null);
   qrUrlTexto = computed(() => {
@@ -66,6 +67,17 @@ export class Mesas implements OnInit, OnDestroy {
     const id = this.mesaDetalleId();
     return id ? this.pedidosPorMesa().get(id) ?? null : null;
   });
+  sesionDetalle = computed(() => {
+    const id = this.mesaDetalleId();
+    return id ? this.sesionesActivas().find((s) => s.tableId === id) ?? null : null;
+  });
+  ordenesQrDetalle = computed(() => {
+    const id = this.mesaDetalleId();
+    return id ? this.ordenesQrPendientes().filter((q) => q.tableId === id) : [];
+  });
+  totalQrDetalle = computed(() =>
+    this.ordenesQrDetalle().reduce((acc, q) => acc + (Number(q.totalAmount) || 0), 0)
+  );
   // Título y estado del panel lateral de detalle
   tituloDetalle = computed(() => {
     const m = this.mesaDetalle();
@@ -103,8 +115,21 @@ export class Mesas implements OnInit, OnDestroy {
   });
 
   puedeCobrar = computed(() => this.auth.esAdmin() || this.auth.esCajero());
-  // El backend solo permite despachar a Mesero, Bartender y Admin (el cajero vería 403)
+  // El backend solo permite despachar/atender QR a Mesero y Admin (el cajero vería 403 en claim)
   puedeEntregar = computed(() => this.auth.esAdmin() || this.auth.esMesero());
+
+  puedeConfirmarCobroQr(order: QrOrderSummary): boolean {
+    if (this.auth.esAdmin()) return true;
+    if (!this.auth.esMesero()) return false;
+    if (!order.assignedWaiterUsername) return true;
+    return order.assignedWaiterUsername === this.auth.sesion()?.username;
+  }
+
+  bloqueadoPorOtroMozo(order: QrOrderSummary): boolean {
+    return this.auth.esMesero()
+      && !!order.assignedWaiterUsername
+      && order.assignedWaiterUsername !== this.auth.sesion()?.username;
+  }
 
   // Cómputos reactivos de estado del salón
   totalMesas = computed(() => this.mesas().length);
@@ -158,6 +183,25 @@ export class Mesas implements OnInit, OnDestroy {
     return this.sesionesActivas().find((s) => s.tableId === m.id) ?? null;
   }
 
+  ordenesQrDeMesa(m: Mesa): QrOrderSummary[] {
+    return this.ordenesQrPendientes().filter((q) => q.tableId === m.id);
+  }
+
+  totalQrDeMesa(m: Mesa): number {
+    return this.ordenesQrDeMesa(m).reduce((acc, q) => acc + (Number(q.totalAmount) || 0), 0);
+  }
+
+  etiquetaEstadoQr(status: string): string {
+    switch (status) {
+      case 'PENDING_DIGITAL_VERIFY': return 'Verificar voucher';
+      case 'PENDING_WAITER_CASH': return 'Cobrar en mesa';
+      case 'COLLECTED_BY_WAITER': return 'Por liquidar en caja';
+      case 'VERIFIED_AND_SETTLED': return 'Liquidado';
+      case 'REJECTED': return 'Rechazado';
+      default: return status;
+    }
+  }
+
   // Unidades listas para recoger (suma de cantidades de los ítems LISTO)
   listosDeMesa(m: Mesa): number {
     return (this.pedidoDe(m)?.detalles ?? [])
@@ -199,11 +243,13 @@ export class Mesas implements OnInit, OnDestroy {
       mesas: this.mesaService.listarTodas(),
       pedidos: this.pedidoService.listarActivosEnMesas().pipe(catchError(() => of([] as Pedido[]))),
       sesiones: this.qrOps.listActiveSessions().pipe(catchError(() => of([] as TableSession[]))),
+      ordenesQr: this.qrOps.listPendingOrders().pipe(catchError(() => of([] as QrOrderSummary[]))),
     }).subscribe({
-      next: ({ mesas, pedidos, sesiones }) => {
+      next: ({ mesas, pedidos, sesiones, ordenesQr }) => {
         this.mesas.set(mesas);
         this.pedidosActivos.set(pedidos);
         this.sesionesActivas.set(sesiones);
+        this.ordenesQrPendientes.set(ordenesQr);
         this.sincronizando = false;
         this.cargando.set(false);
       },
@@ -303,6 +349,44 @@ export class Mesas implements OnInit, OnDestroy {
   // Redirigir a caja para cobrar
   irACaja(mesa: Mesa): void {
     this.router.navigate(['/caja'], { queryParams: { mesaId: mesa.id } });
+  }
+
+  // Reclamar sesión QR desde el panel de detalle de la mesa
+  atenderSesionQr(session: TableSession): void {
+    const clave = 'qr-claim-' + session.id;
+    if (this.estaProcesando(clave)) return;
+    this.marcar(clave, true);
+    this.qrOps.claimSession(session.id).subscribe({
+      next: (res) => {
+        this.marcar(clave, false);
+        this.notif.mostrar(`✓ Ahora atiendes ${res.tableNumber}.`);
+        this.cargarMesas(true);
+      },
+      error: (e) => {
+        this.marcar(clave, false);
+        this.mostrarError(e, 'No se pudo asignar la mesa.');
+        this.cargarMesas(true);
+      },
+    });
+  }
+
+  // Confirmar cobro en mesa de una orden QR en efectivo/mixto directamente desde el panel lateral
+  confirmarCobroQr(order: QrOrderSummary): void {
+    const clave = 'qr-collect-' + order.qrPaymentId;
+    if (this.estaProcesando(clave)) return;
+    this.marcar(clave, true);
+    this.qrOps.collectCash(order.qrPaymentId).subscribe({
+      next: () => {
+        this.marcar(clave, false);
+        this.notif.mostrar(`✓ Cobro confirmado en ${order.tableNumber} · Orden #${order.orderId} enviada al KDS.`);
+        this.cargarMesas(true);
+      },
+      error: (e) => {
+        this.marcar(clave, false);
+        this.mostrarError(e, 'No se pudo confirmar el cobro en mesa.');
+        this.cargarMesas(true);
+      },
+    });
   }
 
   // Panel de detalle vivo

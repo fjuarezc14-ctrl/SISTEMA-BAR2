@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -274,6 +275,126 @@ class KioskQrAndTableSessionIntegrationTest {
                 .andExpect(jsonPath("$.id").value(shiftId))
                 .andExpect(jsonPath("$.estado").value("CERRADO"))
                 .andExpect(jsonPath("$.diferencia").value(0));
+    }
+
+    @Test
+    @DisplayName("3. Aislamiento POS vs QR: múltiples órdenes QR conviven con comanda POS sin HTTP 500 y protegen HOLD")
+    void multipleQrOrdersCoexistWithPosOrderWithout500AndProtectHold() throws Exception {
+        Mesa mesa = createFreeTestTable("QR-T3-" + UUID.randomUUID().toString().substring(0, 6));
+        Producto producto = productoRepository.findByDisponibleTrue().stream()
+                .filter(p -> p.getStockActual() != null && p.getStockActual() >= 5)
+                .findFirst()
+                .orElseThrow();
+        int initialStock = producto.getStockActual();
+
+        // Abrir turno en CAJA-01
+        mvc.perform(post("/api/v1/caja/abrir")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fondoInicial\":100.00}"))
+                .andExpect(status().isCreated());
+
+        // 1. Cliente envía DOS órdenes QR simultáneas en la misma mesa (ambas quedan en HOLD)
+        String qrPayload = "{\"items\":[{\"productId\":" + producto.getId() + ",\"quantity\":1}],\"paymentMode\":\"CASH\",\"cashReceived\":50.00}";
+        String qr1Body = mvc.perform(multipart("/api/v1/public/kiosk/" + mesa.getQrToken() + "/orders")
+                        .file(new MockMultipartFile("order", "", "application/json", qrPayload.getBytes())))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String qr2Body = mvc.perform(multipart("/api/v1/public/kiosk/" + mesa.getQrToken() + "/orders")
+                        .file(new MockMultipartFile("order", "", "application/json", qrPayload.getBytes())))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+
+        int qrOrder1Id = mapper.readTree(qr1Body).get("orderId").asInt();
+        int qrOrder2Id = mapper.readTree(qr2Body).get("orderId").asInt();
+
+        // 2. Consultar comanda POS activa de la mesa devuelve 404 (NO HTTP 500)
+        mvc.perform(get("/api/v1/pedidos/mesa/" + mesa.getId() + "/activa")
+                        .header("Authorization", "Bearer " + waiter1Token))
+                .andExpect(status().isNotFound());
+
+        // 3. No se puede cobrar ni cancelar una orden QR desde los endpoints POS tradicionales
+        String cobrarQrJson = "{\"pedidoId\":" + qrOrder1Id + ",\"tipoComprobante\":\"TICKET_VENTA\","
+                + "\"pagos\":[{\"metodoPago\":\"EFECTIVO\",\"montoPagado\":" + producto.getPrecioVenta() + ",\"montoRecibido\":50.00}]}";
+        mvc.perform(post("/api/v1/ventas/cobrar")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cobrarQrJson))
+                .andExpect(status().isConflict());
+
+        mvc.perform(post("/api/v1/pedidos/" + qrOrder1Id + "/cancelar")
+                        .header("Authorization", "Bearer " + waiter1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"pinAdmin\":\"1111\",\"motivo\":\"Intento cancelar QR por POS\"}"))
+                .andExpect(status().isConflict());
+
+        // El stock no debe haberse inflado ni descontado por los intentos bloqueados
+        assertEquals(initialStock, productoRepository.findById(producto.getId()).orElseThrow().getStockActual());
+
+        // Tampoco se puede mover un ítem HOLD en el KDS
+        String qrOrder1Detail = mvc.perform(get("/api/v1/pedidos/" + qrOrder1Id)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        int holdDetalleId = mapper.readTree(qrOrder1Detail).get("detalles").get(0).get("id").asInt();
+        mvc.perform(patch("/api/v1/pedidos/detalles/" + holdDetalleId + "/estado")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estadoPreparacion\":\"PENDIENTE\"}"))
+                .andExpect(status().isConflict());
+
+        // 4. Un mozo SÍ puede crear una comanda POS tradicional en la misma mesa sin HTTP 500
+        String posOrderJson = "{\"mesaId\":" + mesa.getId() + ",\"tipoPedido\":\"MESA\",\"numeroComensales\":2,"
+                + "\"items\":[{\"productoId\":" + producto.getId() + ",\"cantidad\":1}]}";
+        String posBody = mvc.perform(post("/api/v1/pedidos")
+                        .header("Authorization", "Bearer " + waiter1Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(posOrderJson))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        int posOrderId = mapper.readTree(posBody).get("id").asInt();
+
+        // 5. GET /activa devuelve exactamente la comanda POS (no choca con las 2 órdenes QR)
+        mvc.perform(get("/api/v1/pedidos/mesa/" + mesa.getId() + "/activa")
+                        .header("Authorization", "Bearer " + waiter1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(posOrderId));
+
+        // 6. Al cobrar la comanda POS, la mesa permanece OCUPADA porque aún hay órdenes QR pendientes
+        String cobrarPosJson = "{\"pedidoId\":" + posOrderId + ",\"tipoComprobante\":\"TICKET_VENTA\","
+                + "\"pagos\":[{\"metodoPago\":\"EFECTIVO\",\"montoPagado\":" + producto.getPrecioVenta() + ",\"montoRecibido\":50.00}]}";
+        mvc.perform(post("/api/v1/ventas/cobrar")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(cobrarPosJson))
+                .andExpect(status().isCreated());
+        assertEquals("OCUPADA", mesaRepository.findById(mesa.getId()).orElseThrow().getEstado());
+
+        // Limpiar las 2 órdenes QR: waiter1 reclama la sesión, waiter2 queda bloqueado al intentar cobrar en mesa ajena (409)
+        int qrPay1Id = findQrPaymentId(qrOrder1Id);
+        int qrPay2Id = findQrPaymentId(qrOrder2Id);
+        int sessionId3 = mapper.readTree(qr1Body).get("sessionId").asInt();
+        mvc.perform(post("/api/v1/table-sessions/" + sessionId3 + "/claim")
+                        .header("Authorization", "Bearer " + waiter1Token))
+                .andExpect(status().isOk());
+
+        // Otro mozo NO puede confirmar cobro ni rechazar en una mesa ya asignada a waiter1
+        mvc.perform(post("/api/v1/qr-orders/" + qrPay1Id + "/collect-cash")
+                        .header("Authorization", "Bearer " + waiter2Token))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/qr-orders/" + qrPay1Id + "/reject")
+                        .header("Authorization", "Bearer " + waiter2Token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"Intento de otro mozo\"}"))
+                .andExpect(status().isConflict());
+
+        for (int qrPayId : new int[] {qrPay1Id, qrPay2Id}) {
+            mvc.perform(post("/api/v1/qr-orders/" + qrPayId + "/reject")
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"reason\":\"Cierre de prueba\"}"))
+                    .andExpect(status().isOk());
+        }
     }
 
     private int findQrPaymentId(int orderId) throws Exception {

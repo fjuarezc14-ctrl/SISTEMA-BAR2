@@ -143,14 +143,20 @@ public class MesaService {
         return mesaRepository.save(mesa);
     }
 
-    // Liberación interna tras el cobro de la cuenta (el pedido ya está PAGADO)
+    // Liberación interna tras el cobro de una comanda POS (mantiene la mesa ocupada si hay pagos QR pendientes)
     public Mesa liberarMesaForzado(Integer id) {
         Mesa mesa = obtenerPorId(id);
-        tableSessionRepository.findCurrentByMesaId(id).ifPresent(session -> {
+        var currentSession = tableSessionRepository.findCurrentByMesaId(id);
+        if (currentSession.isPresent()) {
+            var session = currentSession.get();
+            if (qrOrderPaymentRepository.hasPendingSettlementInSession(session.getId())) {
+                mesa.setEstado("OCUPADA");
+                return mesaRepository.save(mesa);
+            }
             session.setStatus(TableSessionStatus.CLOSED);
             session.setClosedAt(LocalDateTime.now());
             tableSessionRepository.save(session);
-        });
+        }
         mesa.setEstado("LIBRE");
         return mesaRepository.save(mesa);
     }
@@ -181,6 +187,9 @@ public class MesaService {
         if (!"LIBRE".equalsIgnoreCase(mesaDestino.getEstado())) {
             throw new ConflictException("La mesa de destino " + mesaDestino.getNumeroMesa() + " no está libre");
         }
+        if (tableSessionRepository.findCurrentByMesaId(mesaOrigenId).isPresent()) {
+            throw new ConflictException("La " + mesaOrigen.getNumeroMesa() + " tiene una sesión QR activa; ciérrala o liquídala antes de trasladar la mesa");
+        }
 
         Pedido pedidoActivo = pedidoRepository.findActivoPorMesa(mesaOrigenId)
                 .orElseThrow(() -> new ResourceNotFoundException("No hay comanda activa para la " + mesaOrigen.getNumeroMesa()));
@@ -208,6 +217,9 @@ public class MesaService {
         }
         if ("LIBRE".equalsIgnoreCase(mesaDestino.getEstado())) {
             throw new ConflictException("La mesa de destino " + mesaDestino.getNumeroMesa() + " está libre. Use 'trasladar mesa' si desea mover la cuenta");
+        }
+        if (tableSessionRepository.findCurrentByMesaId(mesaOrigenId).isPresent()) {
+            throw new ConflictException("La " + mesaOrigen.getNumeroMesa() + " tiene una sesión QR activa; ciérrala o liquídala antes de fusionar");
         }
 
         Pedido pedidoOrigen = pedidoRepository.findActivoPorMesa(mesaOrigenId)

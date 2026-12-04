@@ -122,6 +122,12 @@
             @if (pedidoDe(m); as p) {
               <span class="mesa-total">S/ {{ p.totalAcumulado.toFixed(2) }}</span>
               <span class="mesa-items">{{ itemsDeMesa(m) }} ítem(s) · 👥 {{ p.numeroComensales }}</span>
+              @if (ordenesQrDeMesa(m).length > 0) {
+                <span class="mesa-qr-resumen">📱 +{{ ordenesQrDeMesa(m).length }} orden(es) QR · S/ {{ totalQrDeMesa(m).toFixed(2) }}</span>
+              }
+            } @else if (ordenesQrDeMesa(m).length > 0) {
+              <span class="mesa-total">S/ {{ totalQrDeMesa(m).toFixed(2) }}</span>
+              <span class="mesa-qr-resumen">📱 {{ ordenesQrDeMesa(m).length }} orden(es) QR pendiente(s)</span>
             } @else if (m.estado !== 'LIBRE') {
               <span class="mesa-items">Abierta sin pedido · 👥 máx. {{ m.capacidad }}</span>
             } @else {
@@ -266,10 +272,79 @@
             <li class="detalle-item">Sin ítems en la comanda.</li>
           }
         </ul>
-      } @else if (md.estado !== 'LIBRE') {
-        <p class="detalle-vacio">Mesa abierta sin pedido todavía. Toma el primer pedido para empezar la cuenta.</p>
-      } @else {
-        <p class="detalle-vacio">La mesa ya está libre (la cuenta se cobró o se canceló).</p>
+      }
+
+      @if (ordenesQrDetalle().length > 0) {
+        <div class="detalle-qr-seccion">
+          <div class="detalle-qr-cabecera">
+            <strong>📱 Pedidos QR de esta mesa ({{ ordenesQrDetalle().length }})</strong>
+            <span class="detalle-qr-total">S/ {{ totalQrDetalle().toFixed(2) }}</span>
+          </div>
+
+          @if (sesionDetalle(); as ses) {
+            @if (ses.status === 'WAITING_WAITER' && puedeEntregar()) {
+              <div class="banner-qr-espera">
+                <span>⏳ Mesa esperando mozo</span>
+                <button type="button" class="btn btn-sm" (click)="atenderSesionQr(ses)" [disabled]="estaProcesando('qr-claim-' + ses.id)">
+                  {{ estaProcesando('qr-claim-' + ses.id) ? 'Asignando...' : '🙋 Atender Mesa' }}
+                </button>
+              </div>
+            }
+          }
+
+          @for (q of ordenesQrDetalle(); track q.qrPaymentId) {
+            <div class="detalle-qr-card">
+              <div class="detalle-qr-card-head">
+                <strong>Orden #{{ q.orderId }}</strong>
+                <span class="estado-item" [ngClass]="'qr-estado-' + q.paymentStatus.toLowerCase()">
+                  {{ etiquetaEstadoQr(q.paymentStatus) }}
+                </span>
+              </div>
+              <span class="detalle-sub">
+                {{ q.paymentMode }}{{ q.digitalChannel ? ' (' + q.digitalChannel + ')' : '' }}
+                · {{ q.assignedWaiterName ? 'Mozo: ' + q.assignedWaiterName : 'Sin mozo asignado' }}
+              </span>
+              <ul class="detalle-qr-items">
+                @for (it of q.items; track $index) {
+                  <li>
+                    <span>{{ it.quantity }}x {{ it.productName }}</span>
+                    <span>S/ {{ it.subtotal.toFixed(2) }}</span>
+                  </li>
+                }
+              </ul>
+              <div class="detalle-qr-card-foot">
+                <strong>Total: S/ {{ q.totalAmount.toFixed(2) }}</strong>
+                <div class="detalle-qr-acciones">
+                  @if (q.paymentStatus === 'PENDING_WAITER_CASH' && puedeConfirmarCobroQr(q)) {
+                    <button type="button" class="btn btn-exito btn-sm" (click)="confirmarCobroQr(q)" [disabled]="estaProcesando('qr-collect-' + q.qrPaymentId)">
+                      {{ estaProcesando('qr-collect-' + q.qrPaymentId) ? 'Confirmando...' : '💵 Confirmar Cobro' }}
+                    </button>
+                  } @else if (q.paymentStatus === 'PENDING_WAITER_CASH' && bloqueadoPorOtroMozo(q)) {
+                    <span class="detalle-sub">🔒 Atiende {{ q.assignedWaiterName }}</span>
+                  }
+                  @if (q.paymentStatus === 'COLLECTED_BY_WAITER' && puedeCobrar()) {
+                    <button type="button" class="btn btn-sm" (click)="irACaja(md)">
+                      🏦 Liquidar en Caja
+                    </button>
+                  }
+                  @if (q.paymentStatus === 'PENDING_DIGITAL_VERIFY') {
+                    <button type="button" class="btn btn-secundario btn-sm" (click)="irAComanda(md)">
+                      📱 Ver Voucher / Verificar
+                    </button>
+                  }
+                </div>
+              </div>
+            </div>
+          }
+        </div>
+      }
+
+      @if (!pedidoDetalle() && ordenesQrDetalle().length === 0) {
+        @if (md.estado !== 'LIBRE') {
+          <p class="detalle-vacio">Mesa abierta sin pedido todavía. Toma el primer pedido para empezar la cuenta.</p>
+        } @else {
+          <p class="detalle-vacio">La mesa ya está libre (la cuenta se cobró o se canceló).</p>
+        }
       }
   }
   <ng-container ngProjectAs="[pie]">
@@ -291,11 +366,11 @@
         }
         </div>
         <div class="acciones-secundarias">
-        @if (md.estado !== 'LIBRE') {
+        @if (md.estado !== 'LIBRE' && pedidoDetalle() && ordenesQrDetalle().length === 0) {
           <button type="button" class="btn btn-secundario btn-sm" (click)="abrirModalMover(md, 'TRASLADAR')">Trasladar</button>
           <button type="button" class="btn btn-secundario btn-sm" (click)="abrirModalMover(md, 'FUSIONAR')">Fusionar</button>
         }
-        @if (md.estado !== 'LIBRE' && !pedidoDetalle()) {
+        @if (md.estado !== 'LIBRE' && !pedidoDetalle() && ordenesQrDetalle().length === 0) {
           <button type="button" class="btn btn-secundario btn-sm" (click)="liberarMesa(md)">Liberar</button>
         }
         </div>

@@ -123,13 +123,21 @@ public class QrOrderWorkflowService {
             throw new ConflictException("Esta orden no está pendiente de cobro en mesa");
         }
 
-        claimSessionIfUnassigned(qr.getTableSession(), waiter);
+        // Candado híbrido: si otro mozo ya reclamó la mesa, solo ese mozo o el Administrador pueden cobrarla
+        TableSession session = qr.getTableSession();
+        boolean isAdmin = "ROLE_ADMIN".equalsIgnoreCase(waiter.getRol());
+        if (session.getAssignedWaiter() != null
+                && !session.getAssignedWaiter().getId().equals(waiter.getId())
+                && !isAdmin) {
+            throw new ConflictException("Esta mesa está siendo atendida por "
+                    + session.getAssignedWaiter().getNombreCompleto());
+        }
+
+        claimSessionIfUnassigned(session, waiter);
         releaseOrderToKds(qr.getPedido());
 
         qr.getPedido().setEstado("PENDIENTE");
-        if (qr.getPedido().getUsuario() == null) {
-            qr.getPedido().setUsuario(waiter);
-        }
+        qr.getPedido().setUsuario(waiter);
         pedidoRepository.save(qr.getPedido());
 
         qr.setStatus(QrPaymentStatus.COLLECTED_BY_WAITER);
@@ -189,6 +197,13 @@ public class QrOrderWorkflowService {
         if (qr.getStatus() == QrPaymentStatus.REJECTED) {
             return toSummary(qr);
         }
+        TableSession session = qr.getTableSession();
+        if ("ROLE_MESERO".equalsIgnoreCase(operator.getRol())
+                && session.getAssignedWaiter() != null
+                && !session.getAssignedWaiter().getId().equals(operator.getId())) {
+            throw new ConflictException("Esta mesa está siendo atendida por "
+                    + session.getAssignedWaiter().getNombreCompleto());
+        }
 
         String reason = InputSanitizer.cleanText(req.reason());
         if (reason == null) {
@@ -221,7 +236,14 @@ public class QrOrderWorkflowService {
             session.setAssignedWaiter(operator);
             session.setStatus(TableSessionStatus.ACTIVE);
             session.setClaimedAt(LocalDateTime.now());
-            tableSessionRepository.save(session);
+            tableSessionRepository.saveAndFlush(session);
+            // Vincular las órdenes QR de esta sesión al mozo que la reclamó
+            for (QrOrderPayment existing : qrOrderPaymentRepository.findByTableSessionIdOrderByCreatedAtDesc(session.getId())) {
+                if ("QR_TABLE".equalsIgnoreCase(existing.getPedido().getOrderSource())) {
+                    existing.getPedido().setUsuario(operator);
+                    pedidoRepository.save(existing.getPedido());
+                }
+            }
         }
     }
 
@@ -285,6 +307,7 @@ public class QrOrderWorkflowService {
                 session.getStatus().name(),
                 session.getAssignedWaiter() != null ? session.getAssignedWaiter().getId() : null,
                 session.getAssignedWaiter() != null ? session.getAssignedWaiter().getNombreCompleto() : null,
+                session.getAssignedWaiter() != null ? session.getAssignedWaiter().getUsername() : null,
                 p.getEstado(),
                 qr.getPaymentMode().name(),
                 qr.getStatus().name(),

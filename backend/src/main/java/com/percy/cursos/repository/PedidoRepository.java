@@ -15,12 +15,12 @@ public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
     List<Pedido> findByTipoPedido(String tipoPedido);
     boolean existsByMesaId(Integer mesaId);
 
-    // Comanda activa de una mesa (no pagada ni anulada)
-    @Query("SELECT p FROM Pedido p WHERE p.mesa.id = :mesaId AND p.estado NOT IN ('PAGADO', 'ANULADO')")
+    // Comanda tradicional activa de una mesa (excluye órdenes QR_TABLE que tienen su propio ciclo)
+    @Query("SELECT p FROM Pedido p WHERE p.mesa.id = :mesaId AND p.estado NOT IN ('PAGADO', 'ANULADO') AND (p.orderSource IS NULL OR p.orderSource <> 'QR_TABLE')")
     Optional<Pedido> findActivoPorMesa(@Param("mesaId") Integer mesaId);
 
-    // Comandas activas de todas las mesas (panel de salón en vivo); ENTREGADO sigue activa hasta cobrarse
-    @Query("SELECT p FROM Pedido p WHERE p.mesa IS NOT NULL AND p.estado NOT IN ('PAGADO', 'ANULADO')")
+    // Comandas tradicionales activas de todas las mesas (panel de salón y selector de cobro POS)
+    @Query("SELECT p FROM Pedido p WHERE p.mesa IS NOT NULL AND p.estado NOT IN ('PAGADO', 'ANULADO') AND (p.orderSource IS NULL OR p.orderSource <> 'QR_TABLE')")
     List<Pedido> findActivosEnMesas();
 
     List<Pedido> findByFechaHoraAperturaBetween(LocalDateTime inicio, LocalDateTime fin);

@@ -37,7 +37,7 @@
   </div>
 
   <!-- Resumen de Balance del Turno -->
-  <app-qr-orders-panel mode="CASHIER" [cashShiftOpen]="cajaAbierta()" (updated)="verificarTurnoCaja(); cargarCuentas()" />
+  <app-qr-orders-panel mode="CASHIER" [cashShiftOpen]="cajaAbierta()" (updated)="onQrUpdated()" />
 
   @if (turno(); as t) {
     <div class="balance-grid">
@@ -186,12 +186,10 @@
             [ngModel]="seleccion()"
             (ngModelChange)="seleccionar($event)">
             <option [ngValue]="null">-- Selecciona una cuenta --</option>
-            @for (m of mesas(); track m.id) {
-              @if (m.estado === 'OCUPADA' || m.estado === 'PIDIENDO_CUENTA') {
-                <option [ngValue]="'M:' + m.id">
-                  {{ m.numeroMesa }} ({{ m.estado === 'PIDIENDO_CUENTA' ? 'Pidiendo Cuenta' : 'Ocupada' }})
-                </option>
-              }
+            @for (m of mesasConCuentaPos(); track m.id) {
+              <option [ngValue]="'M:' + m.id">
+                {{ m.numeroMesa }} ({{ m.estado === 'PIDIENDO_CUENTA' ? 'Pidiendo Cuenta' : 'Ocupada' }}) · S/ {{ totalComandaDeMesa(m.id).toFixed(2) }}
+              </option>
             }
             @for (vr of ventasRapidas(); track vr.id) {
               <option [ngValue]="'V:' + vr.id">⚡ Venta Rápida #{{ vr.id }}{{ vr.referenciaCliente ? ' · ' + vr.referenciaCliente : '' }} (S/ {{ vr.totalAcumulado.toFixed(2) }})</option>
