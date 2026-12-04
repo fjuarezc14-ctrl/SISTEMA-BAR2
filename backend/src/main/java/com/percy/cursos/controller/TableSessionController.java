@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.percy.cursos.dto.TableSessionResponse;
+import com.percy.cursos.dto.WaiterOptionResponse;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.repository.UsuarioRepository;
@@ -44,6 +45,12 @@ public class TableSessionController {
     public ResponseEntity<TableSessionResponse> claim(@PathVariable Integer id, Authentication authentication) {
         Usuario waiter = resolveUser(authentication);
         return ResponseEntity.ok(tableSessionService.claimSession(id, waiter));
+    }
+
+    @GetMapping("/waiters")
+    @PreAuthorize("hasAnyRole('MESERO', 'ADMIN')")
+    public ResponseEntity<List<WaiterOptionResponse>> listWaiters() {
+        return ResponseEntity.ok(tableSessionService.listWaiters());
     }
 
     @PostMapping("/{id}/reassign")

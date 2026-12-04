@@ -5,17 +5,20 @@ import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.dto.BarEventCreateRequest;
 import com.percy.cursos.dto.BarEventResponse;
+import com.percy.cursos.dto.BarEventUpdateRequest;
 import com.percy.cursos.dto.IssueTicketsRequest;
 import com.percy.cursos.dto.IssuedTicketResponse;
 import com.percy.cursos.dto.ScanTicketRequest;
 import com.percy.cursos.dto.ScanTicketResponse;
 import com.percy.cursos.exception.ConflictException;
+import com.percy.cursos.exception.BadRequestException;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.BarEvent;
 import com.percy.cursos.model.BarEventStatus;
@@ -69,7 +72,7 @@ public class EventAndTicketService {
 
     public BarEventResponse createEvent(BarEventCreateRequest req) {
         BarEvent event = new BarEvent();
-        event.setName(InputSanitizer.cleanText(req.name()));
+        event.setName(requireName(req.name()));
         event.setDescription(InputSanitizer.cleanText(req.description()));
         event.setEventDate(req.eventDate());
         event.setStartTime(req.startTime());
@@ -78,7 +81,7 @@ public class EventAndTicketService {
         event.setStatus(BarEventStatus.ACTIVE);
 
         for (BarEventCreateRequest.TierInput ti : req.tiers()) {
-            event.addTier(new TicketTier(InputSanitizer.cleanText(ti.name()), ti.price(), ti.totalQuota()));
+            event.addTier(new TicketTier(requireName(ti.name()), ti.price(), ti.totalQuota()));
         }
 
         BarEvent saved = barEventRepository.save(event);
@@ -87,10 +90,71 @@ public class EventAndTicketService {
     }
 
     public BarEventResponse updateEventStatus(Integer eventId, BarEventStatus newStatus) {
-        BarEvent event = barEventRepository.findById(eventId)
-                .orElseThrow(() -> new ResourceNotFoundException("Evento no encontrado"));
+        BarEvent event = lockEvent(eventId);
         event.setStatus(newStatus);
         return toEventResponse(barEventRepository.save(event));
+    }
+
+    public BarEventResponse updateEvent(Integer eventId, BarEventUpdateRequest req) {
+        BarEvent event = lockEvent(eventId);
+        if (req.maxCapacity() < event.getCurrentAttendance()) {
+            throw new ConflictException("El aforo máximo no puede ser menor al número de personas que ya ingresaron");
+        }
+        event.setName(requireName(req.name()));
+        event.setDescription(InputSanitizer.cleanText(req.description()));
+        event.setEventDate(req.eventDate());
+        event.setStartTime(req.startTime());
+        event.setEndTime(req.endTime());
+        event.setMaxCapacity(req.maxCapacity());
+        return toEventResponse(event);
+    }
+
+    public BarEventResponse createTier(Integer eventId, BarEventCreateRequest.TierInput req) {
+        BarEvent event = lockEvent(eventId);
+        TicketTier tier = new TicketTier(requireName(req.name()), req.price(), req.totalQuota());
+        event.addTier(tier);
+        ticketTierRepository.save(tier);
+        return toEventResponse(event);
+    }
+
+    public BarEventResponse updateTier(Integer eventId, Integer tierId, BarEventCreateRequest.TierInput req) {
+        BarEvent event = lockEvent(eventId);
+        TicketTier tier = findEventTier(event, tierId);
+        if (req.totalQuota() < tier.getSoldCount()) {
+            throw new ConflictException("El cupo no puede ser menor al número de entradas ya emitidas");
+        }
+        if (tier.getSoldCount() > 0 && req.price().compareTo(tier.getPrice()) != 0) {
+            throw new ConflictException("Crea una nueva tarifa para cambiar el precio de entradas ya emitidas");
+        }
+        tier.setName(requireName(req.name()));
+        tier.setPrice(req.price());
+        tier.setTotalQuota(req.totalQuota());
+        return toEventResponse(event);
+    }
+
+    public BarEventResponse updateTierStatus(Integer eventId, Integer tierId, boolean active) {
+        BarEvent event = lockEvent(eventId);
+        findEventTier(event, tierId).setActive(active);
+        return toEventResponse(event);
+    }
+
+    private BarEvent lockEvent(Integer eventId) {
+        barEventRepository.lockForManagement(eventId);
+        return barEventRepository.findById(eventId)
+                .orElseThrow(() -> new ResourceNotFoundException("Evento no encontrado"));
+    }
+
+    private TicketTier findEventTier(BarEvent event, Integer tierId) {
+        return event.getTiers().stream().filter(tier -> tier.getId().equals(tierId)).findFirst()
+                .orElseThrow(() -> new ResourceNotFoundException("Tarifa de entrada no encontrada"));
+    }
+
+    private String requireName(String value) {
+        String name = InputSanitizer.cleanText(value);
+        if (name == null) {
+            throw new BadRequestException("Ingresa un nombre válido");
+        }
+        return name;
     }
 
     @Transactional(readOnly = true)
@@ -105,6 +169,7 @@ public class EventAndTicketService {
      * (ej. CAJA-PUERTA) y registra el cobro en VentaService.
      */
     public List<IssuedTicketResponse> issueTickets(IssueTicketsRequest req, Usuario operator, boolean isAdmin) {
+        barEventRepository.lockForTicketIssue(req.tierId());
         TicketTier tier = ticketTierRepository.findById(req.tierId())
                 .orElseThrow(() -> new ResourceNotFoundException("Tarifa de entrada no encontrada"));
         BarEvent event = tier.getEvent();
@@ -122,12 +187,21 @@ public class EventAndTicketService {
         }
 
         BigDecimal totalAmount = tier.getPrice().multiply(BigDecimal.valueOf(req.quantity()));
+        String cleanName = InputSanitizer.cleanText(req.attendeeName());
+        String cleanDni = InputSanitizer.cleanText(req.attendeeDni());
+        String tierName = tier.getName().toUpperCase(Locale.ROOT);
+        boolean requiresIdentity = totalAmount.signum() == 0
+                || tierName.startsWith("VIP") || tierName.startsWith("PREVENTA") || tierName.startsWith("CORTES");
+        if ((requiresIdentity && cleanName == null)
+                || (requiresIdentity || cleanDni != null) && (cleanDni == null || !cleanDni.matches("[0-9]{8}"))) {
+            throw new ConflictException("Ingresa el nombre completo y un DNI válido de 8 dígitos");
+        }
         Venta venta = null;
         if (totalAmount.signum() > 0) {
-            TurnoCaja shift = turnoCajaService.requireOpenShiftForOperator(operator);
+            TurnoCaja shift = turnoCajaService.requireOpenDoorShift(operator);
             venta = ventaService.recordTicketSale(
                     totalAmount,
-                    InputSanitizer.cleanText(req.attendeeName()),
+                    cleanName,
                     shift,
                     operator,
                     req.paymentMethod(),
@@ -141,8 +215,6 @@ public class EventAndTicketService {
         ticketTierRepository.save(tier);
 
         LocalDateTime now = LocalDateTime.now();
-        String cleanName = InputSanitizer.cleanText(req.attendeeName());
-        String cleanDni = InputSanitizer.cleanText(req.attendeeDni());
 
         List<IssuedTicket> issued = new ArrayList<>();
         for (int i = 0; i < req.quantity(); i++) {
@@ -177,6 +249,7 @@ public class EventAndTicketService {
      */
     public ScanTicketResponse scanTicket(ScanTicketRequest req, Usuario operator) {
         String tokenOrCode = req.tokenOrCode().trim();
+        issuedTicketRepository.lockForScan(tokenOrCode);
         IssuedTicket ticket = issuedTicketRepository.findByQrTokenOrTicketCode(tokenOrCode)
                 .orElseThrow(() -> new ResourceNotFoundException("Código de entrada no reconocido"));
 

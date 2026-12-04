@@ -14,6 +14,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.math.BigDecimal;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -172,6 +175,29 @@ class MultiCashRegisterIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.cashRegister.code").value(Matchers.not("CAJA-02")))
                 .andExpect(jsonPath("$.cashRegister.virtualChannel").value(false));
+    }
+
+    @Test
+    @DisplayName("Dos solicitudes simultáneas del mismo cajero solo abren un turno físico")
+    void concurrentRequestsCannotOpenTwoShiftsForOneCashier() throws Exception {
+        int firstRegister = registerIdByCode("CAJA-01");
+        int secondRegister = registerIdByCode("CAJA-02");
+        CyclicBarrier start = new CyclicBarrier(2);
+
+        try (var executor = Executors.newFixedThreadPool(2)) {
+            var first = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return openShift(tokenCashier1, firstRegister, "20.00").andReturn().getResponse().getStatus();
+            });
+            var second = executor.submit(() -> {
+                start.await(5, TimeUnit.SECONDS);
+                return openShift(tokenCashier1, secondRegister, "20.00").andReturn().getResponse().getStatus();
+            });
+            int firstStatus = first.get(15, TimeUnit.SECONDS);
+            int secondStatus = second.get(15, TimeUnit.SECONDS);
+            assertEquals(201, Math.min(firstStatus, secondStatus));
+            assertEquals(409, Math.max(firstStatus, secondStatus));
+        }
     }
 
     @Test

@@ -502,3 +502,17 @@
   background: var(--color-exito-suave);
   color: var(--color-exito-texto);
 }
+
+@media print {
+  :host:has(.qr-print-overlay) > :not(.qr-print-overlay) {
+    display: none !important;
+  }
+
+  .qr-print-overlay .modal-contenido {
+    margin: 0 auto;
+    border: 0;
+    box-shadow: none;
+    background: #fff;
+    color: #000;
+  }
+}

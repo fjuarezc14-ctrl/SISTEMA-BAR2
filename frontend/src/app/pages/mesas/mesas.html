@@ -91,6 +91,9 @@
       <p>No se encontraron mesas con el filtro seleccionado.</p>
     </div>
   } @else {
+    @if (puedeEntregar()) {
+      <app-qr-orders-panel mode="WAITER" (updated)="cargarMesas(true)" />
+    }
     <div class="cuadricula-mesas">
       @for (m of mesasFiltradas(); track m.id) {
         <div class="tarjeta-mesa" [ngClass]="'estado-' + m.estado.toLowerCase()"
@@ -381,7 +384,7 @@
 
 <!-- Modal QR Imprimible por Mesa (Solo Admin) -->
 @if (qrModalMesa(); as qm) {
-  <div class="modal-overlay" (click)="qrModalMesa.set(null)">
+  <div class="modal-overlay qr-print-overlay" (click)="qrModalMesa.set(null)">
     <div class="modal-contenido" (click)="$event.stopPropagation()" style="text-align: center;">
       <h3>📱 QR Autopedido · {{ qm.numeroMesa }}</h3>
       @if (qrDataUrl(); as src) {
@@ -389,6 +392,9 @@
       }
       <p style="font-size: 0.8rem; word-break: break-all; opacity: 0.8;">{{ qrUrlTexto() }}</p>
       <div class="modal-botones" style="flex-wrap: wrap; justify-content: center;">
+        @if (qrDataUrl(); as source) {
+          <a class="btn-secundario btn-sm" [href]="source" [download]="'QR-mesa-' + qm.id + '.png'">Descargar QR</a>
+        }
         <button type="button" class="btn-secundario btn-sm" (click)="copiarLinkQr()">📋 Copiar Link</button>
         <button type="button" class="btn-secundario btn-sm" (click)="imprimirQr()">🖨 Imprimir</button>
         <button type="button" class="btn-aviso btn-sm" (click)="toggleQrMesa(qm)">

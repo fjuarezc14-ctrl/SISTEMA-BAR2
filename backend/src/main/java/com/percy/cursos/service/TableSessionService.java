@@ -8,6 +8,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.dto.TableSessionResponse;
+import com.percy.cursos.dto.WaiterOptionResponse;
 import com.percy.cursos.exception.ConflictException;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.Mesa;
@@ -64,6 +65,7 @@ public class TableSessionService {
      * si otro mozo intenta tomarla al mismo tiempo, @Version o el estado ya ACTIVE lanza 409 Conflict.
      */
     public TableSessionResponse claimSession(Integer sessionId, Usuario waiter) {
+        tableSessionRepository.lockForClaim(sessionId);
         TableSession session = tableSessionRepository.findById(sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Sesión de mesa no encontrada"));
 
@@ -113,8 +115,8 @@ public class TableSessionService {
 
         Usuario newWaiter = usuarioRepository.findById(newWaiterId)
                 .orElseThrow(() -> new ResourceNotFoundException("Mozo destino no encontrado"));
-        if (!Boolean.TRUE.equals(newWaiter.getActivo())) {
-            throw new ConflictException("El usuario destino está desactivado");
+        if (!Boolean.TRUE.equals(newWaiter.getActivo()) || !"ROLE_MESERO".equals(newWaiter.getRol())) {
+            throw new ConflictException("Selecciona un mozo activo para transferir la mesa");
         }
 
         session.setAssignedWaiter(newWaiter);
@@ -123,6 +125,11 @@ public class TableSessionService {
             session.setClaimedAt(LocalDateTime.now());
         }
         TableSession saved = tableSessionRepository.save(session);
+
+        qrOrderPaymentRepository.findByTableSessionIdOrderByCreatedAtDesc(saved.getId()).stream()
+                .filter(order -> order.getStatus() == QrPaymentStatus.PENDING_DIGITAL_VERIFY
+                        || order.getStatus() == QrPaymentStatus.PENDING_WAITER_CASH)
+                .forEach(order -> order.getPedido().setUsuario(newWaiter));
 
         log.info("event=table_session_reassigned sessionId={} table={} newWaiter={} by={}",
                 saved.getId(), saved.getMesa().getNumeroMesa(), newWaiter.getUsername(), operator.getUsername());
@@ -156,6 +163,13 @@ public class TableSessionService {
         return toResponse(saved);
     }
 
+    @Transactional(readOnly = true)
+    public List<WaiterOptionResponse> listWaiters() {
+        return usuarioRepository.findByRolAndActivoTrue("ROLE_MESERO").stream()
+                .map(waiter -> new WaiterOptionResponse(waiter.getId(), waiter.getNombreCompleto()))
+                .toList();
+    }
+
     private TableSessionResponse toResponse(TableSession session) {
         List<QrOrderPayment> orders = qrOrderPaymentRepository.findByTableSessionIdOrderByCreatedAtDesc(session.getId());
         int pendingCount = (int) orders.stream()
@@ -178,6 +192,7 @@ public class TableSessionService {
                 session.getOpenedAt(),
                 session.getClaimedAt(),
                 waitingMinutes,
-                pendingCount);
+                pendingCount,
+                session.getAssignedWaiter() != null ? session.getAssignedWaiter().getUsername() : null);
     }
 }

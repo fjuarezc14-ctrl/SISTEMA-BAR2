@@ -309,10 +309,10 @@ public class PedidoService {
                 .orElseThrow(() -> new ResourceNotFoundException("Ítem no encontrado con ID: " + detalleId));
 
         Pedido pedido = detalle.getPedido();
-        if ("QR_TABLE".equalsIgnoreCase(pedido.getOrderSource())
-                || "HOLD".equalsIgnoreCase(detalle.getEstadoPreparacion())) {
-            throw new ConflictException("Las órdenes QR deben rechazarse desde el panel de Órdenes QR o anularse desde Comprobantes si ya fueron liquidadas");
+        if ("HOLD".equalsIgnoreCase(detalle.getEstadoPreparacion())) {
+            throw new ConflictException("Gestiona el rechazo de este pedido en el panel de pedidos QR");
         }
+        ensureManualCancellationAllowed(pedido);
         if ("PAGADO".equalsIgnoreCase(pedido.getEstado()) || "ANULADO".equalsIgnoreCase(pedido.getEstado())) {
             throw new ConflictException("No se puede anular un ítem de una comanda " + pedido.getEstado());
         }
@@ -346,9 +346,7 @@ public class PedidoService {
         Usuario admin = validarPinAdmin(req.getPinAdmin(), solicitante);
 
         Pedido pedido = obtenerPorId(pedidoId);
-        if ("QR_TABLE".equalsIgnoreCase(pedido.getOrderSource())) {
-            throw new ConflictException("Las órdenes QR deben rechazarse desde el panel de Órdenes QR o anularse desde Comprobantes si ya fueron liquidadas");
-        }
+        ensureManualCancellationAllowed(pedido);
         if ("PAGADO".equalsIgnoreCase(pedido.getEstado())) {
             throw new ConflictException("No se puede cancelar una comanda que ya fue pagada");
         }
@@ -377,6 +375,12 @@ public class PedidoService {
             Mesa mesa = pedido.getMesa();
             mesa.setEstado("LIBRE");
             mesaRepository.save(mesa);
+        }
+    }
+
+    private void ensureManualCancellationAllowed(Pedido order) {
+        if ("QR_TABLE".equals(order.getOrderSource()) && !"PAGADO".equals(order.getEstado())) {
+            throw new ConflictException("Gestiona el rechazo de este pedido en el panel de pedidos QR");
         }
     }
 }

@@ -1,0 +1,38 @@
+.reports {
+  display: grid;
+  gap: 1rem;
+  padding-bottom: 2rem;
+}
+
+.reports-heading, .report-actions, .report-tabs, .report-presets, .report-fields {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .65rem;
+}
+
+.reports-heading { align-items: center; justify-content: space-between; }
+.reports h1, .reports h2, .reports h3, .report-period, .report-note, .report-metrics { margin: 0; }
+.report-fields { align-items: end; }
+.report-fields label { display: grid; flex: 1 1 10rem; gap: .3rem; }
+.report-fields input, .report-fields select { width: 100%; }
+.report-filters { display: grid; gap: .9rem; }
+
+.report-filters, .report-metrics > div, .report-section {
+  padding: 1rem;
+  border: 1px solid var(--color-borde-suave);
+  border-radius: var(--radio-md);
+  background: var(--bg-superficie);
+}
+
+.report-tabs .selected, .report-presets .selected {
+  border-color: var(--color-primario);
+  color: var(--color-primario-texto);
+  background: var(--color-primario-suave);
+}
+
+.report-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .75rem; }
+.report-metrics dd { margin: .25rem 0 0; font-size: 1.45rem; font-weight: 800; font-variant-numeric: tabular-nums; }
+.report-section h3 { margin-bottom: .7rem; }
+.report-note, .report-period { color: var(--texto-secundario); }
+.report-error { color: var(--color-peligro); }
+.numeric { text-align: right; font-variant-numeric: tabular-nums; }

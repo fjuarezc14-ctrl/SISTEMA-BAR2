@@ -37,8 +37,8 @@ public class QrOrderController {
 
     @GetMapping("/pending")
     @PreAuthorize("hasAnyRole('ADMIN', 'MESERO', 'CAJERO')")
-    public ResponseEntity<List<QrOrderSummaryResponse>> listPending() {
-        return ResponseEntity.ok(workflowService.listPendingOrders());
+    public ResponseEntity<List<QrOrderSummaryResponse>> listPending(Authentication authentication) {
+        return ResponseEntity.ok(workflowService.listPendingOrders(resolveUser(authentication)));
     }
 
     @PostMapping("/{id}/verify-digital")

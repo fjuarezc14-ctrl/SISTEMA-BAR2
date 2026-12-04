@@ -36,6 +36,11 @@ export const routes: Routes = [
   { path: 'reservar', loadComponent: () => import('./pages/reserve/reserve').then((m) => m.Reserve) },
   // Panel Ejecutivo financiero: exclusivo del Administrador
   { path: 'dashboard', component: Dashboard, canActivate: [authGuard, adminGuard] },
+  {
+    path: 'reportes',
+    canActivate: [authGuard, adminGuard],
+    loadComponent: () => import('./pages/reports/reports').then((m) => m.Reports),
+  },
   { path: 'mesas', component: Mesas, canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])] },
   { path: 'comandas', component: Comandas, canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])] },
   { path: 'barra', component: Barra, canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_BARTENDER'])] },

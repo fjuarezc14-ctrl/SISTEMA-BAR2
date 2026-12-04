@@ -84,8 +84,12 @@ public class ReservationService {
 
     public ReservationResponse createPublicReservation(PublicReservationRequest req, String clientIp) {
         rateLimitService.checkAllowed(clientIp);
-        if (req.reservationDateTime().isBefore(LocalDateTime.now().minusMinutes(15))) {
+        if (req.reservationDateTime().isBefore(LocalDateTime.now())) {
             throw new BadRequestException("La fecha y hora de la reserva no pueden estar en el pasado");
+        }
+        if (req.guests().size() != req.partySize()
+                || req.guests().stream().filter(PublicReservationRequest.GuestInput::isHost).count() != 1) {
+            throw new BadRequestException("Incluye a todos los asistentes y marca exactamente un titular");
         }
 
         String contactName = cleanRequired(req.contactName(), "El nombre de contacto es obligatorio", 100);
@@ -93,8 +97,12 @@ public class ReservationService {
 
         Mesa mesa = null;
         if (req.mesaId() != null) {
+            mesaRepository.lockForReservation(req.mesaId());
             mesa = mesaRepository.findById(req.mesaId())
                     .orElseThrow(() -> new ResourceNotFoundException("Mesa no encontrada con ID: " + req.mesaId()));
+            if (mesa.getCapacidad() == null || mesa.getCapacidad() < req.partySize()) {
+                throw new ConflictException("La mesa no tiene capacidad para todo el grupo");
+            }
             LocalDateTime from = req.reservationDateTime().minusMinutes(OVERLAP_MINUTES);
             LocalDateTime to = req.reservationDateTime().plusMinutes(OVERLAP_MINUTES);
             if (!reservationRepository.findOverlappingForTable(mesa.getId(), from, to).isEmpty()) {
@@ -144,11 +152,22 @@ public class ReservationService {
         return list.stream().map(this::toResponse).toList();
     }
 
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> findReservationPass(String tokenOrCode) {
+        String code = tokenOrCode.trim();
+        return reservationRepository.findByQrToken(code)
+                .or(() -> reservationRepository.findByReservationCodeIgnoreCase(code))
+                .stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
     /**
      * Marca el ingreso individual de un invitado en puerta.
      * Al ingresar el primer invitado, ocupa la mesa asignada y abre su TableSession.
      */
     public ReservationResponse checkInGuest(Integer reservationId, Integer guestId, Usuario doorOperator) {
+        reservationRepository.lockForCheckIn(reservationId);
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada con ID: " + reservationId));
 
@@ -166,6 +185,9 @@ public class ReservationService {
         }
 
         boolean wasFirstCheckIn = reservation.getGuests().stream().noneMatch(ReservationGuest::isCheckedIn);
+        if (wasFirstCheckIn && isGracePeriodOver(reservation, LocalDateTime.now())) {
+            throw new ConflictException("Ya pasó el tiempo de tolerancia de la reserva");
+        }
 
         guest.setCheckedIn(true);
         guest.setCheckedInAt(LocalDateTime.now());
@@ -179,22 +201,26 @@ public class ReservationService {
         // Si hay evento activo hoy, sumar +1 al aforo en vivo
         barEventRepository.findByEventDateAndStatus(LocalDate.now(), BarEventStatus.ACTIVE)
                 .stream().findFirst().ifPresent(ev -> {
-                    if (ev.getCurrentAttendance() < ev.getMaxCapacity()) {
-                        ev.setCurrentAttendance(ev.getCurrentAttendance() + 1);
-                        barEventRepository.save(ev);
+                    if (ev.getCurrentAttendance() >= ev.getMaxCapacity()) {
+                        throw new ConflictException("Aforo máximo alcanzado");
                     }
+                    ev.setCurrentAttendance(ev.getCurrentAttendance() + 1);
+                    barEventRepository.save(ev);
                 });
 
         // Al llegar el primer integrante del grupo, se ocupa la mesa asignada
         if (wasFirstCheckIn && reservation.getMesa() != null) {
             Mesa mesa = reservation.getMesa();
-            if ("LIBRE".equalsIgnoreCase(mesa.getEstado())) {
-                mesa.setEstado("OCUPADA");
-                mesaRepository.save(mesa);
+            mesaRepository.lockForReservation(mesa.getId());
+            if (!"LIBRE".equalsIgnoreCase(mesa.getEstado())
+                    || tableSessionRepository.findCurrentByMesaId(mesa.getId()).isPresent()) {
+                throw new ConflictException("La mesa de esta reserva aún está ocupada");
             }
-            if (tableSessionRepository.findCurrentByMesaId(mesa.getId()).isEmpty()) {
-                tableSessionRepository.save(new TableSession(mesa, null, TableSessionStatus.WAITING_WAITER));
-            }
+            mesa.setEstado("OCUPADA");
+            mesaRepository.save(mesa);
+            TableSession session = new TableSession(mesa, null, TableSessionStatus.WAITING_WAITER);
+            session.setReservation(reservation);
+            tableSessionRepository.save(session);
         }
 
         Reservation saved = reservationRepository.save(reservation);
@@ -224,8 +250,7 @@ public class ReservationService {
                 List.of(ReservationStatus.CONFIRMED));
         int expired = 0;
         for (Reservation r : confirmed) {
-            int grace = r.getGraceMinutes() != null ? r.getGraceMinutes() : 30;
-            if (r.getReservationDateTime().plusMinutes(grace).isBefore(now)
+            if (isGracePeriodOver(r, now)
                     && r.getGuests().stream().noneMatch(ReservationGuest::isCheckedIn)) {
                 r.setStatus(ReservationStatus.NO_SHOW);
                 reservationRepository.save(r);
@@ -235,6 +260,11 @@ public class ReservationService {
         if (expired > 0) {
             log.info("event=reservations_marked_noshow count={}", expired);
         }
+    }
+
+    private boolean isGracePeriodOver(Reservation reservation, LocalDateTime now) {
+        int grace = reservation.getGraceMinutes() != null ? reservation.getGraceMinutes() : 30;
+        return !now.isBefore(reservation.getReservationDateTime().plusMinutes(grace));
     }
 
     private ReservationResponse toResponse(Reservation r) {

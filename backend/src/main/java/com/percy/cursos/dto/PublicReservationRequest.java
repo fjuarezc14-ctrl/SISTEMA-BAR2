@@ -3,6 +3,7 @@ package com.percy.cursos.dto;
 import java.time.LocalDateTime;
 import java.util.List;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -26,6 +27,7 @@ public record PublicReservationRequest(
 
         @NotNull(message = "La cantidad de personas es obligatoria")
         @Min(value = 1, message = "Mínimo 1 persona")
+        @Max(value = 20, message = "Máximo 20 personas por reserva")
         Integer partySize,
 
         Integer mesaId,
@@ -37,8 +39,8 @@ public record PublicReservationRequest(
         String notes,
 
         @NotEmpty(message = "Debes incluir al menos el nombre del titular en la lista de invitados")
-        @Valid
-        List<GuestInput> guests) {
+        @Size(max = 20)
+        List<@NotNull @Valid GuestInput> guests) {
 
     public record GuestInput(
             @NotBlank(message = "El nombre del invitado es obligatorio")

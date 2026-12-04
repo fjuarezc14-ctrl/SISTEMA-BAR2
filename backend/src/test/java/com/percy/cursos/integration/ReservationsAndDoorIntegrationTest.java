@@ -2,7 +2,9 @@ package com.percy.cursos.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -24,6 +26,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.percy.cursos.model.Mesa;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.repository.MesaRepository;
+import com.percy.cursos.repository.TableSessionRepository;
 import com.percy.cursos.repository.UsuarioRepository;
 
 /**
@@ -42,6 +45,9 @@ class ReservationsAndDoorIntegrationTest {
 
     @Autowired
     private MesaRepository mesaRepository;
+
+    @Autowired
+    private TableSessionRepository tableSessionRepository;
 
     @Autowired
     private UsuarioRepository usuarioRepository;
@@ -113,6 +119,12 @@ class ReservationsAndDoorIntegrationTest {
         int guest1Id = created.get("guests").get(0).get("id").asInt();
         int guest2Id = created.get("guests").get(1).get("id").asInt();
 
+        mvc.perform(get("/api/v1/door/reservations/lookup")
+                        .param("tokenOrCode", created.get("qrToken").asText())
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].guests.length()").value(2));
+
         // Solapamiento en la misma mesa ±120 min -> 409 Conflict
         mvc.perform(post("/api/v1/public/reservations")
                         .contentType(MediaType.APPLICATION_JSON)
@@ -133,6 +145,8 @@ class ReservationsAndDoorIntegrationTest {
                 .andExpect(jsonPath("$.status").value("PARTIAL_CHECKIN"))
                 .andExpect(jsonPath("$.checkedInCount").value(1));
         assertEquals("OCUPADA", mesaRepository.findById(mesa.getId()).orElseThrow().getEstado());
+        assertEquals(reservationId, tableSessionRepository.findCurrentByMesaId(mesa.getId())
+                .orElseThrow().getReservation().getId());
 
         // Check-in 2do invitado -> COMPLETED_CHECKIN
         mvc.perform(post("/api/v1/door/reservations/" + reservationId + "/guests/" + guest2Id + "/check-in")
@@ -161,18 +175,56 @@ class ReservationsAndDoorIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.tiers[0].name").value("General"))
                 .andReturn().getResponse().getContentAsString();
-        int tierId = mapper.readTree(eventBody).get("tiers").get(0).get("id").asInt();
+        JsonNode event = mapper.readTree(eventBody);
+        int eventId = event.get("id").asInt();
+        int tierId = event.get("tiers").get(0).get("id").asInt();
+
+        mvc.perform(put("/api/v1/events/" + eventId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Noche de prueba\",\"eventDate\":\"" + LocalDate.now()
+                                + "\",\"startTime\":\"21:00\",\"maxCapacity\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.maxCapacity").value(1));
+
+        String vipBody = mvc.perform(post("/api/v1/events/" + eventId + "/tiers")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"VIP\",\"price\":30,\"totalQuota\":3}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        int vipId = mapper.readTree(vipBody).get("tiers").get(1).get("id").asInt();
 
         // 2. Host abre turno en CAJA-PUERTA
         String regRes = mvc.perform(get("/api/v1/cash-registers")
                         .header("Authorization", "Bearer " + hostToken))
                 .andReturn().getResponse().getContentAsString();
         int puertaRegisterId = -1;
+        int mainRegisterId = -1;
         for (JsonNode r : mapper.readTree(regRes)) {
             if ("CAJA-PUERTA".equals(r.get("code").asText())) {
                 puertaRegisterId = r.get("id").asInt();
+            } else if ("CAJA-01".equals(r.get("code").asText())) {
+                mainRegisterId = r.get("id").asInt();
             }
         }
+        String issueJson = "{\"tierId\":" + tierId + ",\"quantity\":1,\"attendeeName\":\"Pedro Entrada\","
+                + "\"paymentMethod\":\"EFECTIVO\",\"cashReceived\":50.00,\"admitImmediately\":false}";
+
+        mvc.perform(post("/api/v1/caja/abrir")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"cashRegisterId\":" + mainRegisterId + ",\"fondoInicial\":0}"))
+                .andExpect(status().isCreated());
+        mvc.perform(post("/api/v1/door/tickets/issue")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON).content(issueJson))
+                .andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/caja/cerrar")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"conteoEfectivoCiego\":0,\"forzarCierre\":true}"))
+                .andExpect(status().isOk());
         mvc.perform(post("/api/v1/caja/abrir")
                         .header("Authorization", "Bearer " + hostToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -180,8 +232,17 @@ class ReservationsAndDoorIntegrationTest {
                 .andExpect(status().isCreated());
 
         // 3. Emitir 1 entrada pagada en efectivo (sin ingreso inmediato)
-        String issueJson = "{\"tierId\":" + tierId + ",\"quantity\":1,\"attendeeName\":\"Pedro Entrada\","
-                + "\"paymentMethod\":\"EFECTIVO\",\"cashReceived\":50.00,\"admitImmediately\":false}";
+        mvc.perform(post("/api/v1/door/tickets/issue")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tierId\":" + vipId + ",\"quantity\":1,\"paymentMethod\":\"EFECTIVO\",\"cashReceived\":50,\"admitImmediately\":false}"))
+                .andExpect(status().isConflict());
+
+        mvc.perform(patch("/api/v1/events/" + eventId + "/tiers/" + vipId + "/status")
+                        .param("active", "false")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tiers[1].active").value(false));
         String issuedBody = mvc.perform(post("/api/v1/door/tickets/issue")
                         .header("Authorization", "Bearer " + hostToken)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -206,6 +267,17 @@ class ReservationsAndDoorIntegrationTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"tokenOrCode\":\"" + qrToken + "\"}"))
                 .andExpect(status().isConflict());
+
+        mvc.perform(post("/api/v1/door/tickets/issue")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(issueJson.replace("\"admitImmediately\":false", "\"admitImmediately\":true")))
+                .andExpect(status().isConflict());
+
+        mvc.perform(patch("/api/v1/events/" + eventId + "/status")
+                        .param("status", "CLOSED")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
     }
 
     private String login(String user, String pass) throws Exception {

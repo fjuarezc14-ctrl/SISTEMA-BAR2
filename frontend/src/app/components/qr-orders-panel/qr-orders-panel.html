@@ -1,4 +1,4 @@
-@if (shouldRenderPanel()) {
+@if (shouldRenderPanel() || (mode() === 'WAITER' && transferableSessions().length > 0)) {
   <section class="qr-panel">
     <div class="qr-panel-head">
       <h3>📱 Pedidos QR en Mesa</h3>
@@ -18,6 +18,7 @@
                   @if (s.waitingMinutes >= 2) { · ⚠ Demora }
                 </small>
               </div>
+              @if (auth.esMesero() || auth.esAdmin()) {
               <button
                 type="button"
                 class="btn-primario btn-sm"
@@ -25,6 +26,7 @@
                 (click)="claimTable(s)">
                 Atender Mesa
               </button>
+              }
             </div>
           }
         </div>
@@ -35,6 +37,32 @@
       <p style="margin: 0.4rem 0 0; font-size: 0.86rem; opacity: 0.85;">
         ⏳ Hay {{ waitingCashOrders().length }} orden(es) QR en efectivo esperando cobro de mozo en mesa. Aparecerán aquí para liquidar en cuanto el mozo confirme el cobro.
       </p>
+    }
+
+    @if (mode() === 'WAITER' && transferableSessions().length > 0) {
+      <div class="bolsa-grid">
+        @for (session of transferableSessions(); track session.id) {
+          <div class="bolsa-card">
+            <span>{{ session.tableNumber }} · {{ session.assignedWaiterName || 'Sin mozo asignado' }}</span>
+            <button type="button" class="btn-secundario btn-sm" (click)="openTransfer(session)">Transferir mozo</button>
+          </div>
+        }
+      </div>
+      @if (transferSession(); as session) {
+        <form class="qr-actions" (ngSubmit)="confirmTransfer()">
+          <label>
+            Nuevo mozo para {{ session.tableNumber }}
+            <select name="waiter" [ngModel]="targetWaiterId()" (ngModelChange)="targetWaiterId.set($event)">
+              <option [ngValue]="null">Selecciona un mozo</option>
+              @for (waiter of transferWaiters(); track waiter.id) {
+                <option [ngValue]="waiter.id">{{ waiter.name }}</option>
+              }
+            </select>
+          </label>
+          <button type="submit" class="btn-primario btn-sm" [disabled]="targetWaiterId() === null || transferring()">Confirmar transferencia</button>
+          <button type="button" class="btn-secundario btn-sm" [disabled]="transferring()" (click)="transferSession.set(null)">Cancelar</button>
+        </form>
+      }
     }
 
     @if (visibleOrders().length > 0) {

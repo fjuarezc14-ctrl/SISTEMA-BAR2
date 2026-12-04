@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.dto.ItemPagoRequest;
@@ -68,12 +69,15 @@ public class QrOrderWorkflowService {
     }
 
     @Transactional(readOnly = true)
-    public List<QrOrderSummaryResponse> listPendingOrders() {
+    public List<QrOrderSummaryResponse> listPendingOrders(Usuario operator) {
         List<QrOrderPayment> pending = qrOrderPaymentRepository.findByStatusInOrderByCreatedAtAsc(List.of(
                 QrPaymentStatus.PENDING_DIGITAL_VERIFY,
                 QrPaymentStatus.PENDING_WAITER_CASH,
                 QrPaymentStatus.COLLECTED_BY_WAITER));
-        return pending.stream().map(this::toSummary).toList();
+        return pending.stream()
+                .filter(order -> canHandleAssignedOrder(order.getTableSession(), operator))
+                .map(this::toSummary)
+                .toList();
     }
 
     /**
@@ -86,6 +90,7 @@ public class QrOrderWorkflowService {
             throw new ConflictException("Esta orden no está pendiente de verificación digital");
         }
 
+        ensureOrderAccess(qr.getTableSession(), operator);
         claimSessionIfUnassigned(qr.getTableSession(), operator);
         releaseOrderToKds(qr.getPedido());
 
@@ -123,17 +128,8 @@ public class QrOrderWorkflowService {
             throw new ConflictException("Esta orden no está pendiente de cobro en mesa");
         }
 
-        // Candado híbrido: si otro mozo ya reclamó la mesa, solo ese mozo o el Administrador pueden cobrarla
-        TableSession session = qr.getTableSession();
-        boolean isAdmin = "ROLE_ADMIN".equalsIgnoreCase(waiter.getRol());
-        if (session.getAssignedWaiter() != null
-                && !session.getAssignedWaiter().getId().equals(waiter.getId())
-                && !isAdmin) {
-            throw new ConflictException("Esta mesa está siendo atendida por "
-                    + session.getAssignedWaiter().getNombreCompleto());
-        }
-
-        claimSessionIfUnassigned(session, waiter);
+        ensureOrderAccess(qr.getTableSession(), waiter);
+        claimSessionIfUnassigned(qr.getTableSession(), waiter);
         releaseOrderToKds(qr.getPedido());
 
         qr.getPedido().setEstado("PENDIENTE");
@@ -191,6 +187,7 @@ public class QrOrderWorkflowService {
     /** Rechaza un voucher fraudulento o anula una orden QR antes de que entre al KDS. */
     public QrOrderSummaryResponse rejectOrder(Integer qrPaymentId, QrOrderRejectRequest req, Usuario operator) {
         QrOrderPayment qr = findQrPayment(qrPaymentId);
+        ensureOrderAccess(qr.getTableSession(), operator);
         if (qr.getStatus() == QrPaymentStatus.VERIFIED_AND_SETTLED || qr.getStatus() == QrPaymentStatus.COLLECTED_BY_WAITER) {
             throw new ConflictException("No se puede rechazar una orden ya cobrada o enviada a preparación");
         }
@@ -229,6 +226,17 @@ public class QrOrderWorkflowService {
         log.info("event=qr_order_rejected qrPaymentId={} orderId={} operator={} reason={}",
                 saved.getId(), pedido.getId(), operator.getUsername(), reason);
         return toSummary(saved);
+    }
+
+    private boolean canHandleAssignedOrder(TableSession session, Usuario operator) {
+        Usuario waiter = session.getAssignedWaiter();
+        return !"ROLE_MESERO".equals(operator.getRol()) || waiter == null || waiter.getId().equals(operator.getId());
+    }
+
+    private void ensureOrderAccess(TableSession session, Usuario operator) {
+        if (!canHandleAssignedOrder(session, operator)) {
+            throw new AccessDeniedException("Este pedido está asignado a otro mozo");
+        }
     }
 
     private void claimSessionIfUnassigned(TableSession session, Usuario operator) {

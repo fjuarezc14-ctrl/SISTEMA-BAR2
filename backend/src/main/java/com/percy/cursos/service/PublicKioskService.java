@@ -28,6 +28,7 @@ import com.percy.cursos.model.TableSession;
 import com.percy.cursos.model.TableSessionStatus;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.repository.CategoriaRepository;
+import com.percy.cursos.repository.CashRegisterRepository;
 import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.PedidoRepository;
 import com.percy.cursos.repository.ProductoRepository;
@@ -60,6 +61,7 @@ public class PublicKioskService {
     private final PaymentMethodSettingService paymentMethodSettingService;
     private final FileStorageService fileStorageService;
     private final KioskRateLimitService rateLimitService;
+    private final CashRegisterRepository cashRegisterRepository;
 
     public PublicKioskService(
             MesaRepository mesaRepository,
@@ -71,7 +73,8 @@ public class PublicKioskService {
             UsuarioRepository usuarioRepository,
             PaymentMethodSettingService paymentMethodSettingService,
             FileStorageService fileStorageService,
-            KioskRateLimitService rateLimitService) {
+            KioskRateLimitService rateLimitService,
+            CashRegisterRepository cashRegisterRepository) {
         this.mesaRepository = mesaRepository;
         this.categoriaRepository = categoriaRepository;
         this.productoRepository = productoRepository;
@@ -82,6 +85,7 @@ public class PublicKioskService {
         this.paymentMethodSettingService = paymentMethodSettingService;
         this.fileStorageService = fileStorageService;
         this.rateLimitService = rateLimitService;
+        this.cashRegisterRepository = cashRegisterRepository;
     }
 
     @Transactional(readOnly = true)
@@ -139,13 +143,19 @@ public class PublicKioskService {
             MultipartFile receiptFile,
             String clientIp) {
         rateLimitService.checkAllowed(clientIp);
+        if (qrToken == null || qrToken.isBlank()) {
+            throw new BadRequestException("Código QR de mesa inválido");
+        }
+        QrPaymentMode paymentMode = parsePaymentMode(req.paymentMode());
+        mesaRepository.lockForQrOrder(qrToken.trim());
+        if (paymentMode != QrPaymentMode.CASH) {
+            cashRegisterRepository.lockForOperationCode(CashRegisterBootstrapService.DIGITAL_REGISTER_CODE);
+        }
         Mesa mesa = findTableByQrToken(qrToken);
 
         if (!mesa.isQrEnabled()) {
             throw new ConflictException("Los pedidos por QR están deshabilitados temporalmente para esta mesa");
         }
-
-        QrPaymentMode paymentMode = parsePaymentMode(req.paymentMode());
 
         // 1. Obtener o abrir sesión de mesa (si ya tiene mozo asignado, el pedido va directo a él)
         TableSession session = tableSessionRepository.findCurrentByMesaId(mesa.getId())
@@ -256,7 +266,7 @@ public class PublicKioskService {
         String opCode = cleanRequired(req.operationCode(), "Debe ingresar el código de operación del pago", 60);
 
         // Candado anti-voucher repetido: un código de operación ya usado no puede reutilizarse
-        if (qrOrderPaymentRepository.existsByOperationCodeIgnoreCaseAndStatusNot(opCode, QrPaymentStatus.REJECTED)) {
+        if (qrOrderPaymentRepository.existsByOperationCodeIgnoreCase(opCode)) {
             throw new ConflictException("El código de operación '" + opCode + "' ya fue registrado en otro pedido");
         }
 

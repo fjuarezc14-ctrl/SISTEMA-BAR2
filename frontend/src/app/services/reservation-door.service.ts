@@ -52,6 +52,22 @@ export class ReservationDoorService {
     return this.http.patch<BarEventResponse>(`${this.eventsApi}/${eventId}/status`, null, { params });
   }
 
+  updateEvent(eventId: number, payload: Omit<BarEventCreatePayload, 'tiers'>): Observable<BarEventResponse> {
+    return this.http.put<BarEventResponse>(`${this.eventsApi}/${eventId}`, payload);
+  }
+
+  saveTier(eventId: number, tierId: number | null, payload: BarEventCreatePayload['tiers'][number]): Observable<BarEventResponse> {
+    const url = `${this.eventsApi}/${eventId}/tiers`;
+    return tierId === null
+      ? this.http.post<BarEventResponse>(url, payload)
+      : this.http.put<BarEventResponse>(`${url}/${tierId}`, payload);
+  }
+
+  updateTierStatus(eventId: number, tierId: number, active: boolean): Observable<BarEventResponse> {
+    const params = new HttpParams().set('active', active);
+    return this.http.patch<BarEventResponse>(`${this.eventsApi}/${eventId}/tiers/${tierId}/status`, null, { params });
+  }
+
   // --- Control de Puerta: Check-in de Reservas y Entradas QR ---
   searchDoorReservations(query?: string): Observable<ReservationResponse[]> {
     let params = new HttpParams();
@@ -64,6 +80,11 @@ export class ReservationDoorService {
       `${this.doorApi}/reservations/${reservationId}/guests/${guestId}/check-in`,
       {}
     );
+  }
+
+  findReservationPass(tokenOrCode: string): Observable<ReservationResponse[]> {
+    const params = new HttpParams().set('tokenOrCode', tokenOrCode);
+    return this.http.get<ReservationResponse[]>(`${this.doorApi}/reservations/lookup`, { params });
   }
 
   cancelReservation(reservationId: number): Observable<ReservationResponse> {

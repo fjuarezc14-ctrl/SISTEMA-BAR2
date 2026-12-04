@@ -3,6 +3,7 @@ import { CommonModule, NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { PanelLateral } from '../../components/panel-lateral/panel-lateral';
+import { QrOrdersPanel } from '../../components/qr-orders-panel/qr-orders-panel';
 import { catchError, forkJoin, of } from 'rxjs';
 import { extraerErrorApi } from '../../models/api-error';
 import { DetallePedido } from '../../models/detalle-pedido.model';
@@ -20,7 +21,7 @@ const INTERVALO_VIVO_MS = 8000;
 
 @Component({
   selector: 'app-mesas',
-  imports: [CommonModule, FormsModule, NgClass, PanelLateral],
+  imports: [CommonModule, FormsModule, NgClass, PanelLateral, QrOrdersPanel],
   templateUrl: './mesas.html',
   styleUrl: './mesas.css',
 })

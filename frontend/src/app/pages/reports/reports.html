@@ -1,0 +1,102 @@
+<section class="reports">
+  <header class="reports-heading">
+    <h1>Reportes gerenciales</h1>
+    <div class="report-actions">
+      <button type="button" class="btn-secundario" [disabled]="!report() || exporting() !== null" (click)="download('xlsx')">
+        {{ exporting() === 'xlsx' ? 'Preparando Excel…' : 'Exportar Excel (.xlsx)' }}
+      </button>
+      <button type="button" class="btn-secundario" [disabled]="!report() || exporting() !== null" (click)="download('pdf')">
+        {{ exporting() === 'pdf' ? 'Preparando PDF…' : 'Exportar PDF' }}
+      </button>
+    </div>
+  </header>
+
+  <nav class="report-tabs" aria-label="Reportes gerenciales">
+    @for (tab of tabs; track tab.id) {
+      <button type="button" class="btn-secundario" [class.selected]="type() === tab.id"
+        [attr.aria-pressed]="type() === tab.id" (click)="selectTab(tab.id)">{{ tab.label }}</button>
+    }
+  </nav>
+
+  <form class="report-filters" (ngSubmit)="load()">
+    <div class="report-presets" role="group" aria-label="Atajos de fechas">
+      @for (item of presets; track item.id) {
+        <button type="button" class="btn-secundario btn-sm" [class.selected]="preset() === item.id"
+          [attr.aria-pressed]="preset() === item.id" (click)="applyPreset(item.id)">{{ item.label }}</button>
+      }
+    </div>
+    <div class="report-fields">
+      <label for="report-from">Desde
+        <input id="report-from" name="from" type="datetime-local" required
+          [ngModel]="from()" (ngModelChange)="from.set($event); preset.set('custom')" />
+      </label>
+      <label for="report-to">Hasta
+        <input id="report-to" name="to" type="datetime-local" required
+          [ngModel]="to()" (ngModelChange)="to.set($event); preset.set('custom')" />
+      </label>
+      <label for="report-cash-register">Caja
+        <select id="report-cash-register" name="cashRegister" [ngModel]="registerId()" (ngModelChange)="registerId.set($event)">
+          <option [ngValue]="null">Todas las cajas</option>
+          @for (register of registers(); track register.id) {
+            <option [ngValue]="register.id">{{ register.code }} · {{ register.name }}</option>
+          }
+        </select>
+      </label>
+      <button type="submit" class="btn btn-primario" [disabled]="loading()">Aplicar filtros</button>
+    </div>
+    @if (preset() === 'last-night') {
+      <small>Turno anoche: de ayer a las 18:00 hasta hoy a las 06:00, hora de Lima.</small>
+    }
+  </form>
+
+  @if (loading()) {
+    <p role="status">Cargando reporte…</p>
+  } @else if (error(); as message) {
+    <p class="report-error" role="alert">{{ message }}</p>
+  } @else if (report(); as result) {
+    <header>
+      <h2>{{ result.title }}</h2>
+      <p class="report-period">{{ result.from | date:'dd/MM/yyyy HH:mm' }} a {{ result.to | date:'dd/MM/yyyy HH:mm' }} · {{ result.cashRegister }}</p>
+    </header>
+    <dl class="report-metrics">
+      @for (metric of result.metrics; track metric.column.label) {
+        <div>
+          <dt>{{ metric.column.label }}</dt>
+          <dd>{{ format(metric.value, metric.column.format) }}</dd>
+        </div>
+      }
+    </dl>
+    @for (note of result.notes; track note) {
+      <p class="report-note">{{ note }}</p>
+    }
+    @for (section of result.sections; track section.title) {
+      <section class="report-section">
+        <h3>{{ section.title }}</h3>
+        @if (section.rows.length) {
+          <div class="tabla-scroll">
+            <table [attr.aria-label]="section.title">
+              <thead>
+                <tr>
+                  @for (column of section.columns; track column.label) {
+                    <th scope="col" [class.numeric]="column.format !== 'TEXT'">{{ column.label }}</th>
+                  }
+                </tr>
+              </thead>
+              <tbody>
+                @for (row of section.rows; track $index) {
+                  <tr>
+                    @for (column of section.columns; track column.label; let index = $index) {
+                      <td [class.numeric]="column.format !== 'TEXT'">{{ format(row[index], column.format) }}</td>
+                    }
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        } @else {
+          <p class="report-note">Sin registros para este rango.</p>
+        }
+      </section>
+    }
+  }
+</section>

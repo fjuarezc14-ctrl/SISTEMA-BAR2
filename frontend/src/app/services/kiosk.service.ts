@@ -49,26 +49,27 @@ export class KioskService {
     const bitmap = await this.loadImage(file);
     const maxDim = 1280;
     const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-    const width = Math.max(1, Math.round(bitmap.width * scale));
-    const height = Math.max(1, Math.round(bitmap.height * scale));
-
     const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
     const ctx = canvas.getContext('2d');
     if (!ctx) {
-      return file;
+      throw new Error('No se pudo comprimir la captura');
     }
-    ctx.drawImage(bitmap, 0, 0, width, height);
-
-    let quality = 0.84;
-    let blob = await this.canvasToJpeg(canvas, quality);
-    while (blob.size > maxBytes && quality > 0.4) {
-      quality -= 0.12;
-      blob = await this.canvasToJpeg(canvas, quality);
+    for (;;) {
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+      for (const quality of [0.84, 0.72, 0.60, 0.48]) {
+        const blob = await this.canvasToJpeg(canvas, quality);
+        if (blob.size <= maxBytes) {
+          return new File([blob], 'voucher.jpg', { type: 'image/jpeg' });
+        }
+      }
+      if (canvas.width === 1 && canvas.height === 1) {
+        throw new Error('La captura supera el tamaño permitido');
+      }
+      canvas.width = Math.max(1, Math.floor(canvas.width * 0.75));
+      canvas.height = Math.max(1, Math.floor(canvas.height * 0.75));
     }
-
-    return new File([blob], 'voucher.jpg', { type: 'image/jpeg' });
   }
 
   private loadImage(file: File): Promise<HTMLImageElement> {

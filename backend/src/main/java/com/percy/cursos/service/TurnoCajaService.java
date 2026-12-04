@@ -25,6 +25,7 @@ import com.percy.cursos.model.Usuario;
 import com.percy.cursos.repository.CashRegisterRepository;
 import com.percy.cursos.repository.PedidoRepository;
 import com.percy.cursos.repository.TurnoCajaRepository;
+import com.percy.cursos.repository.UsuarioRepository;
 
 /**
  * Turnos de caja con arqueo ciego individual (Multicaja).
@@ -44,14 +45,17 @@ public class TurnoCajaService {
     private final TurnoCajaRepository turnoCajaRepository;
     private final PedidoRepository pedidoRepository;
     private final CashRegisterRepository cashRegisterRepository;
+    private final UsuarioRepository userRepository;
 
     public TurnoCajaService(
             TurnoCajaRepository turnoCajaRepository,
             PedidoRepository pedidoRepository,
-            CashRegisterRepository cashRegisterRepository) {
+            CashRegisterRepository cashRegisterRepository,
+            UsuarioRepository userRepository) {
         this.turnoCajaRepository = turnoCajaRepository;
         this.pedidoRepository = pedidoRepository;
         this.cashRegisterRepository = cashRegisterRepository;
+        this.userRepository = userRepository;
     }
 
     private static String soles(BigDecimal monto) {
@@ -141,6 +145,25 @@ public class TurnoCajaService {
     }
 
     @Transactional(readOnly = true)
+    public boolean hasOpenDoorShift(Usuario user) {
+        return findOpenShiftForUser(user).filter(TurnoCajaService::isDoorShift).isPresent();
+    }
+
+    @Transactional(readOnly = true)
+    public TurnoCaja requireOpenDoorShift(Usuario operator) {
+        TurnoCaja shift = requireOpenShiftForOperator(operator);
+        if (!isDoorShift(shift)) {
+            throw new ConflictException("Para vender entradas, abre tu turno en CAJA-PUERTA");
+        }
+        return shift;
+    }
+
+    private static boolean isDoorShift(TurnoCaja shift) {
+        return shift.getCashRegister() != null
+                && CashRegisterBootstrapService.DOOR_REGISTER_CODE.equals(shift.getCashRegister().getCode());
+    }
+
+    @Transactional(readOnly = true)
     public boolean anyShiftOpen() {
         return !turnoCajaRepository.findAllOpen().isEmpty();
     }
@@ -160,6 +183,7 @@ public class TurnoCajaService {
     // ---------------------------------------------------------------------------------------------
 
     public TurnoCaja abrirTurno(Usuario cajero, AperturaCajaRequest req) {
+        userRepository.lockForShiftOpening(cajero.getId());
         findOpenShiftForUser(cajero).ifPresent(t -> {
             throw new ConflictException("Ya tienes un turno abierto en " + describeRegister(t.getCashRegister())
                     + ". Ciérralo antes de abrir otro.");

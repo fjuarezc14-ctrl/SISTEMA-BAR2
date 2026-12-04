@@ -11,6 +11,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.math.BigDecimal;
 import java.util.UUID;
+import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -126,6 +127,22 @@ class KioskQrAndTableSessionIntegrationTest {
 
         JsonNode created = mapper.readTree(createdBody);
         int sessionId = created.get("sessionId").asInt();
+        int firstOrderId = created.get("orderId").asInt();
+
+        mvc.perform(get("/api/v1/pedidos/barra/fifo").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].pedidoId", Matchers.not(Matchers.hasItem(firstOrderId))));
+
+        String heldOrder = mvc.perform(get("/api/v1/pedidos/" + firstOrderId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        int heldItemId = mapper.readTree(heldOrder).get("detalles").get(0).get("id").asInt();
+        mvc.perform(patch("/api/v1/pedidos/detalles/" + heldItemId + "/estado")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"estadoPreparacion\":\"PENDIENTE\"}"))
+                .andExpect(status().isConflict());
 
         // 3. Candado anti-voucher repetido: mismo operationCode debe devolver 409 Conflict
         mvc.perform(multipart("/api/v1/public/kiosk/" + mesa.getQrToken() + "/orders")
@@ -165,10 +182,18 @@ class KioskQrAndTableSessionIntegrationTest {
                 .andExpect(status().isOk());
 
         mvc.perform(post("/api/v1/qr-orders/" + qrPaymentId + "/verify-digital")
+                        .header("Authorization", "Bearer " + waiter2Token))
+                .andExpect(status().isForbidden());
+
+        mvc.perform(post("/api/v1/qr-orders/" + qrPaymentId + "/verify-digital")
                         .header("Authorization", "Bearer " + cashierToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paymentStatus").value("VERIFIED_AND_SETTLED"))
                 .andExpect(jsonPath("$.orderStatus").value("PAGADO"));
+
+        mvc.perform(get("/api/v1/pedidos/barra/fifo").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].pedidoId", Matchers.hasItem(firstOrderId)));
 
         // 6. Segunda ronda QR en la misma mesa queda automáticamente vinculada a Carlos Mesero
         String opCode2 = "YAPE-" + UUID.randomUUID().toString().substring(0, 8);
@@ -185,6 +210,18 @@ class KioskQrAndTableSessionIntegrationTest {
                 .andReturn().getResponse().getContentAsString();
 
         int round2OrderId = mapper.readTree(round2Body).get("orderId").asInt();
+        assertWaiterPendingOrder(waiter1Token, round2OrderId, true);
+        assertWaiterPendingOrder(waiter2Token, round2OrderId, false);
+
+        Usuario secondWaiter = usuarioRepository.findByUsername(SECOND_WAITER).orElseThrow();
+        mvc.perform(post("/api/v1/table-sessions/" + sessionId + "/reassign")
+                        .param("waiterId", secondWaiter.getId().toString())
+                        .header("Authorization", "Bearer " + waiter1Token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.assignedWaiterId").value(secondWaiter.getId()));
+        assertWaiterPendingOrder(waiter1Token, round2OrderId, false);
+        assertWaiterPendingOrder(waiter2Token, round2OrderId, true);
+
         String pending2 = mvc.perform(get("/api/v1/qr-orders/pending")
                         .header("Authorization", "Bearer " + adminToken))
                 .andReturn().getResponse().getContentAsString();
@@ -197,6 +234,11 @@ class KioskQrAndTableSessionIntegrationTest {
                         .andExpect(status().isOk());
             }
         }
+
+        mvc.perform(multipart("/api/v1/public/kiosk/" + mesa.getQrToken() + "/orders")
+                        .file(new MockMultipartFile("order", "", "application/json", orderJson2.getBytes()))
+                        .file(new MockMultipartFile("receipt", "yape-repetido.png", "image/png", PNG_BYTES)))
+                .andExpect(status().isConflict());
 
         // 7. Cerrar sesión de mesa
         mvc.perform(post("/api/v1/table-sessions/" + sessionId + "/close")
@@ -269,7 +311,7 @@ class KioskQrAndTableSessionIntegrationTest {
         mvc.perform(post("/api/v1/caja/cerrar")
                         .header("Authorization", "Bearer " + cashierToken)
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"shiftId\":" + shiftId + ",\"conteoEfectivoCiego\":"
+                        .content("{\"shiftId\":" + shiftId + ",\"forzarCierre\":true,\"conteoEfectivoCiego\":"
                                 + producto.getPrecioVenta().add(BigDecimal.valueOf(100)) + "}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.id").value(shiftId))
@@ -381,12 +423,12 @@ class KioskQrAndTableSessionIntegrationTest {
         // Otro mozo NO puede confirmar cobro ni rechazar en una mesa ya asignada a waiter1
         mvc.perform(post("/api/v1/qr-orders/" + qrPay1Id + "/collect-cash")
                         .header("Authorization", "Bearer " + waiter2Token))
-                .andExpect(status().isConflict());
+                .andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/qr-orders/" + qrPay1Id + "/reject")
                         .header("Authorization", "Bearer " + waiter2Token)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"reason\":\"Intento de otro mozo\"}"))
-                .andExpect(status().isConflict());
+                .andExpect(status().isForbidden());
 
         for (int qrPayId : new int[] {qrPay1Id, qrPay2Id}) {
             mvc.perform(post("/api/v1/qr-orders/" + qrPayId + "/reject")
@@ -395,6 +437,13 @@ class KioskQrAndTableSessionIntegrationTest {
                             .content("{\"reason\":\"Cierre de prueba\"}"))
                     .andExpect(status().isOk());
         }
+    }
+
+    private void assertWaiterPendingOrder(String token, int orderId, boolean visible) throws Exception {
+        mvc.perform(get("/api/v1/qr-orders/pending").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[*].orderId", visible
+                        ? Matchers.hasItem(orderId) : Matchers.not(Matchers.hasItem(orderId))));
     }
 
     private int findQrPaymentId(int orderId) throws Exception {

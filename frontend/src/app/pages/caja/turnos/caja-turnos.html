@@ -9,6 +9,7 @@
         }
       </p>
     </div>
+    <a class="btn btn-exito" routerLink="/caja" [queryParams]="{ openShift: true }">Abrir turno de caja</a>
     <button type="button" class="btn btn-secundario" [disabled]="cargando()" (click)="cargar()">
       {{ cargando() ? 'Actualizando...' : '🔄 Actualizar' }}
     </button>

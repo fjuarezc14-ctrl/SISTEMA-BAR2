@@ -106,7 +106,7 @@
           <input
             id="door-ticket-code"
             type="text"
-            placeholder="Escanea o pega código QR / ENT-..."
+            placeholder="Escanea un QR o ingresa el código de reserva o entrada"
             [ngModel]="scanInput()"
             (ngModelChange)="scanInput.set($event)"
             (keyup.enter)="scanCode()"
@@ -167,12 +167,12 @@
           </label>
 
           <label class="campo">
-            <span>Nombre asistente (opcional en cola)</span>
+            <span>Nombre del asistente {{ requiresTicketIdentity() ? '(obligatorio)' : '(opcional)' }}</span>
             <input type="text" maxlength="100" [ngModel]="attendeeName()" (ngModelChange)="attendeeName.set($event)" />
           </label>
 
           <label class="campo">
-            <span>DNI (opcional)</span>
+            <span>DNI {{ requiresTicketIdentity() ? '(obligatorio)' : '(opcional)' }}</span>
             <input type="text" maxlength="15" [ngModel]="attendeeDni()" (ngModelChange)="attendeeDni.set($event)" />
           </label>
 
@@ -192,7 +192,7 @@
           </label>
         </div>
 
-        <button type="button" class="btn-primario" [disabled]="busy() || !selectedTierId()" (click)="issueTickets()">
+        <button type="button" class="btn-primario" [disabled]="busy() || !selectedTier() || (!hasOpenShift() && (selectedTier()?.price ?? 0) > 0)" (click)="issueTickets()">
           Emitir Entrada(s) QR
         </button>
 
@@ -240,9 +240,44 @@
             <button type="button" class="btn-secundario btn-sm" (click)="toggleEventStatus(ev)">
               {{ ev.status === 'ACTIVE' ? 'Cerrar Evento' : 'Activar' }}
             </button>
+            <button type="button" class="btn-secundario btn-sm" (click)="managedEventId.set(ev.id); editingTier.set(null)">Editar evento y tarifas</button>
           </div>
         }
       </div>
+      @if (managedEvent(); as event) {
+        <h4>Editar {{ event.name }}</h4>
+        <div class="form-grid">
+          <label class="campo"><span>Nombre</span><input #eventName type="text" maxlength="120" [value]="event.name" /></label>
+          <label class="campo"><span>Descripción</span><input #eventDescription type="text" maxlength="250" [value]="event.description ?? ''" /></label>
+          <label class="campo"><span>Fecha</span><input #eventDate type="date" [value]="event.eventDate" /></label>
+          <label class="campo"><span>Hora de inicio</span><input #eventStart type="time" [value]="event.startTime.slice(0, 5)" /></label>
+          <label class="campo"><span>Hora de fin</span><input #eventEnd type="time" [value]="event.endTime?.slice(0, 5) ?? ''" /></label>
+          <label class="campo"><span>Aforo</span><input #eventCapacity type="number" min="1" [value]="event.maxCapacity" /></label>
+        </div>
+        <button type="button" class="btn-primario" [disabled]="busy()" (click)="saveEventDetails(event.id, {
+          name: eventName.value, description: eventDescription.value, eventDate: eventDate.value,
+          startTime: eventStart.value, endTime: eventEnd.value, maxCapacity: eventCapacity.valueAsNumber
+        })">Guardar evento</button>
+        <h4>Tarifas</h4>
+        @for (tier of event.tiers; track tier.id) {
+          <div class="event-row">
+            <span>{{ tier.name }} · S/ {{ tier.price | number:'1.2-2' }} · {{ tier.soldCount }}/{{ tier.totalQuota }} emitidas</span>
+            <button type="button" class="btn-secundario btn-sm" (click)="editingTier.set(tier)">Editar tarifa</button>
+            <button type="button" class="btn-secundario btn-sm" [disabled]="busy()" (click)="toggleTier(event.id, tier)">{{ tier.active ? 'Desactivar' : 'Activar' }}</button>
+          </div>
+        }
+        <div class="form-grid">
+          <label class="campo"><span>Nombre de tarifa</span><input #tierName type="text" maxlength="60" [value]="editingTier()?.name ?? ''" /></label>
+          <label class="campo"><span>Precio (S/)</span><input #tierPrice type="number" min="0" step="0.01" [value]="editingTier()?.price ?? 0" /></label>
+          <label class="campo"><span>Cupo</span><input #tierQuota type="number" min="1" [value]="editingTier()?.totalQuota ?? 1" /></label>
+        </div>
+        <button type="button" class="btn-primario" [disabled]="busy()" (click)="saveTier(event.id, tierName.value, tierPrice.valueAsNumber, tierQuota.valueAsNumber)">
+          {{ editingTier() ? 'Guardar tarifa' : 'Añadir tarifa' }}
+        </button>
+        @if (editingTier()) {
+          <button type="button" class="btn-secundario" (click)="editingTier.set(null)">Cancelar edición</button>
+        }
+      }
     </section>
   }
 </div>

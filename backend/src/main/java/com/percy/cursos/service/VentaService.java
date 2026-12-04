@@ -119,6 +119,9 @@ public class VentaService {
             if ("PAGADO".equalsIgnoreCase(pedido.getEstado())) {
                 throw new ConflictException("Esta comanda ya ha sido pagada anteriormente");
             }
+            if ("QR_TABLE".equals(pedido.getOrderSource())) {
+                throw new ConflictException("Gestiona el cobro de este pedido en el panel de pedidos QR");
+            }
             totalAdeudado = pedido.getTotalAcumulado();
         } else {
             // Venta rápida directa en barra sin mesa

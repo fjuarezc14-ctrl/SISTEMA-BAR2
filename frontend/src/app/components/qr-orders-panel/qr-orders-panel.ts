@@ -3,7 +3,7 @@ import { Component, computed, inject, input, OnDestroy, OnInit, output, signal }
 import { FormsModule } from '@angular/forms';
 import { forkJoin } from 'rxjs';
 import { extraerErrorApi } from '../../models/api-error';
-import { QrOrderSummary, TableSession } from '../../models/kiosk.model';
+import { QrOrderSummary, TableSession, WaiterOption } from '../../models/kiosk.model';
 import { AuthService } from '../../services/auth.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { QrOperationsService } from '../../services/qr-operations.service';
@@ -28,6 +28,16 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   sessions = signal<TableSession[]>([]);
   orders = signal<QrOrderSummary[]>([]);
   busyId = signal<number | null>(null);
+  transferSession = signal<TableSession | null>(null);
+  transferWaiters = signal<WaiterOption[]>([]);
+  targetWaiterId = signal<number | null>(null);
+  transferring = signal(false);
+  transferableSessions = computed(() => {
+    const username = this.auth.sesion()?.username;
+    return this.sessions().filter((session) => session.status === 'ACTIVE' && (
+      this.auth.esAdmin() || session.assignedWaiterUsername === username
+    ));
+  });
 
   // Modal visor de captura de comprobante (descarga con JWT como blob)
   receiptModalUrl = signal<string | null>(null);
@@ -121,6 +131,41 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
       error: (err) => {
         this.busyId.set(null);
         this.showApiError(err, 'No se pudo reclamar la mesa');
+        this.refresh();
+      },
+    });
+  }
+
+  openTransfer(session: TableSession): void {
+    this.transferSession.set(session);
+    this.transferWaiters.set([]);
+    this.targetWaiterId.set(null);
+    this.qrOps.listWaiters().subscribe({
+      next: (waiters) => {
+        if (this.transferSession()?.id === session.id) {
+          this.transferWaiters.set(waiters.filter((waiter) => waiter.id !== session.assignedWaiterId));
+        }
+      },
+      error: (error) => this.showApiError(error, 'No se pudo cargar la lista de mozos'),
+    });
+  }
+
+  confirmTransfer(): void {
+    const session = this.transferSession();
+    const newWaiterId = this.targetWaiterId();
+    if (!session || newWaiterId === null || this.transferring()) return;
+    this.transferring.set(true);
+    this.qrOps.reassignSession(session.id, newWaiterId).subscribe({
+      next: (assigned) => {
+        this.transferring.set(false);
+        this.transferSession.set(null);
+        this.refresh();
+        this.updated.emit();
+        this.notif.mostrar(`${assigned.tableNumber} transferida a ${assigned.assignedWaiterName}`, 'exito');
+      },
+      error: (error) => {
+        this.transferring.set(false);
+        this.showApiError(error, 'No se pudo transferir la mesa');
         this.refresh();
       },
     });

@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -20,6 +21,11 @@ public interface CashRegisterRepository extends JpaRepository<CashRegister, Inte
     List<CashRegister> findAllByOrderByCodeAsc();
 
     List<CashRegister> findByActiveTrueOrderByCodeAsc();
+
+    // Serializa la validación de códigos de operación entre pedidos de mesas distintas.
+    @Modifying
+    @Query("UPDATE CashRegister c SET c.active = c.active WHERE c.code = :code")
+    void lockForOperationCode(@Param("code") String code);
 
     /**
      * Carga la caja forzando el incremento de su versión al confirmar la transacción.

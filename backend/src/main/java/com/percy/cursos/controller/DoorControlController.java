@@ -52,6 +52,11 @@ public class DoorControlController {
         return ResponseEntity.ok(reservationService.searchForDoor(query));
     }
 
+    @GetMapping("/reservations/lookup")
+    public ResponseEntity<List<ReservationResponse>> findReservationPass(@RequestParam String tokenOrCode) {
+        return ResponseEntity.ok(reservationService.findReservationPass(tokenOrCode));
+    }
+
     @PostMapping("/reservations/{reservationId}/guests/{guestId}/check-in")
     public ResponseEntity<ReservationResponse> checkInGuest(
             @PathVariable Integer reservationId,

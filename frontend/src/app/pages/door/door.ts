@@ -1,13 +1,15 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { forkJoin } from 'rxjs';
+import { forkJoin, Observable, of, switchMap } from 'rxjs';
 import { extraerErrorApi } from '../../models/api-error';
 import {
   BarEventResponse,
+  BarEventCreatePayload,
   IssuedTicketResponse,
   ReservationResponse,
   ScanTicketResponse,
+  TicketTierView,
 } from '../../models/reservation-door.model';
 import { AuthService } from '../../services/auth.service';
 import { CajaService } from '../../services/caja.service';
@@ -62,6 +64,9 @@ export class Door implements OnInit, OnDestroy {
   newTierName = signal<string>('General');
   newTierPrice = signal<number>(25);
   newTierQuota = signal<number>(150);
+  managedEventId = signal<number | null>(null);
+  managedEvent = computed(() => this.events().find((event) => event.id === this.managedEventId()));
+  editingTier = signal<TicketTierView | null>(null);
 
   activeEvent = computed(
     () => this.events().find((e) => e.status === 'ACTIVE') ?? this.events()[0] ?? null
@@ -78,6 +83,11 @@ export class Door implements OnInit, OnDestroy {
       .filter((e) => e.status === 'ACTIVE' || e.status === 'UPCOMING')
       .flatMap((e) => e.tiers.filter((t) => t.active).map((t) => ({ eventName: e.name, ...t })))
   );
+  selectedTier = computed(() => this.availableTiers().find((tier) => tier.id === this.selectedTierId()));
+  requiresTicketIdentity = computed(() => {
+    const tier = this.selectedTier();
+    return !!tier && (tier.price === 0 || /^(VIP|PREVENTA|CORTES)/i.test(tier.name));
+  });
 
   private pollTimer?: ReturnType<typeof setInterval>;
 
@@ -106,7 +116,7 @@ export class Door implements OnInit, OnDestroy {
         this.events.set(events);
         this.reservations.set(reservations);
         this.recentTickets.set(tickets);
-        this.hasOpenShift.set(shift.abierto);
+        this.hasOpenShift.set(shift.doorShiftOpen === true);
         if (!this.selectedTierId() && this.availableTiers().length > 0) {
           this.selectedTierId.set(this.availableTiers()[0].id);
         }
@@ -150,10 +160,9 @@ export class Door implements OnInit, OnDestroy {
   openDoorShift(): void {
     this.cashRegisterService.list().subscribe({
       next: (registers) => {
-        const doorReg = registers.find((r) => r.code === 'CAJA-PUERTA' && !r.occupied)
-          ?? registers.find((r) => !r.virtualChannel && r.active && !r.occupied);
+        const doorReg = registers.find((r) => r.code === 'CAJA-PUERTA' && r.active && !r.occupied);
         if (!doorReg) {
-          this.notif.mostrar('No hay cajas físicas libres disponibles para abrir turno', 'error');
+          this.notif.mostrar('CAJA-PUERTA no está disponible para abrir un turno', 'error');
           return;
         }
         this.cajaService.abrirTurno({ cashRegisterId: doorReg.id, fondoInicial: 0 }).subscribe({
@@ -168,12 +177,18 @@ export class Door implements OnInit, OnDestroy {
   }
 
   issueTickets(): void {
-    const tierId = this.selectedTierId();
-    if (!tierId || this.busy()) return;
+    const tier = this.selectedTier();
+    if (!tier || this.busy() || (tier.price > 0 && !this.hasOpenShift())) return;
+    const dni = this.attendeeDni().trim();
+    if ((this.requiresTicketIdentity() && !this.attendeeName().trim())
+        || ((this.requiresTicketIdentity() || dni) && !/^[0-9]{8}$/.test(dni))) {
+      this.notif.mostrar('Ingresa el nombre completo y un DNI válido de 8 dígitos', 'error');
+      return;
+    }
     this.busy.set(true);
     this.doorService
       .issueTickets({
-        tierId,
+        tierId: tier.id,
         quantity: this.ticketQuantity(),
         attendeeName: this.attendeeName().trim() || undefined,
         attendeeDni: this.attendeeDni().trim() || undefined,
@@ -208,10 +223,21 @@ export class Door implements OnInit, OnDestroy {
     const code = (raw ?? this.scanInput()).trim();
     if (!code || this.busy()) return;
     this.busy.set(true);
-    this.doorService.scanTicket(code).subscribe({
-      next: (res: ScanTicketResponse) => {
+    this.doorService.findReservationPass(code).pipe(
+      switchMap((reservations) => reservations.length > 0
+        ? of<ReservationResponse[] | ScanTicketResponse>(reservations)
+        : this.doorService.scanTicket(code)),
+    ).subscribe({
+      next: (res) => {
         this.busy.set(false);
         this.scanInput.set('');
+        if (Array.isArray(res)) {
+          this.reservationQuery.set(res[0].reservationCode);
+          this.reservations.set(res);
+          this.scanResult.set(null);
+          this.activeTab.set('RESERVATIONS');
+          return;
+        }
         this.scanResult.set({
           ok: true,
           title: '✓ PASE VÁLIDO — ADMITIDO',
@@ -243,30 +269,38 @@ export class Door implements OnInit, OnDestroy {
     try {
       this.mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
       this.cameraActive.set(true);
-      setTimeout(() => this.startCameraLoop(), 150);
+      setTimeout(() => void this.startCameraLoop(), 150);
     } catch {
       this.notif.mostrar('No se pudo acceder a la cámara del dispositivo', 'error');
     }
   }
 
-  private startCameraLoop(): void {
+  private async startCameraLoop(): Promise<void> {
     const video = document.getElementById('door-qr-video') as HTMLVideoElement | null;
     if (!video || !this.mediaStream) return;
     video.srcObject = this.mediaStream;
-    void video.play();
     const Detector = (window as unknown as { BarcodeDetector: new (opts: { formats: string[] }) => { detect: (el: HTMLVideoElement) => Promise<{ rawValue: string }[]> } }).BarcodeDetector;
-    const detector = new Detector({ formats: ['qr_code'] });
+    try {
+      await video.play();
+      const detector = new Detector({ formats: ['qr_code'] });
 
-    this.cameraTimer = setInterval(async () => {
-      if (!this.cameraActive() || this.busy()) return;
-      try {
-        const codes = await detector.detect(video);
-        if (codes.length > 0 && codes[0].rawValue) {
+      this.cameraTimer = setInterval(async () => {
+        if (!this.cameraActive() || this.busy()) return;
+        try {
+          const codes = await detector.detect(video);
+          if (codes.length > 0 && codes[0].rawValue) {
+            this.stopCamera();
+            this.scanCode(codes[0].rawValue);
+          }
+        } catch {
           this.stopCamera();
-          this.scanCode(codes[0].rawValue);
+          this.notif.mostrar('No se pudo leer el QR. Ingresa el código manualmente.', 'aviso');
         }
-      } catch {}
-    }, 500);
+      }, 500);
+    } catch {
+      this.stopCamera();
+      this.notif.mostrar('No se pudo iniciar el escáner. Ingresa el código manualmente.', 'aviso');
+    }
   }
 
   stopCamera(): void {
@@ -320,6 +354,44 @@ export class Door implements OnInit, OnDestroy {
         this.refreshAll();
       },
       error: (err) => this.showError(err, 'No se pudo actualizar el evento'),
+    });
+  }
+
+  saveEventDetails(eventId: number, payload: Omit<BarEventCreatePayload, 'tiers'>): void {
+    if (!payload.name.trim() || !payload.eventDate || !payload.startTime
+        || !Number.isInteger(payload.maxCapacity) || payload.maxCapacity < 1) return;
+    this.applyEventChange(this.doorService.updateEvent(eventId, {
+      ...payload,
+      name: payload.name.trim(),
+      endTime: payload.endTime || undefined,
+    }));
+  }
+
+  saveTier(eventId: number, name: string, price: number, totalQuota: number): void {
+    if (!name.trim() || !Number.isFinite(price) || price < 0 || !Number.isInteger(totalQuota) || totalQuota < 1) return;
+    this.applyEventChange(this.doorService.saveTier(eventId, this.editingTier()?.id ?? null, {
+      name: name.trim(), price, totalQuota,
+    }));
+  }
+
+  toggleTier(eventId: number, tier: TicketTierView): void {
+    this.applyEventChange(this.doorService.updateTierStatus(eventId, tier.id, !tier.active));
+  }
+
+  private applyEventChange(request: Observable<BarEventResponse>): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    request.subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.events.update((events) => events.map((event) => event.id === updated.id ? updated : event));
+        this.editingTier.set(null);
+        this.notif.mostrar('Cambios guardados', 'exito');
+      },
+      error: (error) => {
+        this.busy.set(false);
+        this.showError(error, 'No se pudieron guardar los cambios');
+      },
     });
   }
 

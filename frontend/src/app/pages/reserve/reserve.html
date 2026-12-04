@@ -37,6 +37,9 @@
       <p class="pass-note">Tolerancia de llegada: {{ pass.graceMinutes }} minutos. Tu grupo puede ingresar por partes con este mismo código.</p>
 
       <div class="pass-actions">
+        @if (passQrDataUrl(); as source) {
+          <a class="btn-secundario" [href]="source" [download]="pass.reservationCode + '.png'">Descargar QR de reserva</a>
+        }
         <button type="button" class="btn-primario" (click)="printPass()">🖨 Imprimir / Guardar PDF</button>
         <button type="button" class="btn-secundario" (click)="newReservation()">Hacer otra reserva</button>
       </div>

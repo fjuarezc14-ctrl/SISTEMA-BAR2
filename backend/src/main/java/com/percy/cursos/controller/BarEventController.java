@@ -8,12 +8,14 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.percy.cursos.dto.BarEventCreateRequest;
 import com.percy.cursos.dto.BarEventResponse;
+import com.percy.cursos.dto.BarEventUpdateRequest;
 import com.percy.cursos.model.BarEventStatus;
 import com.percy.cursos.service.EventAndTicketService;
 import jakarta.validation.Valid;
@@ -42,6 +44,33 @@ public class BarEventController {
     @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<BarEventResponse> create(@Valid @RequestBody BarEventCreateRequest req) {
         return ResponseEntity.status(HttpStatus.CREATED).body(service.createEvent(req));
+    }
+
+    @PutMapping("/{id}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<BarEventResponse> update(@PathVariable Integer id, @Valid @RequestBody BarEventUpdateRequest req) {
+        return ResponseEntity.ok(service.updateEvent(id, req));
+    }
+
+    @PostMapping("/{id}/tiers")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<BarEventResponse> createTier(
+            @PathVariable Integer id, @Valid @RequestBody BarEventCreateRequest.TierInput req) {
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.createTier(id, req));
+    }
+
+    @PutMapping("/{id}/tiers/{tierId}")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<BarEventResponse> updateTier(@PathVariable Integer id, @PathVariable Integer tierId,
+            @Valid @RequestBody BarEventCreateRequest.TierInput req) {
+        return ResponseEntity.ok(service.updateTier(id, tierId, req));
+    }
+
+    @PatchMapping("/{id}/tiers/{tierId}/status")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<BarEventResponse> updateTierStatus(@PathVariable Integer id, @PathVariable Integer tierId,
+            @RequestParam boolean active) {
+        return ResponseEntity.ok(service.updateTierStatus(id, tierId, active));
     }
 
     @PatchMapping("/{id}/status")

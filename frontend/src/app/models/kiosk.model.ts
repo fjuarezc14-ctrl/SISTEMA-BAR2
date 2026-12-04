@@ -77,6 +77,12 @@ export interface TableSession {
   claimedAt: string | null;
   waitingMinutes: number;
   pendingQrOrdersCount: number;
+  assignedWaiterUsername: string | null;
+}
+
+export interface WaiterOption {
+  id: number;
+  name: string;
 }
 
 export interface QrOrderSummary {

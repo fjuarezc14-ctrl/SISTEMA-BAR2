@@ -19,6 +19,7 @@ export interface CierreCajaRequest {
 
 // GET /api/v1/caja/hay-turno-abierto
 export interface EstadoTurnoOperador {
+  doorShiftOpen?: boolean;
   // El operador autenticado tiene turno propio abierto
   abierto: boolean;
   // Alguna caja del local está operando

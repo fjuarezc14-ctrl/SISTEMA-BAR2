@@ -330,7 +330,7 @@ export class Caja implements OnInit, OnDestroy {
   }
 
   ngOnInit(): void {
-    this.verificarTurnoCaja();
+    this.verificarTurnoCaja(this.route.snapshot.queryParamMap.get('openShift') === 'true');
     this.cargarCuentas();
 
     // Si viene mesaId en queryParams, se selecciona cuando se confirme que la caja está abierta
@@ -360,20 +360,22 @@ export class Caja implements OnInit, OnDestroy {
   }
 
   // Consulta si hay sesión de caja abierta
-  verificarTurnoCaja(): void {
+  verificarTurnoCaja(openShiftRequested = false): void {
     this.cargando.set(true);
     this.cajaService.obtenerTurnoActual().subscribe({
       next: (t) => {
         this.turno.set(t);
         this.cargando.set(false);
+        if (openShiftRequested && !this.cajaAbierta()) this.openShiftModal();
         if (this.mesaIdPendiente !== null && this.cajaAbierta()) {
           this.seleccionar('M:' + this.mesaIdPendiente);
           this.mesaIdPendiente = null;
         }
       },
-      error: () => {
+      error: (error) => {
         this.turno.set(null);
         this.cargando.set(false);
+        if (openShiftRequested && error?.status === 404) this.openShiftModal();
       },
     });
   }

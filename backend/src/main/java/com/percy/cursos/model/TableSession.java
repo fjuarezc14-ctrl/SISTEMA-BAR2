@@ -1,6 +1,7 @@
 package com.percy.cursos.model;
 
 import java.time.LocalDateTime;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -34,6 +35,10 @@ public class TableSession {
     @ManyToOne
     @JoinColumn(name = "assigned_waiter_id")
     private Usuario assignedWaiter;
+
+    @ManyToOne
+    @JoinColumn(name = "reservation_id", nullable = true)
+    private Reservation reservation;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 25)
@@ -81,6 +86,10 @@ public class TableSession {
 
     public Usuario getAssignedWaiter() { return assignedWaiter; }
     public void setAssignedWaiter(Usuario assignedWaiter) { this.assignedWaiter = assignedWaiter; }
+
+    @JsonIgnore
+    public Reservation getReservation() { return reservation; }
+    public void setReservation(Reservation reservation) { this.reservation = reservation; }
 
     public TableSessionStatus getStatus() { return status; }
     public void setStatus(TableSessionStatus status) { this.status = status; }

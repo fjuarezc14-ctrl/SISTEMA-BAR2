@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -17,11 +18,15 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
 
     Optional<Reservation> findByQrToken(String qrToken);
 
+    @Modifying
+    @Query("UPDATE Reservation r SET r.status = r.status WHERE r.id = :id")
+    void lockForCheckIn(@Param("id") Integer id);
+
     List<Reservation> findByStatusInOrderByReservationDateTimeAsc(List<ReservationStatus> statuses);
 
     // Reservas activas que ocupan una mesa dentro de la ventana de solapamiento [from, to]
     @Query("SELECT r FROM Reservation r WHERE r.mesa.id = :mesaId "
-            + "AND r.status IN ('CONFIRMED', 'PARTIAL_CHECKIN') "
+            + "AND r.status IN ('CONFIRMED', 'PARTIAL_CHECKIN', 'COMPLETED_CHECKIN') "
             + "AND r.reservationDateTime >= :from AND r.reservationDateTime <= :to")
     List<Reservation> findOverlappingForTable(
             @Param("mesaId") Integer mesaId,
@@ -30,7 +35,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
 
     // Reservas activas en una ventana horaria para calcular mesas disponibles
     @Query("SELECT r FROM Reservation r WHERE r.mesa IS NOT NULL "
-            + "AND r.status IN ('CONFIRMED', 'PARTIAL_CHECKIN') "
+            + "AND r.status IN ('CONFIRMED', 'PARTIAL_CHECKIN', 'COMPLETED_CHECKIN') "
             + "AND r.reservationDateTime >= :from AND r.reservationDateTime <= :to")
     List<Reservation> findActiveTableReservationsBetween(
             @Param("from") LocalDateTime from,

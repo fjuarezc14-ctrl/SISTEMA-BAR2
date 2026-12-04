@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { QrOrderSummary, TableSession } from '../models/kiosk.model';
+import { QrOrderSummary, TableSession, WaiterOption } from '../models/kiosk.model';
 
 /**
  * Servicio autenticado para Mozos y Caja:
@@ -16,6 +16,10 @@ export class QrOperationsService {
 
   listActiveSessions(): Observable<TableSession[]> {
     return this.http.get<TableSession[]>(`${this.sessionsApi}/active`);
+  }
+
+  listWaiters(): Observable<WaiterOption[]> {
+    return this.http.get<WaiterOption[]>(`${this.sessionsApi}/waiters`);
   }
 
   claimSession(sessionId: number): Observable<TableSession> {

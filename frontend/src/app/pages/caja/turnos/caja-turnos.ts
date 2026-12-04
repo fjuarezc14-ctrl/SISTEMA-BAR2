@@ -1,5 +1,6 @@
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
+import { RouterLink } from '@angular/router';
 import { PanelLateral } from '../../../components/panel-lateral/panel-lateral';
 import { extraerErrorApi } from '../../../models/api-error';
 import { TurnoCaja } from '../../../models/turno-caja.model';
@@ -13,7 +14,7 @@ import { NotificacionService } from '../../../services/notificacion.service';
  */
 @Component({
   selector: 'app-caja-turnos',
-  imports: [DatePipe, PanelLateral],
+  imports: [DatePipe, PanelLateral, RouterLink],
   templateUrl: './caja-turnos.html',
   styleUrl: './caja-turnos.css',
 })

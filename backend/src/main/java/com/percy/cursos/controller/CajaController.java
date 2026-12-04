@@ -50,8 +50,11 @@ public class CajaController {
     // 2. ¿El operador tiene turno abierto? (abierto) y ¿hay alguna caja operando en el local? (anyShiftOpen)
     @GetMapping("/hay-turno-abierto")
     public ResponseEntity<Map<String, Boolean>> hayTurnoAbierto(Authentication authentication) {
-        boolean abierto = turnoCajaService.hayTurnoAbierto(usuarioActual(authentication));
-        return ResponseEntity.ok(Map.of("abierto", abierto, "anyShiftOpen", turnoCajaService.anyShiftOpen()));
+        Usuario operator = usuarioActual(authentication);
+        return ResponseEntity.ok(Map.of(
+                "abierto", turnoCajaService.hayTurnoAbierto(operator),
+                "doorShiftOpen", turnoCajaService.hasOpenDoorShift(operator),
+                "anyShiftOpen", turnoCajaService.anyShiftOpen()));
     }
 
     // 3. Listar historial de turnos pasados con sus diferencias de arqueo (Admin o Cajero)
