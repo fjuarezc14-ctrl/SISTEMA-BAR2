@@ -106,8 +106,10 @@ class KioskQrAndTableSessionIntegrationTest {
         Mesa mesa = createFreeTestTable("QR-T1-" + UUID.randomUUID().toString().substring(0, 6));
         Producto producto = productoRepository.findByDisponibleTrue().stream()
                 .filter(p -> p.getStockActual() != null && p.getStockActual() >= 5)
+                .filter(p -> p.getRequiresPreparation() && "BARRA".equals(p.getCategoria().getEstacion()))
                 .findFirst()
                 .orElseThrow();
+        String waiterName = usuarioRepository.findByUsername("mesero1").orElseThrow().getNombreCompleto();
 
         // 1. Carga pública del kiosco sin JWT
         mvc.perform(get("/api/v1/public/kiosk/" + mesa.getQrToken()))
@@ -162,7 +164,7 @@ class KioskQrAndTableSessionIntegrationTest {
                         .header("Authorization", "Bearer " + waiter1Token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("ACTIVE"))
-                .andExpect(jsonPath("$.assignedWaiterName").value("Carlos Mesero"));
+                .andExpect(jsonPath("$.assignedWaiterName").value(waiterName));
 
         mvc.perform(post("/api/v1/table-sessions/" + sessionId + "/claim")
                         .header("Authorization", "Bearer " + waiter2Token))
@@ -202,7 +204,7 @@ class KioskQrAndTableSessionIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[*].pedidoId", Matchers.hasItem(firstOrderId)));
 
-        // 6. Segunda ronda QR en la misma mesa queda automáticamente vinculada a Carlos Mesero
+        // 6. La segunda ronda queda vinculada al mozo que reclamó la mesa
         String opCode2 = "YAPE-" + UUID.randomUUID().toString().substring(0, 8);
         String orderJson2 = "{\"items\":[{\"productId\":" + producto.getId() + ",\"quantity\":1}],"
                 + "\"paymentMode\":\"DIGITAL\",\"digitalChannel\":\"YAPE\","
@@ -213,7 +215,7 @@ class KioskQrAndTableSessionIntegrationTest {
                         .file(new MockMultipartFile("receipt", "yape3.png", "image/png", PNG_BYTES)))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.sessionId").value(sessionId))
-                .andExpect(jsonPath("$.assignedWaiterName").value("Carlos Mesero"))
+                .andExpect(jsonPath("$.assignedWaiterName").value(waiterName))
                 .andReturn().getResponse().getContentAsString();
 
         int round2OrderId = mapper.readTree(round2Body).get("orderId").asInt();

@@ -80,14 +80,17 @@ class JaranaBarFlujoE2ETest {
     }
 
     // Helper: busca una categoría por nombre en la carta pública
-    private JsonNode categoriaPorNombre(String nombre) throws Exception {
+    private JsonNode categoriaPorNombre(String... nombres) throws Exception {
         String res = mvc.perform(get("/api/v1/categorias"))
                 .andExpect(status().isOk())
                 .andReturn().getResponse().getContentAsString();
-        for (JsonNode c : mapper.readTree(res)) {
-            if (nombre.equals(c.get("nombre").asText())) return c;
+        JsonNode categorias = mapper.readTree(res);
+        for (String nombre : nombres) {
+            for (JsonNode c : categorias) {
+                if (nombre.equals(c.get("nombre").asText())) return c;
+            }
         }
-        throw new AssertionError("No existe la categoría " + nombre);
+        throw new AssertionError("No existe ninguna de estas categorías: " + String.join(", ", nombres));
     }
 
     // Helper: crea un producto de prueba con stock propio (no depende del stock sembrado)
@@ -471,8 +474,7 @@ class JaranaBarFlujoE2ETest {
         String tokenBartender = login("bartender1", "barra123");
         String tokenCajero = login("cajero1", "caja123");
 
-        // Estación: "Piqueos y Tapas" es COCINA (sembrada o migrada desde filas antiguas con NULL)
-        JsonNode piqueos = categoriaPorNombre("Piqueos y Tapas");
+        JsonNode piqueos = categoriaPorNombre("Piqueos y Cocina", "Piqueos y Tapas");
         org.junit.jupiter.api.Assertions.assertEquals("COCINA", piqueos.get("estacion").asText());
         int prodCocina = crearProducto(tokenAdmin, piqueos.get("id").asInt(), "Tequeños Test " + System.nanoTime(), "15.00");
 
@@ -584,7 +586,7 @@ class JaranaBarFlujoE2ETest {
 
         asegurarTurnoAbierto(tokenCajero);
 
-        JsonNode cervezas = categoriaPorNombre("Cervezas y Bebidas");
+        JsonNode cervezas = categoriaPorNombre("Cervezas y RTD", "Cervezas y Bebidas");
         int prodBarra = crearProducto(tokenAdmin, cervezas.get("id").asInt(), "Corona Test " + System.nanoTime(), "12.00");
 
         // Cobro directo sin pedido previo (pedidoId null + itemsDirectos)
@@ -699,7 +701,7 @@ class JaranaBarFlujoE2ETest {
         String tokenCajero = login("cajero1", "caja123");
         asegurarTurnoAbierto(tokenCajero);
 
-        int catId = categoriaPorNombre("Cervezas y Bebidas").get("id").asInt();
+        int catId = categoriaPorNombre("Cervezas y RTD", "Cervezas y Bebidas").get("id").asInt();
         int premium = crearProducto(tokenAdmin, catId, "Whisky Premium Test " + System.nanoTime(), "350.00");
 
         // Boleta de S/ 700 sin DNI: rechazada y sin efectos (la venta rápida se revierte, el stock no cambia)
@@ -764,7 +766,7 @@ class JaranaBarFlujoE2ETest {
         String tokenMesero = login("mesero1", "mesero123");
         asegurarTurnoAbierto(tokenCajero);
 
-        int catId = categoriaPorNombre("Cervezas y Bebidas").get("id").asInt();
+        int catId = categoriaPorNombre("Cervezas y RTD", "Cervezas y Bebidas").get("id").asInt();
         int prod = crearProducto(tokenAdmin, catId, "Cusquena Anular " + System.nanoTime(), "12.00");
 
         java.math.BigDecimal efectivoAntes = efectivoTurno(tokenAdmin);

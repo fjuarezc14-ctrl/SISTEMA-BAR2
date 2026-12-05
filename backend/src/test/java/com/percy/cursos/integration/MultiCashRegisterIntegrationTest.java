@@ -593,7 +593,10 @@ class MultiCashRegisterIntegrationTest {
         int categoryId = -1;
         String cats = mvc.perform(get("/api/v1/categorias")).andReturn().getResponse().getContentAsString();
         for (JsonNode c : mapper.readTree(cats)) {
-            if ("Cervezas y Bebidas".equals(c.get("nombre").asText())) categoryId = c.get("id").asInt();
+            if ("BARRA".equals(c.path("estacion").asText())) {
+                categoryId = c.get("id").asInt();
+                break;
+            }
         }
         String res = mvc.perform(post("/api/v1/productos").header("Authorization", bearer(tokenAdmin))
                 .contentType(MediaType.APPLICATION_JSON)
