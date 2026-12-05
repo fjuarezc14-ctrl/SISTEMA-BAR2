@@ -7,8 +7,8 @@ import java.util.Map;
 import com.percy.cursos.model.WaiterShift;
 
 public record WaiterShiftResponse(Shift shift, List<Order> orders, Sales sales) {
-    public record Sales(long count, BigDecimal total, Map<String, BigDecimal> byMethod) {
-        public static Sales empty() { return new Sales(0, BigDecimal.ZERO, Map.of()); }
+    public record Sales(long count, BigDecimal total, Map<String, BigDecimal> byMethod, BigDecimal mixedTotal) {
+        public static Sales empty() { return new Sales(0, BigDecimal.ZERO, Map.of(), BigDecimal.ZERO); }
     }
     public record Shift(Integer id, WaiterShift.Status status, LocalDateTime openedAt, LocalDateTime closedAt,
             BigDecimal openingFloat, BigDecimal countedCash, BigDecimal difference) {

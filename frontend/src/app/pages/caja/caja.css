@@ -11,7 +11,22 @@
 
 .caja-cabecera h2 { margin: 0; }
 .caja-subtitulo { color: var(--texto-secundario); margin: 0.25rem 0 0; font-size: 0.95rem; }
-.caja-estado-acciones { display: flex; align-items: center; gap: 1rem; }
+.caja-estado-acciones { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
+
+.caja-fisica {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .75rem;
+  padding: var(--card-padding);
+  background: var(--bg-superficie);
+  border: 1px solid var(--color-borde-suave);
+  border-radius: var(--radio-lg);
+  box-shadow: var(--sombra-sm);
+}
+.caja-fisica h3 { margin: 0; }
+.caja-fisica button, .caja-cabecera a { min-block-size: 44px; }
 
 /* Tarjetas base del POS */
 .tarjeta-balance,

@@ -22,7 +22,11 @@ describe('Inventario', () => {
       providers: [
         provideRouter([]),
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ seccion: 'stock' })) } },
-        { provide: ProductoService, useValue: { listarTodos: () => of(products) } },
+        { provide: ProductoService, useValue: {
+          listarTodos: () => of(products),
+          cambiarPreparacion: vi.fn((id: number, requiresPreparation: boolean) =>
+            of({ ...products.find(product => product.id === id)!, requiresPreparation })),
+        } },
         { provide: CategoriaService, useValue: { listarActivas: () => of([drinks]), listarTodas: () => of([drinks]) } },
         { provide: CompraService, useValue: { listarCompras: () => of([]), listarMermas: () => of([]) } },
         { provide: ProveedorService, useValue: { listarTodos: () => of([]) } },
@@ -60,5 +64,20 @@ describe('Inventario', () => {
     expect(page.purchaseTotal()).toBe(8.6);
     page.openWaste(products[1]);
     expect(page.nuevaMerma().productoId).toBe(2);
+  });
+
+  it('cambia la preparación desde la fila sin cambiar el stock ni la disponibilidad', () => {
+    const fixture = setup();
+    const toggle: HTMLButtonElement = fixture.nativeElement.querySelector(
+      'button[role="switch"][aria-label*="preparación en barra/cocina: Pisco"]',
+    );
+    expect(toggle.getAttribute('aria-checked')).toBe('true');
+    toggle.click();
+    fixture.detectChanges();
+    expect(TestBed.inject(ProductoService).cambiarPreparacion).toHaveBeenCalledWith(1, false);
+    expect(toggle.getAttribute('aria-checked')).toBe('false');
+    expect(fixture.componentInstance.productos()[0]).toMatchObject({
+      stockActual: 10, disponible: false, requiresPreparation: false,
+    });
   });
 });

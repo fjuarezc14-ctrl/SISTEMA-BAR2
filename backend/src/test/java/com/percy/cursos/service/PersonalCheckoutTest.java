@@ -7,12 +7,17 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import com.percy.cursos.exception.ConflictException;
+import com.percy.cursos.model.Pago;
 import com.percy.cursos.model.TurnoCaja;
 import com.percy.cursos.model.Usuario;
+import com.percy.cursos.model.Venta;
 import com.percy.cursos.model.WaiterShift;
+import com.percy.cursos.repository.PagoRepository;
+import com.percy.cursos.repository.QrOrderPaymentRepository;
 import com.percy.cursos.repository.WaiterShiftRepository;
 
 class PersonalCheckoutTest {
@@ -55,6 +60,39 @@ class PersonalCheckoutTest {
         when(shifts.findByWaiterIdAndStatus(7, WaiterShift.Status.OPEN)).thenReturn(Optional.of(shift));
 
         assertSame(ledger, service.paymentShift(admin));
+    }
+
+    @Test
+    void mixedSalesAreReportedWithoutIncreasingTheTotal() {
+        Usuario waiter = user("ROLE_MESERO");
+        WaiterShift shift = new WaiterShift(waiter, null);
+        TurnoCaja ledger = mock(TurnoCaja.class);
+        when(ledger.getId()).thenReturn(21);
+        shift.setPaymentShift(ledger);
+        when(shifts.findFirstByWaiterIdOrderByOpenedAtDescIdDesc(7)).thenReturn(Optional.of(shift));
+        var payments = mock(PagoRepository.class);
+        var entries = List.of(
+                payment(1, "EFECTIVO", 9), payment(1, "YAPE", 11),
+                payment(2, "TARJETA", 5), payment(2, "TARJETA", 5));
+        when(payments.findValidByShiftIds(List.of(21))).thenReturn(entries);
+        var serviceWithPayments = new WaiterShiftService(shifts, null, mock(QrOrderPaymentRepository.class),
+                null, cash, payments);
+
+        var sales = serviceWithPayments.current(waiter).sales();
+        assertEquals(2, sales.count());
+        assertEquals(BigDecimal.valueOf(30), sales.total());
+        assertEquals(BigDecimal.valueOf(20), sales.mixedTotal());
+        assertEquals(BigDecimal.valueOf(9), sales.byMethod().get("EFECTIVO"));
+        assertEquals(BigDecimal.valueOf(11), sales.byMethod().get("YAPE"));
+        assertEquals(BigDecimal.TEN, sales.byMethod().get("TARJETA"));
+    }
+
+    private Pago payment(int saleId, String method, int amount) {
+        Venta sale = mock(Venta.class);
+        when(sale.getId()).thenReturn(saleId);
+        Pago payment = new Pago(null, method, BigDecimal.valueOf(amount), null, null, null);
+        payment.setVenta(sale);
+        return payment;
     }
 
     private Usuario user(String role) {

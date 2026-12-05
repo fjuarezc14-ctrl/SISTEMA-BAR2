@@ -17,7 +17,7 @@ import { SecureImageService } from '../../services/secure-image.service';
 })
 export class QrOrdersPanel implements OnInit, OnDestroy {
   mode = input<'WAITER' | 'CASHIER'>('WAITER');
-  cashShiftOpen = input(true);
+  cashCollectionEnabled = input(true);
   updated = output<void>();
 
   protected auth = inject(AuthService);
@@ -173,7 +173,7 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   }
 
   verifyDigital(order: QrOrderSummary): void {
-    if (this.busyId()) return;
+    if (this.busyId() || (this.auth.esMesero() && !this.cashCollectionEnabled())) return;
     this.busyId.set(order.qrPaymentId);
     this.qrOps.verifyDigital(order.qrPaymentId).subscribe({
       next: () => {
@@ -190,7 +190,7 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   }
 
   collectCash(order: QrOrderSummary): void {
-    if (this.busyId()) return;
+    if (this.busyId() || !this.cashCollectionEnabled()) return;
     this.busyId.set(order.qrPaymentId);
     this.qrOps.collectCash(order.qrPaymentId).subscribe({
       next: () => {
@@ -207,7 +207,7 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   }
 
   settleCash(order: QrOrderSummary): void {
-    if (this.busyId() || !this.cashShiftOpen() || order.requiresHandover) return;
+    if (this.busyId() || !this.cashCollectionEnabled() || order.requiresHandover) return;
     this.busyId.set(order.qrPaymentId);
     this.qrOps.settleCash(order.qrPaymentId).subscribe({
       next: () => {

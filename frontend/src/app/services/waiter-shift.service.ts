@@ -14,7 +14,7 @@ export interface WaiterShift {
 
 export interface WaiterShiftView {
   shift: WaiterShift | null;
-  sales: { count: number; total: number; byMethod: Record<string, number> };
+  sales: { count: number; total: number; byMethod: Record<string, number>; mixedTotal: number };
   orders: { orderId: number; tableNumber: string; collectedAt: string }[];
 }
 

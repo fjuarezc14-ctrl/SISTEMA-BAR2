@@ -101,6 +101,12 @@ public class ProductoService {
         return productoRepository.save(p);
     }
 
+    public Producto cambiarPreparacion(Integer id, boolean requierePreparacion) {
+        Producto p = obtenerPorId(id);
+        p.setRequiresPreparation(requierePreparacion);
+        return productoRepository.save(p);
+    }
+
     public Producto ajustarStock(Integer id, int delta) {
         Producto p = obtenerPorId(id);
         int nuevoStock = p.getStockActual() + delta;

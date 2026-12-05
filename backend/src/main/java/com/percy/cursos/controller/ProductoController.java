@@ -93,6 +93,14 @@ public class ProductoController {
         return ResponseEntity.ok(productoService.cambiarDisponibilidad(id, disponible));
     }
 
+    @PatchMapping("/{id}/preparacion")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Producto> cambiarPreparacion(
+            @PathVariable Integer id,
+            @RequestParam boolean requierePreparacion) {
+        return ResponseEntity.ok(productoService.cambiarPreparacion(id, requierePreparacion));
+    }
+
     // 10. Ajuste manual de stock por diferencia de inventario (+N o -N, solo Administrador)
     @PatchMapping("/{id}/ajustar-stock")
     @PreAuthorize("hasRole('ADMIN')")

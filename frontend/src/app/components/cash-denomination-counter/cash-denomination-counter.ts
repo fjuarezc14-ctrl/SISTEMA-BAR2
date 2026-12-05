@@ -27,7 +27,9 @@ export function countCash(quantities: Record<string, number>): number {
           </label>
         }
       </div>
-      <output aria-live="polite">Total contado {{ total() | currency:'PEN':'S/ ' }}</output>
+      <output aria-live="polite">
+        <span>Total contado</span><strong>{{ total() | currency:'PEN':'S/ ' }}</strong>
+      </output>
     </fieldset>
   `,
   styles: `
@@ -37,12 +39,27 @@ export function countCash(quantities: Record<string, number>): number {
       gap: .5rem;
       margin-block: .5rem;
     }
-    fieldset { padding: var(--card-padding); }
-    input { width: 100%; min-height: 2.75rem; }
-    @media (max-width: 319.98px) {
-      .denominations { grid-template-columns: minmax(0, 1fr); }
+    fieldset {
+      min-inline-size: 0;
+      margin: 0;
+      padding: var(--card-padding);
+      border: 1px solid var(--color-borde);
+      border-radius: var(--radio-md);
     }
-    output { font-weight: 700; }
+    legend { padding-inline: .35rem; font-weight: 600; }
+    label { min-inline-size: 0; margin: 0; }
+    input { width: 100%; min-height: 44px; margin: .25rem 0 0; }
+    output {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: .35rem .75rem;
+      padding: .65rem;
+      background: var(--bg-destacado);
+      border-radius: var(--radio-md);
+      font-variant-numeric: tabular-nums;
+    }
   `,
 })
 export class CashDenominationCounter {

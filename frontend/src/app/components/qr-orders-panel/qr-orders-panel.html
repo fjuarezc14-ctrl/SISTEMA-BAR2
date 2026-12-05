@@ -107,7 +107,8 @@
                 <button type="button" class="btn-sm" (click)="openReceipt(o)">🖼 Ver Captura</button>
               }
               @if (o.paymentStatus === 'PENDING_DIGITAL_VERIFY') {
-                <button type="button" class="btn-exito btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="verifyDigital(o)">
+                <button type="button" class="btn-exito btn-sm"
+                  [disabled]="busyId() === o.qrPaymentId || (auth.esMesero() && !cashCollectionEnabled())" (click)="verifyDigital(o)">
                   ✓ Confirmar Pago
                 </button>
                 <button type="button" class="btn-peligro btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="openReject(o)">
@@ -115,7 +116,8 @@
                 </button>
               }
               @if (o.paymentStatus === 'PENDING_WAITER_CASH' && canOperateCashOrder(o)) {
-                <button type="button" class="btn-exito btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="collectCash(o)">
+                <button type="button" class="btn-exito btn-sm"
+                  [disabled]="busyId() === o.qrPaymentId || !cashCollectionEnabled()" (click)="collectCash(o)">
                   💵 Confirmar Cobro
                 </button>
                 <button type="button" class="btn-peligro btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="openReject(o)">
@@ -127,7 +129,7 @@
               @if (o.paymentStatus === 'COLLECTED_BY_WAITER' && (auth.esCajero() || auth.esAdmin())) {
                 @if (o.requiresHandover) {
                   <small>Por recibir con la rendición del mozo.</small>
-                } @else if (cashShiftOpen()) {
+                } @else if (cashCollectionEnabled()) {
                   <button type="button" class="btn-primario btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="settleCash(o)">
                     🏦 Liquidar en Caja
                   </button>

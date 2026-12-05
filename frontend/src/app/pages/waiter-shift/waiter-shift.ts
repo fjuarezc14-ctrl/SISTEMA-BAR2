@@ -12,21 +12,7 @@ import { WaiterShiftService, WaiterShiftView } from '../../services/waiter-shift
   selector: 'app-waiter-shift',
   imports: [EditableNumber, FormsModule, CurrencyPipe, DatePipe, RouterLink, CashDenominationCounter],
   templateUrl: './waiter-shift.html',
-  styles: `
-    :host { display: block; max-width: 48rem; margin-inline: auto; }
-    section {
-      border: 1px solid var(--color-borde-suave);
-      background: var(--bg-superficie);
-      border-radius: var(--radio-lg);
-      padding: var(--card-padding);
-      margin-block: 1rem;
-    }
-    .actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-block-start: 1rem; }
-    @media (max-width: 319.98px) {
-      .actions > button { flex: 1 1 100%; }
-      ul { padding-inline-start: 1rem; }
-    }
-  `,
+  styleUrl: './waiter-shift.css',
 })
 export class WaiterShiftPage implements OnInit {
   private readonly service = inject(WaiterShiftService);
@@ -42,6 +28,7 @@ export class WaiterShiftPage implements OnInit {
   ];
   readonly denominations = signal<Record<string, number>>({});
   readonly counted = computed(() => countCash(this.denominations()));
+  private readonly emptySales = { count: 0, total: 0, byMethod: {}, mixedTotal: 0 };
 
   ngOnInit(): void {
     this.refresh();
@@ -72,7 +59,7 @@ export class WaiterShiftPage implements OnInit {
     this.saving.set(true);
     this.service.open(amount).subscribe({
       next: shift => {
-        this.view.set({ shift, orders: [], sales: { count: 0, total: 0, byMethod: {} } });
+        this.view.set({ shift, orders: [], sales: this.emptySales });
         this.openingFloat.set(null);
         this.saving.set(false);
         this.notifications.mostrar('Turno abierto.', 'exito');
@@ -100,7 +87,7 @@ export class WaiterShiftPage implements OnInit {
     this.saving.set(true);
     this.service.close(shift.id, this.counted(), this.denominations()).subscribe({
       next: closed => {
-        this.view.update(view => ({ shift: closed, orders: view?.orders ?? [], sales: view?.sales ?? { count: 0, total: 0, byMethod: {} } }));
+        this.view.update(view => ({ shift: closed, orders: view?.orders ?? [], sales: view?.sales ?? this.emptySales }));
         this.saving.set(false);
         this.counting.set(false);
         this.notifications.mostrar('Turno cerrado y arqueo guardado.', 'exito');

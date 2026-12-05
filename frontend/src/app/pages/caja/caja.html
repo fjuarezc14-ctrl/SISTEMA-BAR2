@@ -2,44 +2,61 @@
   <!-- Cabecera de Control de Caja -->
   <div class="caja-cabecera">
     <div>
-      <h2>Punto de Venta y Control de Caja</h2>
+      <h2>{{ auth.esAdmin() || auth.esMesero() ? 'Cobro directo' : 'Punto de venta' }}</h2>
       <p class="caja-subtitulo">
-        @if (physicalShiftOpen() && turno(); as t) {
-          Caja física en operación desde las {{ t.fechaApertura | date:'HH:mm' }}
-        } @else if (auth.esAdmin() || auth.esMesero()) {
-          Cobro directo · {{ auth.esAdmin() ? 'Puedes cobrar desde aquí' : 'Mesas a tu cargo' }}
+        @if (auth.esMesero()) {
+          Cobra las mesas a tu cargo con tu turno personal.
+        } @else if (auth.esAdmin()) {
+          Cobra mesas y ventas de mostrador desde aquí.
         } @else {
-          Abre un turno para empezar a cobrar
+          Cobra mesas y ventas de mostrador con tu turno de caja.
         }
       </p>
     </div>
 
-    <div class="caja-estado-acciones">
-      @if (turno()?.cashRegister; as cr) {
-        <span class="chip-caja-operando" [title]="cr.location || cr.name">
-          <span aria-hidden="true">{{ cr.virtualChannel ? '📲' : '🗄️' }}</span>
-          <strong>{{ cr.code }}</strong> · {{ cr.name }}
-        </span>
-      }
-      @if (physicalShiftOpen()) {
-        <span class="pulso-en-vivo" title="Cuentas y ventas se sincronizan solas cada 10 segundos">● En Vivo (10s)</span>
-        <span class="badge badge-libre">● Turno Abierto</span>
-        <button type="button" class="btn btn-peligro btn-sm" (click)="abrirCierre()">
-          🔒 Cerrar Turno (Arqueo Ciego)
-        </button>
-      } @else if (auth.esMesero()) {
-        <a class="btn-secundario" routerLink="/mi-turno">Mi turno</a>
-      } @else {
-        <span class="badge badge-ocupada">● Caja Cerrada</span>
-        <button type="button" class="btn btn-exito btn-sm" (click)="openShiftModal()">
-          🔓 Abrir Turno de Caja
-        </button>
-      }
-    </div>
+    @if (auth.esAdmin() || auth.esMesero()) {
+      <a class="btn btn-secundario" routerLink="/mi-turno">Mi turno</a>
+    }
   </div>
 
+  @if (auth.esAdmin() || auth.esCajero()) {
+    <section class="caja-fisica" aria-labelledby="caja-fisica-title">
+      <div>
+        <h3 id="caja-fisica-title">Caja física</h3>
+        <p class="caja-subtitulo">
+          @if (cargando()) {
+            Consultando tu turno de caja.
+          } @else if (physicalShiftOpen() && turno(); as t) {
+            Turno abierto desde las {{ t.fechaApertura | date:'HH:mm' }}
+          } @else if (auth.esAdmin()) {
+            Caja cerrada. El cobro directo está disponible con tu turno personal.
+          } @else {
+            Caja cerrada. Abre un turno para operar la caja física.
+          }
+        </p>
+      </div>
+      <div class="caja-estado-acciones">
+        @if (physicalShiftOpen() && turno()?.cashRegister; as cr) {
+          <span class="chip-caja-operando" [title]="cr.location || cr.name">
+            <span aria-hidden="true">{{ cr.virtualChannel ? '📲' : '🗄️' }}</span>
+            <strong>{{ cr.code }}</strong> · {{ cr.name }}
+          </span>
+        }
+        @if (!cargando() && physicalShiftOpen()) {
+          <button type="button" class="btn btn-peligro btn-sm" (click)="abrirCierre()">
+            Cerrar turno de caja
+          </button>
+        } @else if (!cargando()) {
+          <button type="button" class="btn btn-exito btn-sm" (click)="openShiftModal()">
+            Abrir turno de caja
+          </button>
+        }
+      </div>
+    </section>
+  }
+
   <!-- Resumen de Balance del Turno -->
-  <app-qr-orders-panel [mode]="auth.esMesero() ? 'WAITER' : 'CASHIER'" [cashShiftOpen]="physicalShiftOpen() || auth.esAdmin()" (updated)="onQrUpdated()" />
+  <app-qr-orders-panel [mode]="auth.esMesero() ? 'WAITER' : 'CASHIER'" [cashCollectionEnabled]="cajaAbierta()" (updated)="onQrUpdated()" />
 
   @if (auth.esAdmin() || auth.esCajero()) {
     <button type="button" class="btn-secundario" aria-controls="rendiciones-mozos"
@@ -106,9 +123,7 @@
         <h3>Abre tu turno personal para cobrar</h3>
         <a class="btn btn-exito" routerLink="/mi-turno">Abrir mi turno</a>
       } @else {
-        <h3>Abre tu turno de caja</h3>
-        <p>Elige la caja física que vas a operar.</p>
-        <button type="button" class="btn btn-exito" (click)="openShiftModal()">Abrir caja</button>
+        <h3>El cobro en el punto de venta requiere un turno de caja abierto</h3>
       }
     </div>
   } @else {

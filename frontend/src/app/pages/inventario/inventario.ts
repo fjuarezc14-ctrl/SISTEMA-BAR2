@@ -467,6 +467,22 @@ export class Inventario implements OnInit {
     });
   }
 
+  alternarPreparacion(p: Producto): void {
+    if (this.guardando()) return;
+    this.guardando.set(true);
+    this.productoService.cambiarPreparacion(p.id, p.requiresPreparation === false).subscribe({
+      next: (actualizado) => {
+        this.productos.update((list) => list.map((x) => (x.id === actualizado.id ? actualizado : x)));
+        this.guardando.set(false);
+        this.notif.mostrar(`${actualizado.nombre}: preparación actualizada.`);
+      },
+      error: (e) => {
+        this.guardando.set(false);
+        this.mostrarError(e, 'No se pudo cambiar la preparación.');
+      },
+    });
+  }
+
   // Ajustar stock físico puntual (+N o -N) con protección contra null/NaN
   confirmarAjusteStock(): void {
     const prod = this.productos().find(product => product.id === this.adjustingProductId());

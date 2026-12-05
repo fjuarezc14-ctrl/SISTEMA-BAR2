@@ -2,6 +2,7 @@ package com.percy.cursos.service;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
@@ -118,9 +119,14 @@ public class WaiterShiftService {
         Map<String, BigDecimal> amounts = new java.util.LinkedHashMap<>();
         for (String method : List.of("EFECTIVO", "YAPE", "PLIN", "TARJETA")) amounts.put(method, BigDecimal.ZERO);
         entries.forEach(payment -> amounts.merge(payment.getMetodoPago(), payment.getMontoPagado(), BigDecimal::add));
-        long sales = entries.stream().map(payment -> payment.getVenta().getId()).distinct().count();
-        return new WaiterShiftResponse.Sales(sales,
-                amounts.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add), amounts);
+        var bySale = entries.stream().collect(Collectors.groupingBy(payment -> payment.getVenta().getId()));
+        BigDecimal mixedTotal = bySale.values().stream()
+                .filter(parts -> parts.stream().map(Pago::getMetodoPago).distinct().limit(2).count() == 2)
+                .flatMap(List::stream)
+                .map(Pago::getMontoPagado)
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        return new WaiterShiftResponse.Sales(bySale.size(),
+                amounts.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add), amounts, mixedTotal);
     }
 
     public void giveFloat(Integer shiftId, Usuario cashier, WaiterShiftRequests.FloatGrant request) {

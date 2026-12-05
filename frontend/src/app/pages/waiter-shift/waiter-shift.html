@@ -1,72 +1,112 @@
-<h1>Mi turno</h1>
-<a class="btn-secundario" routerLink="/caja">Ir a cobrar</a>
-<a routerLink="/mesas">Volver a mesas</a>
+<header class="shift-header">
+  <h1>Mi turno</h1>
+  <nav class="shift-actions" aria-label="Acciones de Mi turno">
+    <a class="btn" routerLink="/caja">Ir a cobrar</a>
+    <a class="btn btn-secundario" routerLink="/mesas">Volver a mesas</a>
+  </nav>
+</header>
 
 @if (view(); as current) {
   @if (current.shift; as shift) {
-    <section>
-      <h2>Turno #{{ shift.id }}</h2>
-      <p>Apertura {{ shift.openedAt | date:'short' }}</p>
-      @if (shift.status === 'OPEN' || shift.status === 'PENDING_HANDOVER') {
-        <p>Fondo inicial {{ shift.openingFloat | currency:'PEN':'S/ ' }}</p>
-        @if (counting()) {
-          <p>Cuenta el efectivo de tu turno, incluido el fondo inicial.</p>
-          <app-cash-denomination-counter [(quantities)]="denominations" />
-          <div class="actions">
-            <button type="button" class="btn-secundario" [disabled]="saving()" (click)="counting.set(false)">Cancelar</button>
-            <button type="button" class="btn btn-exito" [disabled]="saving() || loading()" (click)="close()">Confirmar arqueo</button>
-          </div>
-        } @else {
-          <button type="button" class="btn" (click)="startCount()">Cerrar mi turno</button>
+    @let active = shift.status === 'OPEN' || shift.status === 'PENDING_HANDOVER';
+    <section class="shift-card" aria-labelledby="shift-title">
+      <div class="shift-heading">
+        <h2 id="shift-title">Turno #{{ shift.id }}</h2>
+        <span class="badge" [class.badge-libre]="active" [class.badge-cuenta]="!active">
+          @switch (shift.status) {
+            @case ('OPEN') { Abierto }
+            @case ('PENDING_HANDOVER') { Pendiente de cierre }
+            @case ('CLOSED') { Cerrado }
+            @case ('HANDED_OVER') { Rendición recibida }
+            @case ('FORCE_CLOSED') { Cerrado por administración }
+          }
+        </span>
+      </div>
+      <dl class="shift-metrics">
+        <div><dt>Apertura</dt><dd>{{ shift.openedAt | date:'short' }}</dd></div>
+        <div><dt>Fondo inicial</dt><dd>{{ shift.openingFloat | currency:'PEN':'S/ ' }}</dd></div>
+        @if (!active && shift.countedCash !== null) {
+          <div><dt>Efectivo contado</dt><dd>{{ shift.countedCash | currency:'PEN':'S/ ' }}</dd></div>
         }
-      } @else {
-        @if (shift.status === 'CLOSED') {
-          <p>Turno cerrado.</p>
-        } @else if (shift.status === 'HANDED_OVER') {
-          <p>Rendición recibida en caja.</p>
-        } @else {
-          <p>Turno cerrado por administración.</p>
-        }
-        @if (shift.countedCash !== null) {
-          <p>Efectivo contado {{ shift.countedCash | currency:'PEN':'S/ ' }}</p>
-        }
-        @if (shift.difference !== null) {
-          <p>Diferencia {{ shift.difference | currency:'PEN':'S/ ' }}</p>
-        }
-      }
-    </section>
-    <section>
-      <h2>Resumen de ventas</h2>
-      <p>{{ current.sales.count }} ventas · {{ current.sales.total | currency:'PEN':'S/ ' }}</p>
-      <dl>
-        @for (method of methods; track method.code) {
-          <dt>{{ method.label }}</dt>
-          <dd>{{ (current.sales.byMethod[method.code] ?? 0) | currency:'PEN':'S/ ' }}</dd>
+        @if (!active && shift.difference !== null) {
+          <div><dt>Diferencia</dt><dd>{{ shift.difference | currency:'PEN':'S/ ' }}</dd></div>
         }
       </dl>
+      @if (active && !counting()) {
+        <button type="button" class="btn" [disabled]="loading()" (click)="startCount()">Cerrar mi turno</button>
+      }
     </section>
+
+    @if (active && counting()) {
+      <section class="shift-card" aria-labelledby="count-title">
+        <h2 id="count-title">Arqueo de efectivo</h2>
+        <p>Cuenta el efectivo de tu turno, incluido el fondo inicial.</p>
+        <app-cash-denomination-counter [(quantities)]="denominations" />
+      </section>
+    }
+
+    <section class="shift-card" aria-labelledby="sales-title">
+      <div class="shift-heading">
+        <h2 id="sales-title">Resumen de ventas</h2>
+        <div class="sales-total">
+          <span>{{ current.sales.count }} {{ current.sales.count === 1 ? 'venta' : 'ventas' }}</span>
+          <strong>{{ current.sales.total | currency:'PEN':'S/ ' }}</strong>
+        </div>
+      </div>
+      <dl class="shift-metrics">
+        @for (method of methods; track method.code) {
+          <div>
+            <dt>{{ method.label }}</dt>
+            <dd>{{ (current.sales.byMethod[method.code] ?? 0) | currency:'PEN':'S/ ' }}</dd>
+          </div>
+        }
+        <div>
+          <dt>Mixto</dt>
+          <dd>{{ (current.sales.mixedTotal ?? 0) | currency:'PEN':'S/ ' }}</dd>
+          <small>Incluido en los otros métodos</small>
+        </div>
+      </dl>
+    </section>
+
+    @if (active && counting()) {
+      <div class="shift-actions shift-footer">
+        <button type="button" class="btn-secundario" [disabled]="saving()" (click)="counting.set(false)">Cancelar</button>
+        <button type="button" class="btn btn-exito" [disabled]="saving() || loading()" (click)="close()">
+          {{ saving() ? 'Guardando arqueo…' : 'Confirmar arqueo' }}
+        </button>
+      </div>
+    }
+
     @if (current.orders.length) {
-      <section>
-        <h2>Órdenes QR cobradas</h2>
+      <section class="shift-card" aria-labelledby="qr-title">
+        <h2 id="qr-title">Órdenes QR cobradas</h2>
         <ul>
           @for (order of current.orders; track order.orderId) {
-            <li>Orden #{{ order.orderId }} · {{ order.tableNumber }} · {{ order.collectedAt | date:'short' }}</li>
+            <li>Orden #{{ order.orderId }} · Mesa {{ order.tableNumber }} · {{ order.collectedAt | date:'short' }}</li>
           }
         </ul>
       </section>
     }
   }
-  <div class="actions">
-    @if (current.shift?.status !== 'OPEN' && current.shift?.status !== 'PENDING_HANDOVER') {
-      <label for="personal-opening-float">Fondo inicial (opcional)</label>
-      <input id="personal-opening-float" type="number" appEditableNumber min="0" step=".01"
-        [ngModel]="openingFloat()" (ngModelChange)="openingFloat.set($event)" />
-      <button type="button" class="btn" [disabled]="saving() || loading()" (click)="open()">Abrir turno</button>
-    }
+
+  @if (current.shift?.status !== 'OPEN' && current.shift?.status !== 'PENDING_HANDOVER') {
+    <form class="shift-card shift-opening" aria-labelledby="open-title" (ngSubmit)="open()">
+      <h2 id="open-title">Abrir turno</h2>
+      <div class="shift-actions">
+        <div>
+          <label for="personal-opening-float">Fondo inicial (opcional)</label>
+          <input id="personal-opening-float" name="openingFloat" type="number" appEditableNumber min="0" step=".01"
+            [ngModel]="openingFloat()" (ngModelChange)="openingFloat.set($event)" />
+        </div>
+        <button type="submit" class="btn" [disabled]="saving() || loading()">Abrir turno</button>
+      </div>
+    </form>
+  }
+  @if (!counting()) {
     <button type="button" class="btn-secundario" [disabled]="saving() || loading()" (click)="refresh()">Actualizar turno</button>
-  </div>
+  }
 } @else if (loading()) {
-  <p role="status">Consultando tu turno…</p>
+  <p role="status">Consultando tu turno.</p>
 } @else {
   <button type="button" class="btn-secundario" (click)="refresh()">Reintentar</button>
 }

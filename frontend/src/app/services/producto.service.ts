@@ -58,6 +58,11 @@ export class ProductoService {
     return this.http.patch<Producto>(`${this.api}/${id}/disponibilidad`, null, { params });
   }
 
+  cambiarPreparacion(id: number, requierePreparacion: boolean): Observable<Producto> {
+    const params = new HttpParams().set('requierePreparacion', requierePreparacion);
+    return this.http.patch<Producto>(`${this.api}/${id}/preparacion`, null, { params });
+  }
+
   // 10. Ajuste manual de stock por diferencia de inventario (+N o -N, solo Administrador)
   ajustarStock(id: number, delta: number): Observable<Producto> {
     const params = new HttpParams().set('delta', delta.toString());

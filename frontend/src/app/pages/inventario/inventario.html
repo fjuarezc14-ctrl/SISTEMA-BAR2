@@ -6,10 +6,10 @@
     </div>
 
     <div class="inventario-acciones">
-      <button type="button" class="btn-secundario" (click)="cargarDatosGenerales()">🔄 Refrescar</button>
-      <button type="button" class="btn" (click)="abrirModalNuevoProducto()">+ Nuevo Producto</button>
-      <button type="button" class="btn btn-exito" (click)="openPurchase()">📥 Registrar Compra</button>
-      <button type="button" class="btn btn-aviso" (click)="openWaste()">⚠️ Registrar Merma</button>
+      <button type="button" class="btn-secundario" (click)="cargarDatosGenerales()">Refrescar</button>
+      <button type="button" class="btn-secundario" (click)="openPurchase()">Nueva compra</button>
+      <button type="button" class="btn-secundario" (click)="openWaste()">Nueva merma</button>
+      <button type="button" class="btn" (click)="abrirModalNuevoProducto()">Nuevo producto</button>
     </div>
   </div>
 
@@ -90,36 +90,56 @@
             <table class="tabla-inventario inventory-table stock-table" role="table">
               <thead role="rowgroup">
                 <tr role="row">
-                  <th role="columnheader" scope="col">Producto</th><th role="columnheader" scope="col">Existencias</th>
-                  <th role="columnheader" scope="col">Precio</th><th role="columnheader" scope="col">Costo</th>
-                  <th role="columnheader" scope="col">Margen unitario</th><th role="columnheader" scope="col">Acciones</th>
+                  <th role="columnheader" scope="col">Producto</th>
+                  <th role="columnheader" scope="col">Categoría</th>
+                  <th role="columnheader" scope="col">Stock</th>
+                  <th role="columnheader" scope="col">Margen unitario</th>
+                  <th role="columnheader" scope="col">En carta</th>
+                  <th role="columnheader" scope="col">Preparación</th>
+                  <th role="columnheader" scope="col">Acciones</th>
                 </tr>
               </thead>
               <tbody role="rowgroup">
                 @for (p of productosFiltrados(); track p.id) {
                   @let status = stockStatus(p);
                   <tr role="row">
-                    <td role="cell" class="stock-product"><strong>{{ p.nombre }}</strong>
-                      <small>{{ p.categoria?.nombre || 'Sin categoría' }}</small>
-                    </td>
-                    <td role="cell" data-label="Existencias">
+                    <td role="cell" class="stock-product"><strong>{{ p.nombre }}</strong></td>
+                    <td role="cell" data-label="Categoría">{{ p.categoria?.nombre || 'Sin categoría' }}</td>
+                    <td role="cell" data-label="Stock">
                       <div class="stock-availability">
+                        <strong>{{ p.stockActual }} unid.</strong>
                         <span class="badge" [class.badge-libre]="status === 'ok'" [class.badge-cuenta]="status === 'low'"
                           [class.badge-ocupada]="status === 'out'">
                           {{ status === 'out' ? 'Agotado' : status === 'low' ? 'Stock bajo' : 'OK' }}
                         </span>
-                        <strong>{{ p.stockActual }} unid.</strong>
-                        <small>Mín. {{ p.stockMinimo }} · {{ p.disponible && status !== 'out' ? 'En carta' : 'Fuera de carta' }}</small>
+                        <small>Mín. {{ p.stockMinimo }}</small>
                       </div>
                     </td>
-                    <td role="cell" data-label="Precio">{{ p.precioVenta | currency:'PEN':'S/ ' }}</td>
-                    <td role="cell" data-label="Costo">{{ p.costoReferencial == null ? '—' : (p.costoReferencial | currency:'PEN':'S/ ') }}</td>
-                    <td role="cell" data-label="Margen unitario">
+                    <td role="cell" class="stock-margin" data-label="Margen unitario">
                       @if (p.costoReferencial != null) {
                         <span [class.negative-margin]="p.precioVenta < p.costoReferencial">
                           {{ p.precioVenta - p.costoReferencial | currency:'PEN':'S/ ' }}
                         </span>
                       } @else { — }
+                      <small>Venta {{ p.precioVenta | currency:'PEN':'S/ ' }}</small>
+                      @if (p.costoReferencial != null) {
+                        <small>Costo {{ p.costoReferencial | currency:'PEN':'S/ ' }}</small>
+                      }
+                    </td>
+                    <td role="cell" data-label="En carta">
+                      <button type="button" class="btn-secundario stock-switch" role="switch"
+                        [attr.aria-label]="'En carta: ' + p.nombre" [attr.aria-checked]="p.disponible"
+                        [disabled]="guardando() || (!p.disponible && status === 'out')" (click)="alternarDisponibilidad(p)">
+                        <span aria-hidden="true">{{ p.disponible ? 'Sí' : 'No' }}</span>
+                      </button>
+                    </td>
+                    <td role="cell" data-label="Preparación en barra/cocina">
+                      <button type="button" class="btn-secundario stock-switch" role="switch"
+                        [attr.aria-label]="'Requiere preparación en barra/cocina: ' + p.nombre"
+                        [attr.aria-checked]="p.requiresPreparation !== false"
+                        [disabled]="guardando()" (click)="alternarPreparacion(p)">
+                        <span aria-hidden="true">{{ p.requiresPreparation !== false ? 'Sí' : 'No' }}</span>
+                      </button>
                     </td>
                     <td role="cell" class="stock-action-cell">
                       <div class="acciones-celda">
@@ -128,10 +148,6 @@
                         <button type="button" class="btn-secundario btn-xs" (click)="startAdjustment(p)"
                           [attr.aria-expanded]="adjustingProductId() === p.id" [disabled]="guardando()">Ajustar stock</button>
                         <button type="button" class="btn-secundario btn-xs" (click)="abrirModalEditarProducto(p)" [disabled]="guardando()">Editar</button>
-                        <button type="button" class="btn btn-xs" [class.btn-exito]="!p.disponible"
-                          [disabled]="guardando() || (!p.disponible && status === 'out')" (click)="alternarDisponibilidad(p)">
-                          {{ p.disponible ? 'Desactivar' : 'Activar' }}
-                        </button>
                       </div>
                       @if (adjustingProductId() === p.id) {
                         <form class="stock-adjustment" (ngSubmit)="confirmarAjusteStock()">
