@@ -53,31 +53,33 @@
       </div>
 
       <div class="seccion-stock">
-        <div class="stock-toolbar">
-          <div>
-            <label for="buscarStock">Buscar por producto o categoría</label>
-            <input id="buscarStock" type="search" placeholder="Ej. Cerveza, ron o cocina"
-              [ngModel]="filtroStock()" (ngModelChange)="filtroStock.set($event)" />
-          </div>
-          @if (stockFilter() === 'category') {
+        <div class="stock-toolbar-row">
+          <div class="stock-toolbar">
             <div>
-              <label for="stockCategory">Categoría</label>
-              <select id="stockCategory" [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)">
-                <option [ngValue]="null">Todas las categorías</option>
-                @for (category of categoriasTodas(); track category.id) {
-                  <option [ngValue]="category.id">{{ category.nombre }}</option>
-                }
-              </select>
+              <label for="buscarStock">Buscar por producto o categoría</label>
+              <input id="buscarStock" type="search" placeholder="Ej. Cerveza, ron o cocina"
+                [ngModel]="filtroStock()" (ngModelChange)="filtroStock.set($event)" />
             </div>
-          }
-        </div>
-        <div class="stock-filters" role="group" aria-label="Filtros rápidos">
-          @for (filter of stockFilters; track filter.value) {
-            <button type="button" class="btn-secundario"
-              [attr.aria-pressed]="stockFilter() === filter.value" (click)="selectStockFilter(filter.value)">
-              {{ filter.label }}
-            </button>
-          }
+            @if (stockFilter() === 'category') {
+              <div>
+                <label for="stockCategory">Categoría</label>
+                <select id="stockCategory" [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)">
+                  <option [ngValue]="null">Todas las categorías</option>
+                  @for (category of categoriasTodas(); track category.id) {
+                    <option [ngValue]="category.id">{{ category.nombre }}</option>
+                  }
+                </select>
+              </div>
+            }
+          </div>
+          <div class="stock-filters" role="group" aria-label="Filtros rápidos">
+            @for (filter of stockFilters; track filter.value) {
+              <button type="button" class="btn-secundario btn-sm"
+                [attr.aria-pressed]="stockFilter() === filter.value" (click)="selectStockFilter(filter.value)">
+                {{ filter.label }}
+              </button>
+            }
+          </div>
         </div>
 
         @if (cargando() && !productos().length) {
@@ -107,24 +109,25 @@
                     <td role="cell" data-label="Categoría">{{ p.categoria?.nombre || 'Sin categoría' }}</td>
                     <td role="cell" data-label="Stock">
                       <div class="stock-availability">
-                        <strong>{{ p.stockActual }} unid.</strong>
-                        <span class="badge" [class.badge-libre]="status === 'ok'" [class.badge-cuenta]="status === 'low'"
-                          [class.badge-ocupada]="status === 'out'">
-                          {{ status === 'out' ? 'Agotado' : status === 'low' ? 'Stock bajo' : 'OK' }}
-                        </span>
+                        <div class="stock-qty-row">
+                          <strong>{{ p.stockActual }} unid.</strong>
+                          <span class="badge" [class.badge-libre]="status === 'ok'" [class.badge-cuenta]="status === 'low'"
+                            [class.badge-ocupada]="status === 'out'">
+                            {{ status === 'out' ? 'Agotado' : status === 'low' ? 'Stock bajo' : 'OK' }}
+                          </span>
+                        </div>
                         <small>Mín. {{ p.stockMinimo }}</small>
                       </div>
                     </td>
                     <td role="cell" class="stock-margin" data-label="Margen unitario">
                       @if (p.costoReferencial != null) {
-                        <span [class.negative-margin]="p.precioVenta < p.costoReferencial">
+                        <strong class="margin-value" [class.negative-margin]="p.precioVenta < p.costoReferencial">
                           {{ p.precioVenta - p.costoReferencial | currency:'PEN':'S/ ' }}
-                        </span>
-                      } @else { — }
-                      <small>Venta {{ p.precioVenta | currency:'PEN':'S/ ' }}</small>
-                      @if (p.costoReferencial != null) {
-                        <small>Costo {{ p.costoReferencial | currency:'PEN':'S/ ' }}</small>
-                      }
+                        </strong>
+                      } @else { <strong class="margin-value">—</strong> }
+                      <small class="margin-breakdown">
+                        Venta {{ p.precioVenta | currency:'PEN':'S/ ' }}@if (p.costoReferencial != null) { · Costo {{ p.costoReferencial | currency:'PEN':'S/ ' }} }
+                      </small>
                     </td>
                     <td role="cell" data-label="En carta">
                       <button type="button" class="btn-secundario stock-switch" role="switch"
@@ -146,7 +149,7 @@
                         <button type="button" class="btn-secundario btn-xs" (click)="openPurchase(p)" [disabled]="guardando()">Compra</button>
                         <button type="button" class="btn-secundario btn-xs" (click)="openWaste(p)" [disabled]="guardando() || status === 'out'">Merma</button>
                         <button type="button" class="btn-secundario btn-xs" (click)="startAdjustment(p)"
-                          [attr.aria-expanded]="adjustingProductId() === p.id" [disabled]="guardando()">Ajustar stock</button>
+                          [attr.aria-expanded]="adjustingProductId() === p.id" [disabled]="guardando()">Ajustar</button>
                         <button type="button" class="btn-secundario btn-xs" (click)="abrirModalEditarProducto(p)" [disabled]="guardando()">Editar</button>
                       </div>
                       @if (adjustingProductId() === p.id) {

@@ -161,50 +161,84 @@
 .stock-kpis .stock-kpi {
   display: grid;
   align-content: start;
-  gap: .15rem;
-  padding: var(--card-padding);
-  text-align: start;
+  justify-items: start;
+  justify-content: stretch;
+  gap: .25rem;
+  padding: 1rem 1.15rem;
+  text-align: left;
   background: var(--bg-superficie);
   color: var(--texto-principal);
   border: 1px solid var(--color-borde);
   border-radius: var(--radio-md);
   box-shadow: var(--sombra-sm);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
-.stock-kpi strong, .purchase-total strong { font-size: var(--price-size); font-variant-numeric: tabular-nums; }
-.stock-kpi small, .stock-count, .stock-margin small, .stock-availability small { color: var(--texto-secundario); }
-.stock-kpis .stock-kpi-low { background: var(--color-aviso-suave); color: var(--color-aviso-texto); }
-.stock-kpis .stock-kpi-out { background: var(--color-peligro-suave); color: var(--color-peligro-texto); }
+.stock-kpi span { font-size: .85rem; font-weight: 600; color: var(--texto-secundario); }
+.stock-kpi strong, .purchase-total strong { font-size: clamp(1.35rem, 1.1rem + .7vw, 1.75rem); line-height: 1.15; font-variant-numeric: tabular-nums; }
+.stock-kpi small, .stock-count, .stock-margin small, .stock-availability small { color: var(--texto-secundario); font-size: .78rem; }
+.stock-kpis .stock-kpi-low { background: var(--color-aviso-suave); color: var(--color-aviso-texto); border-color: var(--color-aviso-borde); }
+.stock-kpis .stock-kpi-low span { color: var(--color-aviso-texto); }
+.stock-kpis .stock-kpi-out { background: var(--color-peligro-suave); color: var(--color-peligro-texto); border-color: var(--color-peligro-borde); }
+.stock-kpis .stock-kpi-out span { color: var(--color-peligro-texto); }
 .stock-kpis .stock-kpi[aria-pressed="true"],
 .stock-filters button[aria-pressed="true"] {
   border-color: var(--color-primario);
   box-shadow: inset 0 0 0 1px var(--color-primario);
 }
-.stock-toolbar, .stock-filters {
+.stock-toolbar-row {
   display: flex;
   flex-wrap: wrap;
-  gap: .65rem;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: .75rem 1rem;
   margin-bottom: .75rem;
 }
-.stock-toolbar { align-items: end; }
+.stock-toolbar {
+  display: flex;
+  flex: 1 1 18rem;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: .65rem;
+}
+.stock-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .45rem;
+}
+.stock-filters button { min-block-size: 44px; white-space: nowrap; }
 .stock-toolbar > div { flex: 1 1 13rem; min-width: 0; }
 .stock-toolbar label { margin-block-start: 0; }
 .stock-toolbar :is(input, select) { min-block-size: 44px; margin: 0; }
-.stock-count { margin-block: .45rem; font-size: .85rem; }
+.stock-count { margin-block: .25rem .65rem; font-size: .85rem; }
 .stock-margin small, .stock-availability small, .purchase-total small { display: block; }
-.stock-availability { display: grid; justify-items: start; gap: .25rem; }
+.stock-availability { display: grid; justify-items: start; gap: .2rem; }
+.stock-qty-row { display: flex; align-items: center; gap: .45rem; white-space: nowrap; }
+.margin-value { font-size: .95rem; font-weight: 700; color: var(--texto-principal); }
+.margin-breakdown { white-space: nowrap; }
 .stock-table { margin: 0; }
-.stock-table :is(th, td) { padding-inline: .65rem; overflow-wrap: anywhere; }
-.stock-table td { vertical-align: top; }
+.stock-table th { white-space: nowrap; padding: .75rem .75rem; }
+.stock-table td { padding: .75rem .75rem; vertical-align: middle; overflow-wrap: break-word; }
 .stock-table :is(.stock-availability, .stock-margin) { font-variant-numeric: tabular-nums; }
-.stock-action-cell { min-inline-size: 10rem; }
+.stock-action-cell { width: 1%; white-space: nowrap; }
+.stock-action-cell .acciones-celda { flex-wrap: nowrap; gap: .35rem; }
+.stock-action-cell .acciones-celda button { white-space: nowrap; padding: .38rem .65rem; min-block-size: 36px; }
 .stock-switch {
-  min-block-size: 44px;
-  min-inline-size: 44px;
-  padding: .35rem .55rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .45rem;
+  min-block-size: 40px;
+  min-inline-size: 4.5rem;
+  padding: .35rem .65rem;
+  border-radius: var(--radio-full);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-size: .82rem;
 }
 .stock-switch::before {
   content: '';
+  flex-shrink: 0;
   box-sizing: border-box;
   inline-size: 1.65rem;
   block-size: .95rem;
