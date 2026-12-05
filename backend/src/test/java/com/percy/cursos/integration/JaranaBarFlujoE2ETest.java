@@ -261,6 +261,12 @@ class JaranaBarFlujoE2ETest {
         mvc.perform(patch("/api/v1/pedidos/detalles/" + detalleId + "/estado")
                 .header("Authorization", "Bearer " + tokenBartender)
                 .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"estadoPreparacion\":\"EN_PREPARACION\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estadoPreparacion").value("EN_PREPARACION"));
+        mvc.perform(patch("/api/v1/pedidos/detalles/" + detalleId + "/estado")
+                .header("Authorization", "Bearer " + tokenBartender)
+                .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"estadoPreparacion\":\"LISTO\"}"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.estadoPreparacion").value("LISTO"));
@@ -514,6 +520,11 @@ class JaranaBarFlujoE2ETest {
             mvc.perform(patch("/api/v1/pedidos/detalles/" + d + "/estado")
                     .header("Authorization", "Bearer " + tokenBartender)
                     .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"estadoPreparacion\":\"EN_PREPARACION\"}"))
+                    .andExpect(status().isOk());
+            mvc.perform(patch("/api/v1/pedidos/detalles/" + d + "/estado")
+                    .header("Authorization", "Bearer " + tokenBartender)
+                    .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"estadoPreparacion\":\"LISTO\"}"))
                     .andExpect(status().isOk());
         }
@@ -600,6 +611,11 @@ class JaranaBarFlujoE2ETest {
         org.junit.jupiter.api.Assertions.assertEquals("BARRA", enCola.get("estacion").asText());
 
         // Bartender prepara y despacha; la comanda sigue PAGADO (no se reabre)
+        mvc.perform(patch("/api/v1/pedidos/detalles/" + detalleId + "/estado")
+                .header("Authorization", "Bearer " + tokenBartender)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"estadoPreparacion\":\"EN_PREPARACION\"}"))
+                .andExpect(status().isOk());
         mvc.perform(patch("/api/v1/pedidos/detalles/" + detalleId + "/estado")
                 .header("Authorization", "Bearer " + tokenBartender)
                 .contentType(MediaType.APPLICATION_JSON)

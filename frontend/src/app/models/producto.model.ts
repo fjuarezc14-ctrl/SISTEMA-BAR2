@@ -11,6 +11,7 @@ export interface Producto {
   stockActual: number;
   stockMinimo: number;
   disponible: boolean;
+  requiresPreparation?: boolean | null;
 }
 
 export interface ProductoDTO {
@@ -25,4 +26,5 @@ export interface ProductoDTO {
   stockActual?: number;
   stockMinimo?: number;
   disponible?: boolean;
+  requiresPreparation?: boolean | null;
 }

@@ -51,6 +51,9 @@ public class Producto {
     @Column(nullable = false)
     private Boolean disponible = true;
 
+    @Column(name = "requires_preparation", nullable = true)
+    private Boolean requiresPreparation = true;
+
     @JsonIgnore
     @Version
     @Column(nullable = false, columnDefinition = "bigint default 0")
@@ -59,6 +62,12 @@ public class Producto {
     public Producto() {}
 
     public Producto(Categoria categoria, String nombre, BigDecimal precioVenta, BigDecimal costoReferencial, Integer stockActual, Integer stockMinimo) {
+        this(categoria, nombre, precioVenta, costoReferencial, stockActual, stockMinimo, true);
+    }
+
+    public Producto(Categoria categoria, String nombre, BigDecimal precioVenta, BigDecimal costoReferencial,
+            Integer stockActual, Integer stockMinimo, boolean requiresPreparation) {
+        this.requiresPreparation = requiresPreparation;
         this.categoria = categoria;
         this.nombre = nombre;
         this.precioVenta = precioVenta;
@@ -94,6 +103,9 @@ public class Producto {
 
     public Integer getStockMinimo() { return stockMinimo; }
     public void setStockMinimo(Integer stockMinimo) { this.stockMinimo = (stockMinimo != null) ? stockMinimo : 5; }
+
+    public boolean getRequiresPreparation() { return !Boolean.FALSE.equals(requiresPreparation); }
+    public void setRequiresPreparation(Boolean requiresPreparation) { this.requiresPreparation = requiresPreparation; }
 
     public Boolean getDisponible() { return disponible; }
     public void setDisponible(Boolean disponible) { this.disponible = disponible; }

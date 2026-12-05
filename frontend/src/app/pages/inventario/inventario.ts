@@ -82,6 +82,7 @@ export class Inventario implements OnInit {
     stockActual: 10,
     stockMinimo: 5,
     disponible: true,
+    requiresPreparation: true,
   });
 
   adjustingProductId = signal<number | null>(null);
@@ -263,6 +264,7 @@ export class Inventario implements OnInit {
       stockActual: 10,
       stockMinimo: 5,
       disponible: true,
+      requiresPreparation: true,
     };
   }
 
@@ -284,6 +286,7 @@ export class Inventario implements OnInit {
       stockActual: p.stockActual,
       stockMinimo: p.stockMinimo,
       disponible: p.disponible,
+      requiresPreparation: p.requiresPreparation !== false,
     });
     this.modalProducto.set(true);
   }
@@ -356,6 +359,7 @@ export class Inventario implements OnInit {
           precioVenta: Number(dto.precioVenta),
           costoReferencial: Number(dto.costoReferencial ?? 0),
           stockActual: fresco.stockActual,
+          requiresPreparation: dto.requiresPreparation,
           stockMinimo: Number(dto.stockMinimo ?? fresco.stockMinimo),
           // Se conserva la disponibilidad actual, salvo que no quede stock
           disponible: fresco.stockActual === 0 ? false : fresco.disponible,

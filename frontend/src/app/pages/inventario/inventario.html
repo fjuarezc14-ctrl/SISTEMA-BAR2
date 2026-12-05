@@ -337,6 +337,14 @@
         }
       </select>
 
+      <label class="preparation-option">
+        <input type="checkbox" [ngModel]="nuevoProd().requiresPreparation !== false"
+          (ngModelChange)="nuevoProd.update(product => ({ ...product, requiresPreparation: $event }))"
+          aria-describedby="preparation-help" />
+        Requiere preparación en barra/cocina
+      </label>
+      <small id="preparation-help" class="ayuda-campo">Desactívalo para botellas, cervezas y gaseosas listas para entregar.</small>
+
       <div class="form-grid-2">
         <div>
           <label for="pPrecio">Precio Venta (S/)</label>

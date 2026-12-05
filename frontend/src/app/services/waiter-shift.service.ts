@@ -4,7 +4,7 @@ import { environment } from '../../environments/environment';
 
 export interface WaiterShift {
   id: number;
-  status: 'OPEN' | 'PENDING_HANDOVER' | 'HANDED_OVER' | 'FORCE_CLOSED';
+  status: 'OPEN' | 'PENDING_HANDOVER' | 'HANDED_OVER' | 'FORCE_CLOSED' | 'CLOSED';
   openedAt: string;
   closedAt: string | null;
   openingFloat: number;
@@ -14,6 +14,7 @@ export interface WaiterShift {
 
 export interface WaiterShiftView {
   shift: WaiterShift | null;
+  sales: { count: number; total: number; byMethod: Record<string, number> };
   orders: { orderId: number; tableNumber: string; collectedAt: string }[];
 }
 
@@ -42,8 +43,8 @@ export class WaiterShiftService {
     return this.http.get<WaiterShiftView>(`${this.api}/me`);
   }
 
-  open() {
-    return this.http.post<WaiterShift>(`${this.api}/open`, { openingFloat: 0 });
+  open(openingFloat = 0) {
+    return this.http.post<WaiterShift>(`${this.api}/open`, { openingFloat });
   }
 
   close(id: number, countedCash: number, denominations: Record<string, number>) {

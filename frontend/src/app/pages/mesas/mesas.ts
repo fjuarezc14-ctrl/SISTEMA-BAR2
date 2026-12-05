@@ -117,7 +117,8 @@ export class Mesas implements OnInit, OnDestroy {
     });
   });
 
-  puedeCobrar = computed(() => this.auth.esAdmin() || this.auth.esCajero());
+  puedeCobrar = computed(() => this.auth.esAdmin() || this.auth.esCajero() ||
+    (this.auth.esMesero() && this.pedidoDetalle()?.usuario?.username === this.auth.sesion()?.username));
   // El backend solo permite despachar/atender QR a Mesero y Admin (el cajero vería 403 en claim)
   puedeEntregar = computed(() => this.auth.esAdmin() || this.auth.esMesero());
 

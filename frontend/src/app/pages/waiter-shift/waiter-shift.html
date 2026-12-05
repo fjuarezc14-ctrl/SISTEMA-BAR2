@@ -1,4 +1,5 @@
-<h1>Mi turno de mozo</h1>
+<h1>Mi turno</h1>
+<a class="btn-secundario" routerLink="/caja">Ir a cobrar</a>
 <a routerLink="/mesas">Volver a mesas</a>
 
 @if (view(); as current) {
@@ -6,21 +7,21 @@
     <section>
       <h2>Turno #{{ shift.id }}</h2>
       <p>Apertura {{ shift.openedAt | date:'short' }}</p>
-      @if (shift.status === 'OPEN') {
-        <p>Sencillo entregado {{ shift.openingFloat | currency:'PEN':'S/ ' }}</p>
+      @if (shift.status === 'OPEN' || shift.status === 'PENDING_HANDOVER') {
+        <p>Fondo inicial {{ shift.openingFloat | currency:'PEN':'S/ ' }}</p>
         @if (counting()) {
-          <p>Cuenta todo el efectivo que entregarás, incluido el sencillo.</p>
+          <p>Cuenta el efectivo de tu turno, incluido el fondo inicial.</p>
           <app-cash-denomination-counter [(quantities)]="denominations" />
           <div class="actions">
             <button type="button" class="btn-secundario" [disabled]="saving()" (click)="counting.set(false)">Cancelar</button>
             <button type="button" class="btn btn-exito" [disabled]="saving() || loading()" (click)="close()">Confirmar arqueo</button>
           </div>
         } @else {
-          <button type="button" class="btn" (click)="startCount()">Rendir caja</button>
+          <button type="button" class="btn" (click)="startCount()">Cerrar mi turno</button>
         }
       } @else {
-        @if (shift.status === 'PENDING_HANDOVER') {
-          <p>Entrega en caja todo el efectivo contado.</p>
+        @if (shift.status === 'CLOSED') {
+          <p>Turno cerrado.</p>
         } @else if (shift.status === 'HANDED_OVER') {
           <p>Rendición recibida en caja.</p>
         } @else {
@@ -34,6 +35,16 @@
         }
       }
     </section>
+    <section>
+      <h2>Resumen de ventas</h2>
+      <p>{{ current.sales.count }} ventas · {{ current.sales.total | currency:'PEN':'S/ ' }}</p>
+      <dl>
+        @for (method of methods; track method.code) {
+          <dt>{{ method.label }}</dt>
+          <dd>{{ (current.sales.byMethod[method.code] ?? 0) | currency:'PEN':'S/ ' }}</dd>
+        }
+      </dl>
+    </section>
     @if (current.orders.length) {
       <section>
         <h2>Órdenes QR cobradas</h2>
@@ -46,7 +57,10 @@
     }
   }
   <div class="actions">
-    @if (current.shift?.status !== 'OPEN') {
+    @if (current.shift?.status !== 'OPEN' && current.shift?.status !== 'PENDING_HANDOVER') {
+      <label for="personal-opening-float">Fondo inicial (opcional)</label>
+      <input id="personal-opening-float" type="number" appEditableNumber min="0" step=".01"
+        [ngModel]="openingFloat()" (ngModelChange)="openingFloat.set($event)" />
       <button type="button" class="btn" [disabled]="saving() || loading()" (click)="open()">Abrir turno</button>
     }
     <button type="button" class="btn-secundario" [disabled]="saving() || loading()" (click)="refresh()">Actualizar turno</button>

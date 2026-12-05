@@ -96,6 +96,8 @@ public class DetallePedido {
         return (producto != null && producto.getCategoria() != null) ? producto.getCategoria().getEstacion() : "BARRA";
     }
 
+    public boolean getRequiresPreparation() { return producto == null || producto.getRequiresPreparation(); }
+
     public Producto getProducto() { return producto; }
     public void setProducto(Producto producto) { this.producto = producto; }
 

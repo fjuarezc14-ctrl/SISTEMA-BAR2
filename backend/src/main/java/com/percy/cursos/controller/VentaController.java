@@ -54,14 +54,17 @@ public class VentaController {
     // 3. Generar pre-cuenta por mesa (coloca la mesa en amarillo PIDIENDO_CUENTA)
     // POST: no es una lectura pura, cambia la mesa a PIDIENDO_CUENTA
     @PostMapping("/mesa/{mesaId}/pre-cuenta")
-    public ResponseEntity<Pedido> obtenerPreCuentaPorMesa(@PathVariable Integer mesaId) {
-        Pedido preCuenta = ventaService.obtenerPreCuentaPorMesa(mesaId);
+    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'MESERO')")
+    public ResponseEntity<Pedido> obtenerPreCuentaPorMesa(@PathVariable Integer mesaId, Authentication authentication) {
+        Usuario operator = usuarioRepository.findByUsername(authentication.getName())
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario autenticado no encontrado."));
+        Pedido preCuenta = ventaService.obtenerPreCuentaPorMesa(mesaId, operator);
         return ResponseEntity.ok(preCuenta);
     }
 
     // 4. Cobrar cuenta (mesa o venta rápida): valida montos, calcula vuelto, acumula en caja y emite comprobante
     @PostMapping("/cobrar")
-    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'MESERO')")
     public ResponseEntity<Venta> cobrarCuenta(
             @Valid @RequestBody CobrarVentaRequest req,
             Authentication authentication) {

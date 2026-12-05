@@ -17,7 +17,7 @@ import jakarta.persistence.Version;
 @Entity
 @Table(name = "waiter_shifts")
 public class WaiterShift {
-    public enum Status { OPEN, PENDING_HANDOVER, HANDED_OVER, FORCE_CLOSED }
+    public enum Status { OPEN, PENDING_HANDOVER, HANDED_OVER, FORCE_CLOSED, CLOSED }
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -30,6 +30,13 @@ public class WaiterShift {
     @Enumerated(EnumType.STRING)
     @Column(length = 20)
     private Status status = Status.OPEN;
+
+    @ManyToOne
+    @JoinColumn(name = "payment_shift_id", unique = true)
+    private TurnoCaja paymentShift;
+
+    public TurnoCaja getPaymentShift() { return paymentShift; }
+    public void setPaymentShift(TurnoCaja paymentShift) { this.paymentShift = paymentShift; }
 
     private LocalDateTime openedAt = LocalDateTime.now();
     private LocalDateTime closedAt;
@@ -69,6 +76,8 @@ public class WaiterShift {
         this.openingDenominations = openingDenominations;
     }
 
+    public void setOpeningFloat(BigDecimal openingFloat) { this.openingFloat = openingFloat; }
+
     public void giveFloat(Usuario cashier, BigDecimal amount, String denominations) {
         floatGivenBy = cashier;
         openingFloat = amount;
@@ -92,6 +101,16 @@ public class WaiterShift {
         this.status = Status.PENDING_HANDOVER;
     }
 
+    public void finishDirect(BigDecimal counted, String denominations) {
+        close(counted, denominations);
+        difference = counted.subtract(openingFloat.add(paymentShift.getTotalEfectivoSistema()));
+        status = Status.CLOSED;
+        paymentShift.setFechaCierre(closedAt);
+        paymentShift.setConteoEfectivoCiego(counted);
+        paymentShift.setDiferencia(difference);
+        paymentShift.setEstado("CERRADO");
+    }
+
     public void receive() {
         status = Status.HANDED_OVER;
     }
@@ -99,6 +118,10 @@ public class WaiterShift {
     public void forceClose() {
         closedAt = LocalDateTime.now();
         status = Status.FORCE_CLOSED;
+        if (paymentShift != null) {
+            paymentShift.setEstado("CERRADO");
+            paymentShift.setFechaCierre(closedAt);
+        }
     }
 
     public Integer getId() { return id; }

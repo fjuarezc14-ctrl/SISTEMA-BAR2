@@ -116,9 +116,9 @@ public class DataInitializer {
                     productoRepo.save(new Producto(catCocteles, "Cuba Libre Especial", new BigDecimal("24.00"), new BigDecimal("8.00"), 35, 5));
                     productoRepo.save(new Producto(catCocteles, "Mojito Clásico Menta", new BigDecimal("25.00"), new BigDecimal("9.00"), 20, 5));
 
-                    productoRepo.save(new Producto(catCervezas, "Cerveza Corona 355ml", new BigDecimal("14.00"), new BigDecimal("6.50"), 48, 10));
-                    productoRepo.save(new Producto(catCervezas, "Cerveza Cusqueña Trigo", new BigDecimal("12.00"), new BigDecimal("5.50"), 60, 10));
-                    productoRepo.save(new Producto(catCervezas, "Cerveza Barbarian IPA", new BigDecimal("18.00"), new BigDecimal("9.00"), 24, 6));
+                    productoRepo.save(new Producto(catCervezas, "Cerveza Corona 355ml", new BigDecimal("14.00"), new BigDecimal("6.50"), 48, 10, false));
+                    productoRepo.save(new Producto(catCervezas, "Cerveza Cusqueña Trigo", new BigDecimal("12.00"), new BigDecimal("5.50"), 60, 10, false));
+                    productoRepo.save(new Producto(catCervezas, "Cerveza Barbarian IPA", new BigDecimal("18.00"), new BigDecimal("9.00"), 24, 6, false));
 
                     productoRepo.save(new Producto(catDestilados, "Whisky Johnnie Walker Black", new BigDecimal("35.00"), new BigDecimal("15.00"), 15, 4));
                     productoRepo.save(new Producto(catDestilados, "Tequila Don Julio Reposado", new BigDecimal("38.00"), new BigDecimal("16.00"), 12, 3));

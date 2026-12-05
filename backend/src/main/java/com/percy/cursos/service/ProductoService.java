@@ -68,6 +68,7 @@ public class ProductoService {
         p.setStockActual(dto.getStockActual() != null ? dto.getStockActual() : 0);
         p.setStockMinimo(dto.getStockMinimo() != null ? dto.getStockMinimo() : 5);
         p.setDisponible(dto.getDisponible() != null ? dto.getDisponible() : true);
+        p.setRequiresPreparation(!Boolean.FALSE.equals(dto.getRequiresPreparation()));
 
         return productoRepository.save(p);
     }
@@ -89,6 +90,7 @@ public class ProductoService {
         if (dto.getStockActual() != null) p.setStockActual(dto.getStockActual());
         if (dto.getStockMinimo() != null) p.setStockMinimo(dto.getStockMinimo());
         if (dto.getDisponible() != null) p.setDisponible(dto.getDisponible());
+        if (dto.getRequiresPreparation() != null) p.setRequiresPreparation(dto.getRequiresPreparation());
 
         return productoRepository.save(p);
     }

@@ -35,7 +35,7 @@
 
     @if (mode() === 'CASHIER' && visibleOrders().length === 0 && waitingCashOrders().length > 0) {
       <p style="margin: 0.4rem 0 0; font-size: 0.86rem; opacity: 0.85;">
-        ⏳ Hay {{ waitingCashOrders().length }} orden(es) QR en efectivo esperando cobro de mozo en mesa. Aparecerán aquí para liquidar en cuanto el mozo confirme el cobro.
+        ⏳ Hay {{ waitingCashOrders().length }} orden(es) QR en efectivo esperando cobro de mozo en mesa. El cobro se registra directamente cuando el mozo lo confirma.
       </p>
     }
 

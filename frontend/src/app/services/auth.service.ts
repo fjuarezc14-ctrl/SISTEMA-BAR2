@@ -48,13 +48,14 @@ export class AuthService {
   // Espejo de los guards de app.routes.ts: evita mandar a un returnUrl que el rol no puede abrir
   puedeAccederARuta(url: string): boolean {
     const base = url.split('?')[0].split('#')[0];
-    if (base === '/mozo/turno' || base === '/mozo/turno/') return this.esMesero();
+    if (['/mi-turno', '/mi-turno/', '/mozo/turno', '/mozo/turno/'].includes(base)) return this.esMesero() || this.esAdmin();
     if (this.esAdmin()) return true;
     if (base.startsWith('/mesas') || base.startsWith('/comandas')) return this.esMesero() || this.esCajero();
     if (base.startsWith('/barra')) return this.esBartender();
     if (base.startsWith('/puerta')) return this.esHost() || this.esCajero();
     // El Consolidado Multicaja es exclusivo del Administrador (ya resuelto arriba)
     if (base.startsWith('/caja/consolidated')) return false;
+    if (base === '/caja' || base === '/caja/') return this.esCajero() || this.esMesero();
     if (base.startsWith('/caja')) return this.esCajero();
     return false;
   }

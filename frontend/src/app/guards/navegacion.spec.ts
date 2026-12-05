@@ -20,10 +20,10 @@ const RUTAS: Record<string, any[]> = {
   '/dashboard': [authGuard, adminGuard],
   '/mesas': [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])],
   '/comandas': [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])],
-  '/mozo/turno': routes.find(route => route.path === 'mozo/turno')!.canActivate ?? [],
+  '/mi-turno': routes.find(route => route.path === 'mi-turno')!.canActivate ?? [],
   '/barra': [roleGuard(['ROLE_ADMIN', 'ROLE_BARTENDER'])],
   '/puerta': [roleGuard(['ROLE_ADMIN', 'ROLE_HOST', 'ROLE_CAJERO'])],
-  '/caja': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])],
+  '/caja': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO', 'ROLE_MESERO'])],
   // Sub-vistas de Caja: heredan el guard de la ruta padre
   '/caja/comprobantes': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])],
   '/caja/turnos': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])],
@@ -91,12 +91,12 @@ describe('navegación por rol', () => {
     });
   }
 
-  it('carga el turno de mozo de forma diferida y solo para mozos', () => {
-    expect(routes.find(route => route.path === 'mozo/turno')?.loadComponent).toBeDefined();
+  it('carga el turno de mozo de forma diferida para mozos y administradores', () => {
+    expect(routes.find(route => route.path === 'mi-turno')?.loadComponent).toBeDefined();
     for (const role of Object.keys(INICIO)) {
       const { auth, router } = iniciarComo(role);
-      expect(evaluar(router, '/mozo/turno') === true).toBe(role === 'ROLE_MESERO');
-      expect(auth.puedeAccederARuta('/mozo/turno?origen=mesas')).toBe(role === 'ROLE_MESERO');
+      expect(evaluar(router, '/mi-turno') === true).toBe(role === 'ROLE_MESERO' || role === 'ROLE_ADMIN');
+      expect(auth.puedeAccederARuta('/mi-turno?origen=mesas')).toBe(role === 'ROLE_MESERO' || role === 'ROLE_ADMIN');
     }
   });
 
@@ -118,18 +118,17 @@ describe('navegación por rol', () => {
   it('puedeAccederARuta ignora query params', () => {
     const { auth } = iniciarComo('ROLE_MESERO');
     expect(auth.puedeAccederARuta('/comandas?mesaId=3')).toBe(true);
-    expect(auth.puedeAccederARuta('/caja?mesaId=3')).toBe(false);
+    expect(auth.puedeAccederARuta('/caja?mesaId=3')).toBe(true);
   });
 
   it('Caja usa rutas hijas protegidas por el guard del padre', () => {
     const caja = routes.find((r) => r.path === 'caja')!;
     expect(caja.canActivate?.length).toBe(1);
     expect((caja.children ?? []).map((c) => c.path)).toEqual(['', 'comprobantes', 'turnos', 'consolidated']);
-    // Ninguna hija declara guards propios que contradigan al padre; solo el Consolidado agrega
-    // un guard más restrictivo (exclusivo del Administrador)
+    // El cobro directo es accesible al mesero; las vistas de caja física tienen permisos propios.
     const conGuard = (caja.children ?? []).filter((c) => c.canActivate);
-    expect(conGuard.map((c) => c.path)).toEqual(['consolidated']);
-    expect(conGuard[0].canActivate).toEqual([adminGuard]);
+    expect(conGuard.map((c) => c.path)).toEqual(['comprobantes', 'turnos', 'consolidated']);
+    expect(conGuard.find(route => route.path === 'consolidated')?.canActivate).toEqual([adminGuard]);
   });
 
   it('Inventario y Personal: cada pestaña tiene URL propia y una sección desconocida vuelve a la primera', () => {

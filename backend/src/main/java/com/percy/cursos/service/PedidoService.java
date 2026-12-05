@@ -217,6 +217,10 @@ public class PedidoService {
         if ("ENTREGADO".equals(nuevoEstado)) {
             return marcarEntregado(detalleId);
         }
+        if ("PENDIENTE".equals(detalle.getEstadoPreparacion()) && "LISTO".equals(nuevoEstado)
+                && detalle.getRequiresPreparation()) {
+            throw new ConflictException("Inicia la preparación antes de marcar este ítem como listo.");
+        }
         detalle.setEstadoPreparacion(nuevoEstado);
         DetallePedido guardado = detallePedidoRepository.save(detalle);
 

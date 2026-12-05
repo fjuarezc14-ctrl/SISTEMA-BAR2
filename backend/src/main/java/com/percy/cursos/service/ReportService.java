@@ -39,6 +39,8 @@ import com.percy.cursos.model.WaiterHandover;
 import com.percy.cursos.model.WaiterShift;
 import com.percy.cursos.repository.CashRegisterRepository;
 import com.percy.cursos.repository.ProductoRepository;
+import com.percy.cursos.repository.PagoRepository;
+import com.percy.cursos.model.Pago;
 import com.percy.cursos.repository.ReportQueries;
 import com.percy.cursos.repository.WaiterHandoverRepository;
 import com.percy.cursos.repository.WaiterShiftRepository;
@@ -55,9 +57,11 @@ public class ReportService {
     private final ProductoRepository products;
     private final WaiterShiftRepository waiterShifts;
     private final WaiterHandoverRepository handovers;
+    private final PagoRepository payments;
 
     public ReportService(ReportQueries queries, CashRegisterRepository registers, ProductoRepository products,
-            WaiterShiftRepository waiterShifts, WaiterHandoverRepository handovers) {
+            WaiterShiftRepository waiterShifts, WaiterHandoverRepository handovers, PagoRepository payments) {
+        this.payments = payments;
         this.waiterShifts = waiterShifts;
         this.handovers = handovers;
         this.queries = queries;
@@ -121,10 +125,10 @@ public class ReportService {
     private Content waiterCash(ReportPeriod period, Integer registerId) {
         List<WaiterHandover> received = handovers.findReceivedBetween(period.from(), period.to(), registerId);
         Map<Integer, WaiterShift> included = new LinkedHashMap<>();
-        if (registerId == null) {
-            waiterShifts.findOpenedBetween(period.from(), period.to())
-                    .forEach(shift -> included.put(shift.getId(), shift));
-        }
+        waiterShifts.findOpenedBetween(period.from(), period.to()).stream()
+                .filter(shift -> registerId == null || (shift.getPaymentShift() != null
+                        && registerId.equals(shift.getPaymentShift().getCashRegister().getId())))
+                .forEach(shift -> included.put(shift.getId(), shift));
         Map<Integer, BigDecimal> receivedByShift = new HashMap<>();
         for (WaiterHandover handover : received) {
             WaiterShift shift = handover.getWaiterShift();
@@ -132,18 +136,29 @@ public class ReportService {
             receivedByShift.put(shift.getId(), handover.getCountedCash());
         }
 
+        var ledgerIds = included.values().stream().map(WaiterShift::getPaymentShift)
+                .filter(java.util.Objects::nonNull).map(TurnoCaja::getId).toList();
+        Map<Integer, List<Pago>> personalCash = new HashMap<>();
+        if (!ledgerIds.isEmpty()) {
+            for (Pago payment : payments.findValidByShiftIds(ledgerIds)) {
+                if ("EFECTIVO".equals(payment.getMetodoPago())) {
+                    personalCash.computeIfAbsent(payment.getTurnoCaja().getId(), key -> new ArrayList<>()).add(payment);
+                }
+            }
+        }
         Map<Integer, WaiterCashTotals> byWaiter = new LinkedHashMap<>();
         for (WaiterShift shift : included.values()) {
             Usuario waiter = shift.getWaiter();
             byWaiter.computeIfAbsent(waiter.getId(), key -> new WaiterCashTotals(waiter.getNombreCompleto()))
-                    .add(shift, receivedByShift.getOrDefault(shift.getId(), ZERO));
+                    .add(shift, receivedByShift.getOrDefault(shift.getId(), ZERO), shift.getPaymentShift() == null
+                            ? List.of() : personalCash.getOrDefault(shift.getPaymentShift().getId(), List.of()));
         }
         List<List<Object>> rows = byWaiter.values().stream()
                 .sorted(Comparator.comparing((WaiterCashTotals totals) -> totals.name))
                 .map(t -> row(t.name, t.shifts, t.openingFloat, t.collected, t.change, t.received, t.difference))
                 .toList();
         return new Content(List.of(
-                "Incluye turnos iniciados o rendiciones recibidas en el periodo. Al filtrar por caja, solo se incluyen rendiciones recibidas allí.",
+                "Incluye turnos iniciados o rendiciones recibidas en el periodo. Al filtrar por caja, se incluyen rendiciones recibidas y turnos personales registrados allí.",
                 "Fondo, cobrado, vuelto y diferencia corresponden al turno completo. Rendido muestra el efectivo recibido en caja dentro del periodo."),
                 List.of(metric("Efectivo rendido", Format.MONEY, sum(received, WaiterHandover::getCountedCash)),
                         metric("Rendiciones recibidas", Format.NUMBER, received.size()),
@@ -165,11 +180,15 @@ public class ReportService {
             this.name = name;
         }
 
-        private void add(WaiterShift shift, BigDecimal receivedCash) {
+        private void add(WaiterShift shift, BigDecimal receivedCash, List<Pago> cashPayments) {
             shifts++;
             openingFloat = openingFloat.add(shift.getOpeningFloat());
-            collected = collected.add(shift.getCashCollectedTotal());
-            change = change.add(shift.getChangeGivenTotal());
+            if (shift.getStatus() != WaiterShift.Status.CLOSED) {
+                collected = collected.add(shift.getCashCollectedTotal());
+                change = change.add(shift.getChangeGivenTotal());
+            }
+            collected = collected.add(sum(cashPayments, Pago::getMontoRecibido));
+            change = change.add(sum(cashPayments, Pago::getVueltoEntregado));
             received = received.add(receivedCash);
             if (shift.getDifference() != null) {
                 difference = difference.add(shift.getDifference());

@@ -129,6 +129,9 @@
             }
 
             <div class="ticket-estado-badge">
+              @if (isDirectDispatch(item)) {
+                <span class="badge badge-direct-dispatch">🧊 Despacho directo</span>
+              }
               <span class="badge" [ngClass]="{
                 'badge-pendiente': item.estadoPreparacion === 'PENDIENTE',
                 'badge-preparando': item.estadoPreparacion === 'EN_PREPARACION',
@@ -143,6 +146,9 @@
           <div class="ticket-pie">
             @if (!puedeOperar()) {
               <div class="despachado-texto">En cola (solo lectura)</div>
+            } @else if (item.estadoPreparacion === 'PENDIENTE' && isDirectDispatch(item)) {
+              <button type="button" class="btn btn-kds-accion btn-exito" (click)="avanzarEstado(item)"
+                [disabled]="procesandoIds().has(item.id)">✓ Listo para recoger</button>
             } @else if (item.estadoPreparacion === 'PENDIENTE') {
               <button type="button" class="btn btn-kds-accion btn-aviso" (click)="avanzarEstado(item)" [disabled]="procesandoIds().has(item.id)">
                 ▶ Iniciar Preparación

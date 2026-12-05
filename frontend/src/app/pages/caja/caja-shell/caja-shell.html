@@ -2,12 +2,14 @@
   <a routerLink="/caja" routerLinkActive="activo" [routerLinkActiveOptions]="soloCobrar">
     <span aria-hidden="true">💵</span> Cobrar
   </a>
+  @if (!auth.esMesero()) {
   <a routerLink="/caja/comprobantes" routerLinkActive="activo">
     <span aria-hidden="true">🧾</span> Comprobantes
   </a>
   <a routerLink="/caja/turnos" routerLinkActive="activo">
     <span aria-hidden="true">📚</span> Turnos
   </a>
+  }
   @if (auth.esAdmin()) {
     <a routerLink="/caja/consolidated" routerLinkActive="activo">
       <span aria-hidden="true">🧮</span> Consolidado Multicaja

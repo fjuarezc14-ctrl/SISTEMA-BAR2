@@ -59,6 +59,7 @@ public class PedidoController {
 
     // 4. Cola FIFO en tiempo real para la pantalla KDS del Bartender
     @GetMapping("/barra/fifo")
+    @PreAuthorize("hasAnyRole('ADMIN', 'BARTENDER')")
     public ResponseEntity<List<DetallePedido>> obtenerColaBarraFifo() {
         return ResponseEntity.ok(pedidoService.obtenerColaBarraFifo());
     }
@@ -91,6 +92,7 @@ public class PedidoController {
 
     // 5. Registrar comanda (en mesa o venta rápida en barra)
     @PostMapping
+    @PreAuthorize("hasAnyRole('ADMIN', 'MESERO', 'CAJERO')")
     public ResponseEntity<Pedido> registrarComanda(
             @Valid @RequestBody CrearPedidoRequest req,
             Authentication authentication) {
@@ -113,6 +115,7 @@ public class PedidoController {
 
     // 7. Anulación de un ítem individual de la comanda (requiere PIN de Administrador)
     @PostMapping("/detalles/{detalleId}/anular")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MESERO', 'CAJERO')")
     public ResponseEntity<Void> anularItem(
             @PathVariable Integer detalleId,
             @Valid @RequestBody AnularItemRequest req,
@@ -123,6 +126,7 @@ public class PedidoController {
 
     // 8. Cancelación completa de la comanda y liberación de mesa (requiere PIN de Administrador)
     @PostMapping("/{id}/cancelar")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MESERO', 'CAJERO')")
     public ResponseEntity<Void> cancelarComandaCompleta(
             @PathVariable Integer id,
             @Valid @RequestBody AnularItemRequest req,

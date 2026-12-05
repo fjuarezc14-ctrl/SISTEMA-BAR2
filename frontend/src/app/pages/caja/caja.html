@@ -4,10 +4,10 @@
     <div>
       <h2>Punto de Venta y Control de Caja</h2>
       <p class="caja-subtitulo">
-        @if (cajaAbierta() && turno(); as t) {
-          Turno #{{ t.id }} abierto desde las {{ t.fechaApertura | date:'HH:mm' }} · {{ t.usuario.nombreCompleto || t.usuario.username }}
-        } @else if (supervisingShift() && turno(); as t) {
-          Supervisando el turno #{{ t.id }} de {{ t.usuario.nombreCompleto || t.usuario.username }}
+        @if (physicalShiftOpen() && turno(); as t) {
+          Caja física en operación desde las {{ t.fechaApertura | date:'HH:mm' }}
+        } @else if (auth.esAdmin() || auth.esMesero()) {
+          Cobro directo · {{ auth.esAdmin() ? 'Puedes cobrar desde aquí' : 'Mesas a tu cargo' }}
         } @else {
           Abre un turno para empezar a cobrar
         }
@@ -21,12 +21,14 @@
           <strong>{{ cr.code }}</strong> · {{ cr.name }}
         </span>
       }
-      @if (cajaAbierta()) {
+      @if (physicalShiftOpen()) {
         <span class="pulso-en-vivo" title="Cuentas y ventas se sincronizan solas cada 10 segundos">● En Vivo (10s)</span>
         <span class="badge badge-libre">● Turno Abierto</span>
         <button type="button" class="btn btn-peligro btn-sm" (click)="abrirCierre()">
           🔒 Cerrar Turno (Arqueo Ciego)
         </button>
+      } @else if (auth.esMesero()) {
+        <a class="btn-secundario" routerLink="/mi-turno">Mi turno</a>
       } @else {
         <span class="badge badge-ocupada">● Caja Cerrada</span>
         <button type="button" class="btn btn-exito btn-sm" (click)="openShiftModal()">
@@ -37,7 +39,7 @@
   </div>
 
   <!-- Resumen de Balance del Turno -->
-  <app-qr-orders-panel mode="CASHIER" [cashShiftOpen]="cajaAbierta()" (updated)="onQrUpdated()" />
+  <app-qr-orders-panel [mode]="auth.esMesero() ? 'WAITER' : 'CASHIER'" [cashShiftOpen]="physicalShiftOpen() || auth.esAdmin()" (updated)="onQrUpdated()" />
 
   @if (auth.esAdmin() || auth.esCajero()) {
     <button type="button" class="btn-secundario" aria-controls="rendiciones-mozos"
@@ -46,7 +48,7 @@
       Rendiciones de mozos
     </button>
     @if (showWaiterHandovers()) {
-      <app-waiter-handovers-panel id="rendiciones-mozos" [canReceive]="cajaAbierta()"
+      <app-waiter-handovers-panel id="rendiciones-mozos" [canReceive]="physicalShiftOpen()"
           (received)="onQrUpdated()" />
     }
   }
@@ -98,16 +100,16 @@
   @if (!cajaAbierta()) {
     <div class="caja-bloqueada-banner">
       <span class="icono-bloqueo">🔒</span>
-      @if (supervisingShift()) {
-        <h3>No tienes un turno propio abierto</h3>
-        <p>Estás viendo el turno de otro cajero en modo supervisión. Para cobrar, abre tu propio turno en una caja libre.</p>
+      @if (cargando()) {
+        <p role="status">Consultando tu turno…</p>
+      } @else if (auth.esMesero()) {
+        <h3>Abre tu turno personal para cobrar</h3>
+        <a class="btn btn-exito" routerLink="/mi-turno">Abrir mi turno</a>
       } @else {
-        <h3>No tienes un turno de caja abierto</h3>
-        <p>Elige una caja libre y registra el fondo inicial en sencillo para empezar a cobrar.</p>
+        <h3>Abre tu turno de caja</h3>
+        <p>Elige la caja física que vas a operar.</p>
+        <button type="button" class="btn btn-exito" (click)="openShiftModal()">Abrir caja</button>
       }
-      <button type="button" class="btn btn-exito" (click)="openShiftModal()">
-        Abrir Caja Ahora
-      </button>
     </div>
   } @else {
     <!-- Selector de modo del punto de venta -->
@@ -116,10 +118,12 @@
               [attr.aria-selected]="modoPos() === 'CUENTA'" (click)="cambiarModo('CUENTA')">
         🪑 Cobrar Mesa / Comanda
       </button>
+      @if (!auth.esMesero()) {
       <button type="button" role="tab" class="modo-pos-btn" [class.activo]="modoPos() === 'MOSTRADOR'"
               [attr.aria-selected]="modoPos() === 'MOSTRADOR'" (click)="cambiarModo('MOSTRADOR')">
         ⚡ Venta Directa en Mostrador
       </button>
+      }
     </div>
 
     <!-- ZONA OPERATIVA POS -->

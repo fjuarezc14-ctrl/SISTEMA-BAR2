@@ -27,6 +27,8 @@ public interface WaiterShiftRepository extends JpaRepository<WaiterShift, Intege
 
     List<WaiterShift> findByStatusOrderByClosedAtAscIdAsc(WaiterShift.Status status);
 
+    Optional<WaiterShift> findByPaymentShiftId(Integer paymentShiftId);
+
     Optional<WaiterShift> findByWaiterIdAndStatus(Integer waiterId, WaiterShift.Status status);
 
     Optional<WaiterShift> findFirstByWaiterIdOrderByOpenedAtDescIdDesc(Integer waiterId);

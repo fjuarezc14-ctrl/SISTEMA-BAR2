@@ -98,7 +98,8 @@ public class ConsolidatedSummaryService {
         List<WaiterCash> cashOnHand = waiterShifts.findByStatuses(
                 List.of(WaiterShift.Status.OPEN, WaiterShift.Status.PENDING_HANDOVER)).stream()
                 .map(s -> new WaiterCash(s.getId(), s.getWaiter().getNombreCompleto(), s.getStatus().name(),
-                        PaymentTotals.scale(s.getCountedCash() == null ? s.availableCash() : s.getCountedCash())))
+                        PaymentTotals.scale(s.getCountedCash() == null ? s.availableCash().add(s.getPaymentShift() == null
+                                ? BigDecimal.ZERO : s.getPaymentShift().getTotalEfectivoSistema()) : s.getCountedCash())))
                 .toList();
         List<ReceivedHandover> received = handovers.findReceivedBetween(
                         start.atStartOfDay(), end.plusDays(1).atStartOfDay(), null).stream()

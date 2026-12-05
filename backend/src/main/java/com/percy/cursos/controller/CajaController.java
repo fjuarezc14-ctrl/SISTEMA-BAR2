@@ -45,6 +45,7 @@ public class CajaController {
     // 1. Turno activo del operador (el Administrador sin turno propio ve el último turno abierto del local)
     // Arqueo ciego: solo el Administrador ve los totales del sistema mientras el turno está abierto
     @GetMapping("/turno-actual")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'HOST')")
     public ResponseEntity<TurnoCaja> obtenerTurnoActual(Authentication authentication) {
         TurnoCaja turno = turnoCajaService.obtenerTurnoActual(usuarioActual(authentication), esAdmin(authentication));
         return ResponseEntity.ok(vistaSegunRol(turno, authentication));

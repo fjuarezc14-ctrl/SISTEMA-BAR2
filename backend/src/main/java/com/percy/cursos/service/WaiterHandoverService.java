@@ -89,7 +89,11 @@ public class WaiterHandoverService {
         if (shift.getStatus() != WaiterShift.Status.OPEN) {
             throw new ConflictException("Solo se puede forzar el cierre de un turno abierto.");
         }
-        if (shift.availableCash().signum() != 0
+        var ledger = shift.getPaymentShift();
+        boolean hasPersonalSales = ledger != null && (
+                ledger.getTotalEfectivoSistema().signum() != 0 || ledger.getTotalYapeSistema().signum() != 0
+                        || ledger.getTotalTarjetaSistema().signum() != 0);
+        if (hasPersonalSales || shift.availableCash().signum() != 0
                 || !payments.findByWaiterShiftIdOrderByCollectedAtDescIdDesc(id).isEmpty()
                 || payments.existsByTableSessionAssignedWaiterIdAndStatusIn(shift.getWaiter().getId(),
                         List.of(QrPaymentStatus.PENDING_WAITER_CASH, QrPaymentStatus.PENDING_DIGITAL_VERIFY))) {

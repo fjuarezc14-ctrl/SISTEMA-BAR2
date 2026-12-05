@@ -35,6 +35,7 @@ public class CashRegisterBootstrapService {
     /** Caja a la que se migran turnos y ventas anteriores a Multicaja. */
     public static final String DEFAULT_REGISTER_CODE = "CAJA-01";
     public static final String DOOR_REGISTER_CODE = "CAJA-PUERTA";
+    public static final String PERSONAL_REGISTER_CODE = "COBRO-DIRECTO";
     public static final String DIGITAL_REGISTER_CODE = "CAJA-DIGITAL";
 
     private record DefaultRegister(String code, String name, String location, boolean virtualChannel) {}
@@ -43,6 +44,7 @@ public class CashRegisterBootstrapService {
             new DefaultRegister(DEFAULT_REGISTER_CODE, "Caja Principal", "Salón principal", false),
             new DefaultRegister("CAJA-02", "Caja Barra", "Barra", false),
             new DefaultRegister(DOOR_REGISTER_CODE, "Caja Puerta / Entradas", "Ingreso", false),
+            new DefaultRegister(PERSONAL_REGISTER_CODE, "Cobros directos", "Turnos personales", true),
             new DefaultRegister(DIGITAL_REGISTER_CODE, "Canal Digital QR", "Kiosco QR (virtual)", true));
 
     private final CashRegisterRepository cashRegisterRepository;

@@ -5,6 +5,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.List;
 import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.dto.AnularItemRequest;
 import com.percy.cursos.dto.CobrarVentaRequest;
@@ -53,6 +54,7 @@ public class VentaService {
     private final BarEventRepository barEventRepository;
     private final QrOrderPaymentRepository qrOrderPaymentRepository;
     private final ReceiptSeriesCounterService receiptSeriesCounterService;
+    private final WaiterShiftService waiterShifts;
 
     public VentaService(
             VentaRepository ventaRepository,
@@ -67,7 +69,8 @@ public class VentaService {
             TicketTierRepository ticketTierRepository,
             BarEventRepository barEventRepository,
             QrOrderPaymentRepository qrOrderPaymentRepository,
-            ReceiptSeriesCounterService receiptSeriesCounterService) {
+            ReceiptSeriesCounterService receiptSeriesCounterService, WaiterShiftService waiterShifts) {
+        this.waiterShifts = waiterShifts;
         this.ventaRepository = ventaRepository;
         this.pedidoRepository = pedidoRepository;
         this.pedidoService = pedidoService;
@@ -94,25 +97,34 @@ public class VentaService {
                 .orElseThrow(() -> new ResourceNotFoundException("Venta no encontrada con ID: " + id));
     }
 
-    public Pedido obtenerPreCuentaPorMesa(Integer mesaId) {
+    public Pedido obtenerPreCuentaPorMesa(Integer mesaId, Usuario operator) {
         Pedido pedido = pedidoService.obtenerComandaActivaPorMesa(mesaId);
+        requireOwnTable(pedido, operator);
         // Pasa automáticamente la mesa al estado amarillo PIDIENDO_CUENTA
         mesaService.solicitarCuenta(mesaId);
         return pedido;
     }
 
+    private void requireOwnTable(Pedido order, Usuario operator) {
+        if ("ROLE_MESERO".equals(operator.getRol()) && (order.getMesa() == null || order.getUsuario() == null
+                || !operator.getId().equals(order.getUsuario().getId()))) {
+            throw new AccessDeniedException("Solo puedes cobrar mesas que atiendes.");
+        }
+    }
+
     public Venta cobrarCuenta(CobrarVentaRequest req, Usuario cajero) {
         // 1. Multicaja: el cobro se registra en el turno abierto del operador que lo ejecuta (arqueo ciego individual)
-        TurnoCaja turnoActual = turnoCajaService.requireOpenShiftForOperator(cajero);
+        TurnoCaja turnoActual = waiterShifts.paymentShift(cajero);
 
         Pedido pedido = null;
         BigDecimal totalAdeudado;
 
         // 2. Determinar si es cobro de comanda de mesa o venta rápida en barra
         if (req.getPedidoId() != null) {
-            pedido = pedidoRepository.findById(req.getPedidoId())
+            pedido = pedidoRepository.findForCheckout(req.getPedidoId())
                     .orElseThrow(() -> new ResourceNotFoundException("Pedido no encontrado con ID: " + req.getPedidoId()));
 
+            requireOwnTable(pedido, cajero);
             if ("QR_TABLE".equalsIgnoreCase(pedido.getOrderSource())) {
                 throw new ConflictException("Las órdenes QR en mesa deben verificarse o liquidarse desde el panel de Órdenes QR");
             }
@@ -127,6 +139,9 @@ public class VentaService {
             }
             totalAdeudado = pedido.getTotalAcumulado();
         } else {
+            if ("ROLE_MESERO".equals(cajero.getRol())) {
+                throw new AccessDeniedException("Selecciona una de tus mesas para cobrar.");
+            }
             // Venta rápida directa en barra sin mesa
             if (req.getItemsDirectos() == null || req.getItemsDirectos().isEmpty()) {
                 throw new ConflictException("Debe seleccionar al menos un producto para la venta rápida en barra");

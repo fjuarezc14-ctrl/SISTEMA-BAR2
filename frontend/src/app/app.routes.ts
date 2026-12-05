@@ -46,10 +46,11 @@ export const routes: Routes = [
   { path: 'mesas', component: Mesas, canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])] },
   { path: 'comandas', component: Comandas, canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])] },
   {
-    path: 'mozo/turno',
-    canActivate: [roleGuard(['ROLE_MESERO'])],
+    path: 'mi-turno',
+    canActivate: [roleGuard(['ROLE_MESERO', 'ROLE_ADMIN'])],
     loadComponent: () => import('./pages/waiter-shift/waiter-shift').then(m => m.WaiterShiftPage),
   },
+  { path: 'mozo/turno', redirectTo: 'mi-turno', pathMatch: 'full' },
   { path: 'barra', component: Barra, canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_BARTENDER'])] },
   {
     path: 'puerta',
@@ -60,11 +61,11 @@ export const routes: Routes = [
   {
     path: 'caja',
     component: CajaShell,
-    canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])],
+    canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO', 'ROLE_MESERO'])],
     children: [
       { path: '', loadComponent: () => import('./pages/caja/caja').then((m) => m.Caja) },
-      { path: 'comprobantes', component: CajaComprobantes },
-      { path: 'turnos', component: CajaTurnos },
+      { path: 'comprobantes', canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])], component: CajaComprobantes },
+      { path: 'turnos', canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])], component: CajaTurnos },
       // Consolidado Multicaja: solo Administrador (el cajero no ve montos de otras cajas)
       {
         path: 'consolidated',

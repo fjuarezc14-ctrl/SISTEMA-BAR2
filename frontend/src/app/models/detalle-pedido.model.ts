@@ -18,6 +18,7 @@ export interface AnularItemRequest {
 }
 
 export interface DetallePedido {
+  requiresPreparation?: boolean | null;
   id: number;
   producto: Producto;
   cantidad: number;

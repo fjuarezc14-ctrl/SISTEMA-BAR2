@@ -12,10 +12,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
-import java.util.concurrent.Callable;
-import java.util.concurrent.CyclicBarrier;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
 import org.hamcrest.Matchers;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -34,13 +30,9 @@ import com.percy.cursos.model.Mesa;
 import com.percy.cursos.model.Producto;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.model.QrOrderPayment;
-import com.percy.cursos.model.QrPaymentStatus;
 import com.percy.cursos.model.ReceiptSeriesCounter;
 import com.percy.cursos.repository.MesaRepository;
-import com.percy.cursos.repository.QrOrderPaymentRepository;
-import com.percy.cursos.repository.ReceiptSeriesCounterRepository;
 import com.percy.cursos.repository.VentaRepository;
-import com.percy.cursos.repository.WaiterHandoverRepository;
 import com.percy.cursos.repository.ProductoRepository;
 import com.percy.cursos.repository.UsuarioRepository;
 
@@ -71,16 +63,7 @@ class KioskQrAndTableSessionIntegrationTest {
     private PasswordEncoder passwordEncoder;
 
     @Autowired
-    private QrOrderPaymentRepository qrPayments;
-
-    @Autowired
-    private WaiterHandoverRepository handovers;
-
-    @Autowired
     private VentaRepository sales;
-
-    @Autowired
-    private ReceiptSeriesCounterRepository receiptCounters;
 
     private final ObjectMapper mapper = new ObjectMapper().findAndRegisterModules();
     private String adminToken;
@@ -273,171 +256,52 @@ class KioskQrAndTableSessionIntegrationTest {
     }
 
     @Test
-    @DisplayName("Turno de mozo y rendición atómica con arqueo de caja")
-    void waiterCashHandoverIsAtomicAndReceivedOnce() throws Exception {
-        Mesa mesa = createFreeTestTable("QR-T2-" + UUID.randomUUID().toString().substring(0, 6));
-        Producto producto = productoRepository.findByDisponibleTrue().stream()
-                .filter(p -> p.getStockActual() != null && p.getStockActual() >= 5)
-                .findFirst()
-                .orElseThrow();
-
-        // Pedido CASH desde QR
-        String cashOrderJson = "{\"items\":[{\"productId\":" + producto.getId() + ",\"quantity\":1}],"
-                + "\"paymentMode\":\"CASH\",\"cashReceived\":"
-                + producto.getPrecioVenta().add(BigDecimal.TEN) + "}";
-        String createdBody = mvc.perform(multipart("/api/v1/public/kiosk/" + mesa.getQrToken() + "/orders")
-                        .file(new MockMultipartFile("order", "", "application/json", cashOrderJson.getBytes())))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.paymentStatus").value("PENDING_WAITER_CASH"))
-                .andReturn().getResponse().getContentAsString();
-        JsonNode created = mapper.readTree(createdBody);
-        int orderId = created.get("orderId").asInt();
-        int sessionId = created.get("sessionId").asInt();
-
-        // Buscar qrPaymentId
-        int qrPaymentId = findQrPaymentId(orderId);
-
-        String collectUrl = "/api/v1/qr-orders/" + qrPaymentId + "/collect-cash";
-        mvc.perform(post(collectUrl).header("Authorization", "Bearer " + waiter1Token))
+    @DisplayName("El mozo cobra una orden QR y cierra su turno sin caja física")
+    void waiterCanChargeQrAndCloseWithoutCashier() throws Exception {
+        Mesa mesa = createFreeTestTable("QR-DIRECT-" + UUID.randomUUID().toString().substring(0, 6));
+        Producto reference = productoRepository.findByDisponibleTrue().stream().findFirst().orElseThrow();
+        Producto product = productoRepository.save(new Producto(reference.getCategoria(),
+                "Bebida embotellada QR " + UUID.randomUUID(), BigDecimal.valueOf(12),
+                BigDecimal.valueOf(4), 10, 2, false));
+        String orderJson = "{\"items\":[{\"productId\":" + product.getId() + ",\"quantity\":1}],"
+                + "\"paymentMode\":\"CASH\",\"cashReceived\":20}";
+        String body = mvc.perform(multipart("/api/v1/public/kiosk/" + mesa.getQrToken() + "/orders")
+                        .file(new MockMultipartFile("order", "", "application/json", orderJson.getBytes())))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int orderId = mapper.readTree(body).path("orderId").asInt();
+        String collect = "/api/v1/qr-orders/" + findQrPaymentId(orderId) + "/collect-cash";
+        mvc.perform(post(collect).header("Authorization", "Bearer " + waiter1Token))
                 .andExpect(status().isConflict());
+        String shiftBody = mvc.perform(post("/api/v1/waiter-shifts/open")
+                        .header("Authorization", "Bearer " + waiter1Token)
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"openingFloat\":10}"))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
+        int shiftId = mapper.readTree(shiftBody).path("id").asInt();
 
-        String openUrl = "/api/v1/waiter-shifts/open";
-        String opened = mvc.perform(post(openUrl).header("Authorization", "Bearer " + waiter1Token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.openingFloat").value(0))
-                .andReturn().getResponse().getContentAsString();
-        int shiftId = mapper.readTree(opened).get("id").asInt();
-        String shiftUrl = "/api/v1/waiter-shifts/" + shiftId;
-
-        mvc.perform(post(openUrl).header("Authorization", "Bearer " + waiter1Token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isConflict());
-        mvc.perform(post(collectUrl).header("Authorization", "Bearer " + waiter1Token))
-                .andExpect(status().isConflict());
-
-        String openedCashierShift = mvc.perform(post("/api/v1/caja/abrir")
-                        .header("Authorization", "Bearer " + cashierToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"fondoInicial\":100.00}"))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        int cashierShiftId = mapper.readTree(openedCashierShift).get("id").asInt();
-
-        mvc.perform(post(shiftUrl + "/float").header("Authorization", "Bearer " + cashierToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{\"openingFloat\":10.00}"))
-                .andExpect(status().isNoContent());
-        mvc.perform(post(collectUrl).header("Authorization", "Bearer " + waiter1Token))
+        mvc.perform(post(collect).header("Authorization", "Bearer " + waiter1Token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.paymentStatus").value("COLLECTED_BY_WAITER"))
-                .andExpect(jsonPath("$.orderStatus").value("PENDIENTE"));
-
+                .andExpect(jsonPath("$.paymentStatus").value("VERIFIED_AND_SETTLED"))
+                .andExpect(jsonPath("$.orderStatus").value("PAGADO"));
+        mvc.perform(post(collect).header("Authorization", "Bearer " + waiter1Token))
+                .andExpect(status().isConflict());
         mvc.perform(get("/api/v1/waiter-shifts/me").header("Authorization", "Bearer " + waiter1Token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.shift.id").value(shiftId))
-                .andExpect(jsonPath("$.shift.expectedCash").doesNotExist())
-                .andExpect(jsonPath("$.shift.difference").doesNotExist())
-                .andExpect(jsonPath("$.orders[0].orderId").value(orderId));
+                .andExpect(jsonPath("$.sales.count").value(1))
+                .andExpect(jsonPath("$.sales.byMethod.EFECTIVO").value(12));
         mvc.perform(get("/api/v1/waiter-shifts/me").header("Authorization", "Bearer " + waiter2Token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.shift").doesNotExist())
-                .andExpect(jsonPath("$.orders").isEmpty());
+                .andExpect(jsonPath("$.sales.count").value(0));
 
-        String secondOrder = mvc.perform(multipart("/api/v1/public/kiosk/" + mesa.getQrToken() + "/orders")
-                        .file(new MockMultipartFile("order", "", "application/json", cashOrderJson.getBytes())))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        int secondQrId = findQrPaymentId(mapper.readTree(secondOrder).get("orderId").asInt());
-        mvc.perform(post("/api/v1/qr-orders/" + secondQrId + "/collect-cash")
-                        .header("Authorization", "Bearer " + waiter1Token))
-                .andExpect(status().isOk());
-
-        BigDecimal salesCash = producto.getPrecioVenta().multiply(BigDecimal.valueOf(2));
-        String count = "{\"countedCash\":30.00,\"denominations\":{\"10\":3}}";
-        mvc.perform(post(shiftUrl + "/close").header("Authorization", "Bearer " + waiter2Token)
+        String close = "/api/v1/waiter-shifts/" + shiftId + "/close";
+        String count = "{\"countedCash\":22,\"denominations\":{\"20\":1,\"2\":1}}";
+        mvc.perform(post(close).header("Authorization", "Bearer " + waiter2Token)
                         .contentType(MediaType.APPLICATION_JSON).content(count))
                 .andExpect(status().isForbidden());
-        mvc.perform(post(shiftUrl + "/close").header("Authorization", "Bearer " + waiter1Token)
+        mvc.perform(post(close).header("Authorization", "Bearer " + waiter1Token)
                         .contentType(MediaType.APPLICATION_JSON).content(count))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PENDING_HANDOVER"))
-                .andExpect(jsonPath("$.difference").value(BigDecimal.valueOf(20).subtract(salesCash).doubleValue()));
-
-        mvc.perform(post("/api/v1/qr-orders/" + qrPaymentId + "/settle-cash")
-                        .header("Authorization", "Bearer " + cashierToken))
-                .andExpect(status().isConflict());
-        String pendingUrl = "/api/v1/waiter-shifts/pending-handover";
-        mvc.perform(get(pendingUrl).header("Authorization", "Bearer " + cashierToken))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$[*].id", Matchers.hasItem(shiftId)));
-        mvc.perform(get(pendingUrl).header("Authorization", "Bearer " + waiter2Token))
-                .andExpect(status().isForbidden());
-
-        String receiveUrl = shiftUrl + "/receive";
-        mvc.perform(post(receiveUrl).header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isConflict());
-
-        // La segunda orden se liquida primero. Se invalida la primera para probar la reversión del lote.
-        long handoversBefore = handovers.count();
-        long salesBefore = sales.count();
-        var ticketCounterBefore = receiptCounters.findById("T001").map(ReceiptSeriesCounter::getLastNumber);
-        QrOrderPayment first = qrPayments.findById(qrPaymentId).orElseThrow();
-        BigDecimal originalAmount = first.getCashAmount();
-        first.setCashAmount(originalAmount.add(BigDecimal.ONE));
-        qrPayments.save(first);
-        mvc.perform(post(receiveUrl).header("Authorization", "Bearer " + cashierToken)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isConflict());
-        assertEquals(handoversBefore, handovers.count());
-        assertEquals(salesBefore, sales.count());
-        assertEquals(ticketCounterBefore, receiptCounters.findById("T001").map(ReceiptSeriesCounter::getLastNumber));
-        assertEquals(QrPaymentStatus.COLLECTED_BY_WAITER, qrPayments.findById(secondQrId).orElseThrow().getStatus());
-        mvc.perform(get(pendingUrl).header("Authorization", "Bearer " + cashierToken))
-                .andExpect(jsonPath("$[*].id", Matchers.hasItem(shiftId)));
-        QrOrderPayment corrected = qrPayments.findById(qrPaymentId).orElseThrow();
-        corrected.setCashAmount(originalAmount);
-        qrPayments.save(corrected);
-
-        CyclicBarrier start = new CyclicBarrier(2);
-        Callable<Integer> receive = () -> {
-            start.await(5, TimeUnit.SECONDS);
-            return mvc.perform(post(receiveUrl).header("Authorization", "Bearer " + cashierToken)
-                            .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                    .andReturn().getResponse().getStatus();
-        };
-        try (var executor = Executors.newFixedThreadPool(2)) {
-            var left = executor.submit(receive);
-            var right = executor.submit(receive);
-            assertEquals(List.of(200, 409), List.of(left.get(15, TimeUnit.SECONDS),
-                    right.get(15, TimeUnit.SECONDS)).stream().sorted().toList());
-        }
-        assertEquals(handoversBefore + 1, handovers.count());
-        assertEquals(salesBefore + 2, sales.count());
-        assertEquals(QrPaymentStatus.VERIFIED_AND_SETTLED, qrPayments.findById(qrPaymentId).orElseThrow().getStatus());
-        assertEquals(QrPaymentStatus.VERIFIED_AND_SETTLED, qrPayments.findById(secondQrId).orElseThrow().getStatus());
-
-        mvc.perform(post("/api/v1/caja/cerrar")
-                        .header("Authorization", "Bearer " + cashierToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"shiftId\":" + cashierShiftId + ",\"forzarCierre\":true,\"conteoEfectivoCiego\":120.00}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.diferencia").value(0));
-
-        String reopened = mvc.perform(post(openUrl).header("Authorization", "Bearer " + waiter1Token)
-                        .contentType(MediaType.APPLICATION_JSON).content("{}"))
-                .andExpect(status().isCreated())
-                .andReturn().getResponse().getContentAsString();
-        int emptyShiftId = mapper.readTree(reopened).get("id").asInt();
-        String forceUrl = "/api/v1/waiter-shifts/" + emptyShiftId + "/force-close";
-        String forceBody = mapper.createObjectNode().put("reason", "Turno abierto por error")
-                .put("adminPin", usuarioRepository.findByUsername("admin").orElseThrow().getPin()).toString();
-        mvc.perform(post(forceUrl).header("Authorization", "Bearer " + cashierToken)
-                        .contentType(MediaType.APPLICATION_JSON).content(forceBody))
-                .andExpect(status().isForbidden());
-        mvc.perform(post(forceUrl).header("Authorization", "Bearer " + adminToken)
-                        .contentType(MediaType.APPLICATION_JSON).content(forceBody))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("FORCE_CLOSED"));
+                .andExpect(jsonPath("$.status").value("CLOSED"))
+                .andExpect(jsonPath("$.difference").value(0));
     }
 
     @Test

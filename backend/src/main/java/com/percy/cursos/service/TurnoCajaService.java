@@ -127,6 +127,12 @@ public class TurnoCajaService {
                 });
     }
 
+    public TurnoCaja openPersonalPaymentShift(Usuario operator, BigDecimal openingFloat) {
+        CashRegister register = cashRegisterRepository.findByCode(CashRegisterBootstrapService.PERSONAL_REGISTER_CODE)
+                .orElseThrow(() -> new ResourceNotFoundException("El canal de cobros directos no está configurado."));
+        return turnoCajaRepository.save(new TurnoCaja(operator, register, openingFloat));
+    }
+
     /** Turno abierto del operador o 409 si no tiene uno (requisito para cobrar). */
     @Transactional(readOnly = true)
     public TurnoCaja requireOpenShiftForOperator(Usuario operator) {
@@ -296,6 +302,10 @@ public class TurnoCajaService {
 
     public TurnoCaja cerrarTurnoConArqueoCiego(Usuario operator, boolean isAdmin, CierreCajaRequest req) {
         TurnoCaja turno = resolveShiftToClose(operator, isAdmin, req.getShiftId());
+        if (turno.getCashRegister() != null
+                && CashRegisterBootstrapService.PERSONAL_REGISTER_CODE.equals(turno.getCashRegister().getCode())) {
+            throw new ConflictException("Cierra el turno personal desde Mi turno.");
+        }
 
         // Candado de cuentas pendientes: solo aplica al cerrar la última caja física abierta,
         // porque mientras otra caja siga operando las cuentas aún pueden cobrarse allí

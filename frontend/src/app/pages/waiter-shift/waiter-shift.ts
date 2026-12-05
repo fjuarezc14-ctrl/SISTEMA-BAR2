@@ -1,3 +1,5 @@
+import { EditableNumber } from '../../directives/editable-number';
+import { FormsModule } from '@angular/forms';
 import { CurrencyPipe, DatePipe } from '@angular/common';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
@@ -8,7 +10,7 @@ import { WaiterShiftService, WaiterShiftView } from '../../services/waiter-shift
 
 @Component({
   selector: 'app-waiter-shift',
-  imports: [CurrencyPipe, DatePipe, RouterLink, CashDenominationCounter],
+  imports: [EditableNumber, FormsModule, CurrencyPipe, DatePipe, RouterLink, CashDenominationCounter],
   templateUrl: './waiter-shift.html',
   styles: `
     :host { display: block; max-width: 48rem; margin-inline: auto; }
@@ -33,6 +35,11 @@ export class WaiterShiftPage implements OnInit {
   readonly loading = signal(false);
   readonly saving = signal(false);
   readonly counting = signal(false);
+  readonly openingFloat = signal<number | null>(null);
+  readonly methods = [
+    { code: 'EFECTIVO', label: 'Efectivo' }, { code: 'YAPE', label: 'Yape' },
+    { code: 'PLIN', label: 'Plin' }, { code: 'TARJETA', label: 'Tarjeta' },
+  ];
   readonly denominations = signal<Record<string, number>>({});
   readonly counted = computed(() => countCash(this.denominations()));
 
@@ -56,11 +63,17 @@ export class WaiterShiftPage implements OnInit {
   }
 
   open(): void {
-    if (this.saving() || this.loading() || this.view()?.shift?.status === 'OPEN') return;
+    if (this.saving() || this.loading() || ['OPEN', 'PENDING_HANDOVER'].includes(this.view()?.shift?.status ?? '')) return;
+    const amount = this.openingFloat() ?? 0;
+    if (!Number.isFinite(amount) || amount < 0 || amount > 99999999.99 || Math.abs(amount * 100 - Math.round(amount * 100)) > 0.00001) {
+      this.notifications.mostrar('Ingresa un fondo válido con hasta dos decimales.', 'error');
+      return;
+    }
     this.saving.set(true);
-    this.service.open().subscribe({
+    this.service.open(amount).subscribe({
       next: shift => {
-        this.view.set({ shift, orders: [] });
+        this.view.set({ shift, orders: [], sales: { count: 0, total: 0, byMethod: {} } });
+        this.openingFloat.set(null);
         this.saving.set(false);
         this.notifications.mostrar('Turno abierto.', 'exito');
       },
@@ -79,7 +92,7 @@ export class WaiterShiftPage implements OnInit {
 
   close(): void {
     const shift = this.view()?.shift;
-    if (!shift || this.saving() || this.loading() || shift.status !== 'OPEN' || !this.counting()) return;
+    if (!shift || this.saving() || this.loading() || !['OPEN', 'PENDING_HANDOVER'].includes(shift.status) || !this.counting()) return;
     if (this.counted() > 99999999.99) {
       this.notifications.mostrar('El conteo supera el máximo permitido.', 'error');
       return;
@@ -87,15 +100,15 @@ export class WaiterShiftPage implements OnInit {
     this.saving.set(true);
     this.service.close(shift.id, this.counted(), this.denominations()).subscribe({
       next: closed => {
-        this.view.update(view => ({ shift: closed, orders: view?.orders ?? [] }));
+        this.view.update(view => ({ shift: closed, orders: view?.orders ?? [], sales: view?.sales ?? { count: 0, total: 0, byMethod: {} } }));
         this.saving.set(false);
         this.counting.set(false);
-        this.notifications.mostrar('Arqueo registrado. Entrega el efectivo contado en caja.', 'exito');
+        this.notifications.mostrar('Turno cerrado y arqueo guardado.', 'exito');
         this.refresh();
       },
       error: error => {
         this.saving.set(false);
-        this.showError(error, 'No se pudo rendir el turno.');
+        this.showError(error, 'No se pudo cerrar el turno.');
       },
     });
   }

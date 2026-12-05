@@ -23,6 +23,7 @@ import { MesaService } from '../../services/mesa.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { PedidoService } from '../../services/pedido.service';
 import { ProductoService } from '../../services/producto.service';
+import { WaiterShiftService } from '../../services/waiter-shift.service';
 import { VentaService } from '../../services/venta.service';
 
 type MetodoCaja = 'EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA' | 'MIXTO';
@@ -54,6 +55,7 @@ const PATRON_RUC = /^(10|15|17|20)\d{9}$/;
 export class Caja implements OnInit, OnDestroy {
   protected auth = inject(AuthService);
   private cajaService = inject(CajaService);
+  private waiterShiftService = inject(WaiterShiftService);
   private cashRegisterService = inject(CashRegisterService);
   private ventaService = inject(VentaService);
   private mesaService = inject(MesaService);
@@ -70,13 +72,10 @@ export class Caja implements OnInit, OnDestroy {
     const t = this.turno();
     return !!t && t.usuario?.username === this.auth.sesion()?.username;
   });
-  // Solo se puede cobrar sobre el turno propio abierto
-  cajaAbierta = computed(() => {
-    const turno = this.turno();
-    return turno?.estado === 'ABIERTO' && this.isOwnShift() && !turno.cashRegister?.virtualChannel;
-  });
-  // Admin viendo el turno abierto de otro cajero
-  supervisingShift = computed(() => this.turno()?.estado === 'ABIERTO' && !this.isOwnShift());
+  physicalShiftOpen = computed(() => this.turno()?.estado === 'ABIERTO' && this.isOwnShift()
+    && !this.turno()?.cashRegister?.virtualChannel);
+  private readonly personalShiftOpen = signal(false);
+  cajaAbierta = computed(() => this.auth.esAdmin() || this.physicalShiftOpen() || this.personalShiftOpen());
   cargando = signal<boolean>(false);
   showWaiterHandovers = signal(false);
 
@@ -371,34 +370,56 @@ export class Caja implements OnInit, OnDestroy {
   // Consulta si hay sesión de caja abierta
   verificarTurnoCaja(openShiftRequested = false): void {
     this.cargando.set(true);
+    if (this.auth.esMesero()) {
+      this.waiterShiftService.current().subscribe({
+        next: ({ shift }) => {
+          this.personalShiftOpen.set(shift?.status === 'OPEN');
+          this.cargando.set(false);
+          this.selectPendingTable();
+        },
+        error: error => {
+          this.personalShiftOpen.set(false);
+          this.cargando.set(false);
+          const message = extraerErrorApi(error, 'No se pudo consultar tu turno personal.');
+          if (message) this.notif.mostrar(message, 'error');
+        },
+      });
+      return;
+    }
     this.cajaService.obtenerTurnoActual().subscribe({
       next: (t) => {
-        this.turno.set(t);
+        this.turno.set(t.usuario?.username === this.auth.sesion()?.username ? t : null);
         this.cargando.set(false);
-        if (openShiftRequested && !this.cajaAbierta()) this.openShiftModal();
-        if (this.mesaIdPendiente !== null && this.cajaAbierta()) {
-          this.seleccionar('M:' + this.mesaIdPendiente);
-          this.mesaIdPendiente = null;
-        }
+        if (openShiftRequested && !this.physicalShiftOpen()) this.openShiftModal();
+        this.selectPendingTable();
       },
-      error: (error) => {
+      error: error => {
         this.turno.set(null);
         this.cargando.set(false);
         if (openShiftRequested && error?.status === 404) this.openShiftModal();
+        this.selectPendingTable();
       },
     });
   }
 
   // Mesas con comanda POS activa y ventas rápidas pendientes de cobro
+  private selectPendingTable(): void {
+    if (this.mesaIdPendiente === null || !this.cajaAbierta()) return;
+    this.seleccionar('M:' + this.mesaIdPendiente);
+    this.mesaIdPendiente = null;
+  }
+
   cargarCuentas(): void {
     this.mesaService.listarTodas().subscribe({
       next: (m) => this.mesas.set(m),
       error: () => {},
     });
     this.pedidoService.listarActivosEnMesas().subscribe({
-      next: (p) => this.pedidosMesas.set(p),
+      next: (orders) => this.pedidosMesas.set(this.auth.esMesero()
+          ? orders.filter(order => order.usuario?.username === this.auth.sesion()?.username) : orders),
       error: () => this.pedidosMesas.set([]),
     });
+    if (this.auth.esMesero()) return;
     this.pedidoService.listarVentasRapidasPendientes().subscribe({
       next: (v) => this.ventasRapidas.set(v),
       error: () => this.ventasRapidas.set([]),
@@ -565,7 +586,7 @@ export class Caja implements OnInit, OnDestroy {
   // Abre el modal de cierre consultando antes las cuentas aún sin cobrar
   abrirCierre(): void {
     const turno = this.turno();
-    if (!turno || !this.cajaAbierta()) return;
+    if (!turno || !this.physicalShiftOpen()) return;
     this.confirmarCierreForzado.set(false);
     this.pendientesCierre.set(null);
     this.closingShiftId.set(turno.id);

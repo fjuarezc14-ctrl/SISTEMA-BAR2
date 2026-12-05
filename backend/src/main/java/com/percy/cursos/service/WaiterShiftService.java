@@ -21,6 +21,8 @@ import com.percy.cursos.model.Usuario;
 import com.percy.cursos.model.WaiterShift;
 import com.percy.cursos.repository.CashAuditEventRepository;
 import com.percy.cursos.repository.QrOrderPaymentRepository;
+import com.percy.cursos.repository.PagoRepository;
+import com.percy.cursos.model.Pago;
 import com.percy.cursos.repository.UsuarioRepository;
 import com.percy.cursos.repository.WaiterShiftRepository;
 import com.percy.cursos.util.CashDenominations;
@@ -30,17 +32,18 @@ import java.util.Map;
 @Transactional
 public class WaiterShiftService {
     private static final Logger log = LoggerFactory.getLogger(WaiterShiftService.class);
-    private static final List<QrPaymentStatus> PENDING = List.of(
-            QrPaymentStatus.PENDING_WAITER_CASH, QrPaymentStatus.PENDING_DIGITAL_VERIFY);
 
     private final WaiterShiftRepository shifts;
     private final UsuarioRepository users;
     private final QrOrderPaymentRepository payments;
     private final CashAuditEventRepository audit;
     private final TurnoCajaService cashShifts;
+    private final PagoRepository salesPayments;
 
     public WaiterShiftService(WaiterShiftRepository shifts, UsuarioRepository users,
-            QrOrderPaymentRepository payments, CashAuditEventRepository audit, TurnoCajaService cashShifts) {
+            QrOrderPaymentRepository payments, CashAuditEventRepository audit, TurnoCajaService cashShifts,
+            PagoRepository salesPayments) {
+        this.salesPayments = salesPayments;
         this.shifts = shifts;
         this.users = users;
         this.payments = payments;
@@ -49,20 +52,51 @@ public class WaiterShiftService {
     }
 
     public WaiterShiftResponse.Shift open(Usuario waiter, WaiterShiftRequests.Open request) {
-        if (request.openingFloat() != null && request.openingFloat().signum() != 0) {
-            throw new BadRequestException("El sencillo inicial lo registra el cajero después de abrir el turno.");
-        }
-        String denominations = validateCount(BigDecimal.ZERO, request.denominations());
+        BigDecimal openingFloat = request.openingFloat() == null ? BigDecimal.ZERO : request.openingFloat();
+        String denominations = validateCount(openingFloat, request.denominations());
         // El bloqueo del usuario serializa la comprobación incluso si todavía no existe ningún turno.
         if (users.touchVersion(waiter.getId(), waiter.getVersion()) == 0) {
             throw new ConflictException("Hay otra operación en curso. Actualiza e inténtalo de nuevo.");
         }
-        if (shifts.findByWaiterIdAndStatus(waiter.getId(), WaiterShift.Status.OPEN).isPresent()) {
-            throw new ConflictException("Ya tienes un turno de mozo abierto.");
+        if (shifts.findFirstByWaiterIdOrderByOpenedAtDescIdDesc(waiter.getId())
+                .filter(shift -> shift.getStatus() == WaiterShift.Status.OPEN
+                        || shift.getStatus() == WaiterShift.Status.PENDING_HANDOVER).isPresent()) {
+            throw new ConflictException("Cierra tu turno anterior desde Mi turno antes de abrir otro.");
         }
-        WaiterShift shift = shifts.saveAndFlush(new WaiterShift(waiter, denominations));
-        recordEvent(CashAuditEvent.Type.WAITER_SHIFT_OPENED, waiter, shift, BigDecimal.ZERO);
+        WaiterShift shift = new WaiterShift(waiter, denominations);
+        shift.setOpeningFloat(openingFloat);
+        shift.setPaymentShift(cashShifts.openPersonalPaymentShift(waiter, openingFloat));
+        shifts.saveAndFlush(shift);
+        recordEvent(CashAuditEvent.Type.WAITER_SHIFT_OPENED, waiter, shift, openingFloat);
         return WaiterShiftResponse.Shift.from(shift);
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public TurnoCaja paymentShift(Usuario operator) {
+        if (!"ROLE_MESERO".equals(operator.getRol())) {
+            var physical = cashShifts.findOpenShiftForUser(operator);
+            if (physical.isPresent()) return physical.get();
+            if (!"ROLE_ADMIN".equals(operator.getRol())) return cashShifts.requireOpenShiftForOperator(operator);
+        }
+        var personal = shifts.findByWaiterIdAndStatus(operator.getId(), WaiterShift.Status.OPEN);
+        if (personal.isPresent()) return ensurePaymentShift(personal.get());
+        if ("ROLE_ADMIN".equals(operator.getRol())) {
+            var opened = open(operator, new WaiterShiftRequests.Open(BigDecimal.ZERO, null));
+            return findShift(opened.id()).getPaymentShift();
+        }
+        throw new ConflictException("Abre tu turno en Mi turno para cobrar tus mesas.");
+    }
+
+    public void linkPersonalPayment(QrOrderPayment payment, TurnoCaja ledger) {
+        shifts.findByPaymentShiftId(ledger.getId()).ifPresent(payment::setWaiterShift);
+    }
+
+    TurnoCaja ensurePaymentShift(WaiterShift shift) {
+        if (shift.getPaymentShift() == null) {
+            shift.setPaymentShift(cashShifts.openPersonalPaymentShift(shift.getWaiter(), shift.getOpeningFloat()));
+            shifts.flush();
+        }
+        return shift.getPaymentShift();
     }
 
     @Transactional(readOnly = true)
@@ -70,55 +104,55 @@ public class WaiterShiftService {
         return shifts.findFirstByWaiterIdOrderByOpenedAtDescIdDesc(waiter.getId()).map(shift ->
                 new WaiterShiftResponse(WaiterShiftResponse.Shift.from(shift),
                         payments.findByWaiterShiftIdOrderByCollectedAtDescIdDesc(shift.getId()).stream()
+                                .filter(qr -> qr.getStatus() != QrPaymentStatus.REJECTED)
                                 .map(qr -> new WaiterShiftResponse.Order(qr.getPedido().getId(),
-                                        qr.getTableSession().getMesa().getNumeroMesa(), qr.getCollectedAt()))
-                                .toList()))
-                .orElseGet(() -> new WaiterShiftResponse(null, List.of()));
+                                        qr.getTableSession().getMesa().getNumeroMesa(), qr.getSettledAt() != null
+                                                ? qr.getSettledAt() : qr.getCollectedAt()))
+                                .toList(), summarizePayments(shift)))
+                .orElseGet(() -> new WaiterShiftResponse(null, List.of(), WaiterShiftResponse.Sales.empty()));
+    }
+
+    private WaiterShiftResponse.Sales summarizePayments(WaiterShift shift) {
+        if (shift.getPaymentShift() == null) return WaiterShiftResponse.Sales.empty();
+        List<Pago> entries = salesPayments.findValidByShiftIds(List.of(shift.getPaymentShift().getId()));
+        Map<String, BigDecimal> amounts = new java.util.LinkedHashMap<>();
+        for (String method : List.of("EFECTIVO", "YAPE", "PLIN", "TARJETA")) amounts.put(method, BigDecimal.ZERO);
+        entries.forEach(payment -> amounts.merge(payment.getMetodoPago(), payment.getMontoPagado(), BigDecimal::add));
+        long sales = entries.stream().map(payment -> payment.getVenta().getId()).distinct().count();
+        return new WaiterShiftResponse.Sales(sales,
+                amounts.values().stream().reduce(BigDecimal.ZERO, BigDecimal::add), amounts);
     }
 
     public void giveFloat(Integer shiftId, Usuario cashier, WaiterShiftRequests.FloatGrant request) {
         WaiterShift shift = findShift(shiftId);
         requireOpen(shift);
-        if (shift.getFloatGivenBy() != null) {
+        if (shift.getFloatGivenBy() != null || shift.getOpeningFloat().signum() != 0) {
             throw new ConflictException("Este turno ya tiene una entrega de sencillo registrada.");
         }
         String denominations = validateCount(request.openingFloat(), request.denominations());
         TurnoCaja cashierShift = cashShifts.requireOpenPhysicalShift(cashier);
         shift.giveFloat(cashier, request.openingFloat(), denominations);
+        if (shift.getPaymentShift() != null) {
+            shift.getPaymentShift().setFondoInicial(request.openingFloat());
+        }
         cashierShift.adjustWaiterCash(request.openingFloat().negate());
         audit.save(CashAuditEvent.waiterMovement(CashAuditEvent.Type.FLOAT_GIVEN, cashier, shift, cashierShift,
                 request.openingFloat(), null));
         shifts.flush();
     }
 
-    @Transactional(propagation = Propagation.MANDATORY)
-    public WaiterShift recordCollection(Usuario waiter, QrOrderPayment payment) {
-        WaiterShift shift = shifts.findByWaiterIdAndStatus(waiter.getId(), WaiterShift.Status.OPEN)
-                .orElseThrow(() -> new ConflictException("Abre un turno de mozo antes de cobrar en mesa."));
-        BigDecimal amount = payment.getCashAmount();
-        BigDecimal received = payment.getCashReceived() == null ? amount : payment.getCashReceived();
-        BigDecimal change = received.subtract(amount);
-        if (change.signum() < 0 || amount.signum() <= 0) {
-            throw new ConflictException("El efectivo recibido no coincide con el cobro de la orden.");
-        }
-        if (change.compareTo(shift.availableCash()) > 0) {
-            throw new ConflictException("Sencillo insuficiente para entregar el vuelto.");
-        }
-        shift.recordCollection(received, change);
-        return shift;
-    }
-
-    public WaiterShiftResponse.Shift close(Integer shiftId, Usuario operator, WaiterShiftRequests.Close request) {
-        WaiterShift shift = findShift(shiftId);
+    WaiterShift requireClosable(Integer id, Usuario operator) {
+        WaiterShift shift = findShift(id);
         if (!"ROLE_ADMIN".equals(operator.getRol()) && !shift.getWaiter().getId().equals(operator.getId())) {
             throw new AccessDeniedException("No tienes permiso para cerrar este turno.");
         }
-        requireOpen(shift);
-        if (payments.existsByTableSessionAssignedWaiterIdAndStatusIn(shift.getWaiter().getId(), PENDING)) {
-            throw new ConflictException("Resuelve los cobros QR pendientes antes de rendir el turno.");
-        }
+        if (shift.getStatus() != WaiterShift.Status.PENDING_HANDOVER) requireOpen(shift);
+        return shift;
+    }
+
+    WaiterShiftResponse.Shift finish(WaiterShift shift, Usuario operator, WaiterShiftRequests.Close request) {
         String denominations = validateCount(request.countedCash(), request.denominations());
-        shift.close(request.countedCash(), denominations);
+        shift.finishDirect(request.countedCash(), denominations);
         shifts.flush();
         recordEvent(CashAuditEvent.Type.WAITER_SHIFT_CLOSED, operator, shift, request.countedCash());
         return WaiterShiftResponse.Shift.from(shift);

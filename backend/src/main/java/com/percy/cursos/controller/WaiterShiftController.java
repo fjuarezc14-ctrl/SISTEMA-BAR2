@@ -17,6 +17,7 @@ import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.repository.UsuarioRepository;
 import com.percy.cursos.service.WaiterShiftService;
+import com.percy.cursos.service.WaiterShiftClosingService;
 import com.percy.cursos.service.WaiterHandoverService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Positive;
@@ -27,15 +28,18 @@ public class WaiterShiftController {
     private final WaiterShiftService shifts;
     private final UsuarioRepository users;
     private final WaiterHandoverService handovers;
+    private final WaiterShiftClosingService closing;
 
-    public WaiterShiftController(WaiterShiftService shifts, UsuarioRepository users, WaiterHandoverService handovers) {
+    public WaiterShiftController(WaiterShiftService shifts, UsuarioRepository users, WaiterHandoverService handovers,
+            WaiterShiftClosingService closing) {
+        this.closing = closing;
         this.shifts = shifts;
         this.users = users;
         this.handovers = handovers;
     }
 
     @PostMapping("/open")
-    @PreAuthorize("hasRole('MESERO')")
+    @PreAuthorize("hasAnyRole('MESERO', 'ADMIN')")
     @ResponseStatus(HttpStatus.CREATED)
     public WaiterShiftResponse.Shift open(@Valid @RequestBody WaiterShiftRequests.Open request,
             Authentication authentication) {
@@ -43,7 +47,7 @@ public class WaiterShiftController {
     }
 
     @GetMapping("/me")
-    @PreAuthorize("hasRole('MESERO')")
+    @PreAuthorize("hasAnyRole('MESERO', 'ADMIN')")
     public WaiterShiftResponse current(Authentication authentication) {
         return shifts.current(user(authentication));
     }
@@ -60,7 +64,7 @@ public class WaiterShiftController {
     @PreAuthorize("hasAnyRole('MESERO', 'ADMIN')")
     public WaiterShiftResponse.Shift close(@PathVariable @Positive Integer id,
             @Valid @RequestBody WaiterShiftRequests.Close request, Authentication authentication) {
-        return shifts.close(id, user(authentication), request);
+        return closing.close(id, user(authentication), request);
     }
 
     @GetMapping("/pending-handover")

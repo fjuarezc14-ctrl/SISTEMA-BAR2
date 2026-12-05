@@ -150,12 +150,16 @@ export class Barra implements OnInit, OnDestroy {
     });
   }
 
-  // Avanzar estado de preparación: PENDIENTE -> EN_PREPARACION -> LISTO
+  isDirectDispatch(item: DetallePedido): boolean {
+    return (item.requiresPreparation ?? item.producto.requiresPreparation) === false;
+  }
+
+  // Los productos de despacho directo se marcan listos desde la cola de pendientes.
   avanzarEstado(item: DetallePedido): void {
     if (this.procesandoIds().has(item.id)) return;
 
     let siguiente: string;
-    if (item.estadoPreparacion === 'PENDIENTE') siguiente = 'EN_PREPARACION';
+    if (item.estadoPreparacion === 'PENDIENTE') siguiente = this.isDirectDispatch(item) ? 'LISTO' : 'EN_PREPARACION';
     else if (item.estadoPreparacion === 'EN_PREPARACION') siguiente = 'LISTO';
     else return; // LISTO se despacha con entregar(); nunca retrocede por un toque
 

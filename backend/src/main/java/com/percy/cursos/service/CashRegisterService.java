@@ -32,7 +32,8 @@ public class CashRegisterService {
     private static final Set<String> SYSTEM_REGISTER_CODES = Set.of(
             CashRegisterBootstrapService.DEFAULT_REGISTER_CODE,
             CashRegisterBootstrapService.DOOR_REGISTER_CODE,
-            CashRegisterBootstrapService.DIGITAL_REGISTER_CODE);
+            CashRegisterBootstrapService.DIGITAL_REGISTER_CODE,
+            CashRegisterBootstrapService.PERSONAL_REGISTER_CODE);
 
     private final CashRegisterRepository cashRegisterRepository;
     private final TurnoCajaRepository turnoCajaRepository;
@@ -65,6 +66,10 @@ public class CashRegisterService {
 
     public CashRegisterResponse update(Integer id, CashRegisterUpdateRequest req) {
         CashRegister register = findOrThrow(id);
+        if (CashRegisterBootstrapService.PERSONAL_REGISTER_CODE.equals(register.getCode())
+                && (!req.virtualChannel() || !req.active())) {
+            throw new ConflictException("El canal de cobros directos debe permanecer activo y virtual.");
+        }
         boolean deactivating = register.isActive() && !req.active();
         if (deactivating && findOpenShift(register).isPresent()) {
             throw new ConflictException("No se puede desactivar " + register.getCode() + " mientras tenga un turno abierto");

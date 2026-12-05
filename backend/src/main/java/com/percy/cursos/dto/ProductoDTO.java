@@ -36,6 +36,7 @@ public class ProductoDTO {
     private Integer stockMinimo = 5;
 
     private Boolean disponible = true;
+    private Boolean requiresPreparation;
 
     public ProductoDTO() {}
 
@@ -68,6 +69,9 @@ public class ProductoDTO {
 
     public Integer getStockMinimo() { return stockMinimo; }
     public void setStockMinimo(Integer stockMinimo) { this.stockMinimo = stockMinimo; }
+
+    public Boolean getRequiresPreparation() { return requiresPreparation; }
+    public void setRequiresPreparation(Boolean requiresPreparation) { this.requiresPreparation = requiresPreparation; }
 
     public Boolean getDisponible() { return disponible; }
     public void setDisponible(Boolean disponible) { this.disponible = disponible; }

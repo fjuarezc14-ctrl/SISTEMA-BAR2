@@ -384,3 +384,14 @@
 @media (min-width: 640px) and (max-width: 1023.98px) {
   .cuadricula-kds { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
 }
+
+.ticket-estado-badge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .35rem;
+}
+
+.badge-direct-dispatch {
+  background: var(--color-info-suave);
+  color: var(--color-info-texto);
+}
