@@ -73,7 +73,7 @@
       <section class="report-section">
         <h3>{{ section.title }}</h3>
         @if (section.rows.length) {
-          <div class="tabla-scroll">
+          <div class="tabla-scroll" tabindex="0" role="region" [attr.aria-label]="section.title">
             <table [attr.aria-label]="section.title">
               <thead>
                 <tr>

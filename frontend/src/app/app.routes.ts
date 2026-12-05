@@ -6,7 +6,6 @@ import { authGuard } from './guards/auth-guard';
 import { roleGuard } from './guards/role-guard';
 import { seccionValida } from './guards/seccion-guard';
 import { Login } from './pages/login/login';
-import { Dashboard } from './pages/dashboard/dashboard';
 import { Mesas } from './pages/mesas/mesas';
 import { Comandas } from './pages/comandas/comandas';
 import { Barra } from './pages/barra/barra';
@@ -34,7 +33,11 @@ export const routes: Routes = [
   // Reservas 100% web con lista de invitados y pase QR (sin WhatsApp ni login)
   { path: 'reservar', loadComponent: () => import('./pages/reserve/reserve').then((m) => m.Reserve) },
   // Panel Ejecutivo financiero: exclusivo del Administrador
-  { path: 'dashboard', component: Dashboard, canActivate: [authGuard, adminGuard] },
+  {
+    path: 'dashboard',
+    canActivate: [authGuard, adminGuard],
+    loadComponent: () => import('./pages/dashboard/dashboard').then((m) => m.Dashboard),
+  },
   {
     path: 'reportes',
     canActivate: [authGuard, adminGuard],

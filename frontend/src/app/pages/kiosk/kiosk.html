@@ -202,10 +202,10 @@
 
     @if (checkoutOpen()) {
       <div class="kiosk-modal-backdrop" (click)="closeCheckout()">
-        <div class="kiosk-modal" (click)="$event.stopPropagation()">
+        <div class="kiosk-modal" role="dialog" aria-modal="true" aria-labelledby="kiosk-checkout-title" (click)="$event.stopPropagation()">
           <div class="kiosk-modal-head">
-            <h2>Confirmar Pedido · {{ m.tableNumber }}</h2>
-            <button type="button" (click)="closeCheckout()">×</button>
+            <h2 id="kiosk-checkout-title">Confirmar Pedido · {{ m.tableNumber }}</h2>
+            <button type="button" (click)="closeCheckout()" aria-label="Cerrar pedido">×</button>
           </div>
 
           <div class="kiosk-modal-body">

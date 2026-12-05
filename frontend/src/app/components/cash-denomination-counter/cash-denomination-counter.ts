@@ -33,11 +33,15 @@ export function countCash(quantities: Record<string, number>): number {
   styles: `
     .denominations {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 5rem), 1fr));
       gap: .5rem;
       margin-block: .5rem;
     }
+    fieldset { padding: var(--card-padding); }
     input { width: 100%; min-height: 2.75rem; }
+    @media (max-width: 319.98px) {
+      .denominations { grid-template-columns: minmax(0, 1fr); }
+    }
     output { font-weight: 700; }
   `,
 })

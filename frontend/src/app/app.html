@@ -27,6 +27,7 @@
 
 <!-- Menú lateral: completo en PC, solo íconos en tablet, cajón deslizable en celular -->
 <nav class="barra" id="menu-principal" aria-label="Menú principal" [class.abierta]="menuAbierto()">
+  <button type="button" class="drawer-close" (click)="menuAbierto.set(false)" aria-label="Cerrar menú">×</button>
   <div class="barra-logo" title="JaranaBar">
     <img class="logo-badge" src="logo.svg" alt="" width="38" height="38" />
     <span class="logo-texto">

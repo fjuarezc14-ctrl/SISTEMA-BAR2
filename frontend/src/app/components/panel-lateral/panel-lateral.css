@@ -13,7 +13,8 @@
   right: 0;
   bottom: 0;
   z-index: 950;
-  width: min(var(--ancho-panel, 440px), 100vw);
+  width: min(var(--ancho-panel, 440px), 100%);
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
   display: flex;
   flex-direction: column;
   background: var(--bg-superficie);
@@ -66,7 +67,9 @@
 
 .panel-cuerpo {
   flex: 1;
+  min-height: 0;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 1.1rem 1.35rem;
 }
 
@@ -91,4 +94,16 @@
 
 @media (prefers-reduced-motion: reduce) {
   .panel-fondo, .panel-lateral { animation: none; }
+}
+
+@media (max-width: 639.98px) {
+  .panel-lateral {
+    top: auto;
+    width: 100%;
+    max-height: 92vh;
+    max-height: 92dvh;
+    border-radius: var(--radio-lg) var(--radio-lg) 0 0;
+    animation-name: slideUp;
+  }
+  .panel-cabecera, .panel-cuerpo, .panel-pie { padding-inline: var(--card-padding); }
 }

@@ -1,11 +1,15 @@
 /* Pantalla completa cálida tipo lounge editorial (sin barra superior) */
 .login-contenedor {
   min-height: 100vh;
+  min-height: 100dvh;
   width: 100%;
   display: flex;
   justify-content: center;
   align-items: center;
-  padding: 1rem;
+  padding: calc(var(--page-gutter) + var(--safe-top))
+    calc(var(--page-gutter) + var(--safe-right))
+    calc(var(--page-gutter) + var(--safe-bottom))
+    calc(var(--page-gutter) + var(--safe-left));
   background:
     radial-gradient(circle at 15% 15%, rgba(251, 146, 60, 0.16) 0%, transparent 45%),
     radial-gradient(circle at 85% 80%, rgba(225, 29, 72, 0.12) 0%, transparent 50%),
@@ -291,4 +295,14 @@
   .login-tarjeta {
     padding: 1.25rem 1.1rem;
   }
+}
+
+.btn-tema-login { top: calc(.5rem + var(--safe-top)); right: calc(.5rem + var(--safe-right)); }
+@media (max-width: 319.98px) {
+  .login-tarjeta { padding: var(--card-padding); }
+  .login-cabecera { flex-wrap: wrap; }
+  .login-logo { width: 36px; height: 36px; }
+  .teclado-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem; }
+  .btn-num, .btn-accion { padding-inline: 0; }
+  .pin-indicadores, .login-tabs { flex-wrap: wrap; }
 }

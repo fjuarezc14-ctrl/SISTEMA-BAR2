@@ -116,7 +116,7 @@
 /* Tarjetas de QR */
 .qr-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
   gap: 1.25rem;
 }
 
@@ -226,3 +226,6 @@
   background: var(--color-aviso-suave);
   border: 1px solid var(--color-aviso-borde);
 }
+
+.settings-seccion, .tarjeta-qr { min-width: 0; padding: var(--card-padding); }
+@media (max-width: 639.98px) { .qr-cuerpo { grid-template-columns: minmax(0, 1fr); } }

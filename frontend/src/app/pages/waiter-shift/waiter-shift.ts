@@ -16,10 +16,14 @@ import { WaiterShiftService, WaiterShiftView } from '../../services/waiter-shift
       border: 1px solid var(--color-borde-suave);
       background: var(--bg-superficie);
       border-radius: var(--radio-lg);
-      padding: 1rem;
+      padding: var(--card-padding);
       margin-block: 1rem;
     }
     .actions { display: flex; gap: .5rem; flex-wrap: wrap; margin-block-start: 1rem; }
+    @media (max-width: 319.98px) {
+      .actions > button { flex: 1 1 100%; }
+      ul { padding-inline-start: 1rem; }
+    }
   `,
 })
 export class WaiterShiftPage implements OnInit {

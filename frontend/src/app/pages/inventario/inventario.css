@@ -243,4 +243,8 @@ a.chip-alerta:hover { border-color: var(--color-peligro); }
   .form-grid-2 { grid-template-columns: 1fr; }
 }
 
-
+@media (max-width: 639.98px) {
+  .fila-compra-item { flex-wrap: wrap; }
+  .compra-producto { flex: 1 1 100%; min-width: 0; }
+  .compra-cantidad, .compra-costo { flex: 1 1 6rem; min-width: 0; }
+}

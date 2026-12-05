@@ -368,3 +368,19 @@
   background: var(--color-exito-suave);
   font-size: 2.2rem;
 }
+
+.ticket-kds, .tarjeta-kds { min-width: 0; padding: var(--card-padding); }
+.ticket-header, .ticket-pie, .fila-disp { flex-wrap: wrap; }
+@media (max-width: 319.98px) {
+  .kds-acciones > *, .ticket-pie > *, .btn-disp { width: 100%; }
+  .ticket-orden, .ticket-espera { min-width: 0; }
+}
+@media (min-width: 1920px) {
+  .cuadricula-kds { grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); }
+  .num-kds, .ticket-orden { font-size: var(--display-size); }
+  .trago-nombre { font-size: var(--price-size); }
+}
+
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  .cuadricula-kds { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+}

@@ -31,7 +31,7 @@
   <!-- PESTAÑA 1: Personal y Empleados -->
   @if (pestana() === 'personal') {
     <div class="seccion-personal">
-      <div class="tabla-scroll">
+      <div class="tabla-scroll" tabindex="0" role="region" aria-label="Personal">
       <table class="tabla-usuarios">
         <thead>
           <tr>
@@ -108,7 +108,7 @@
           (ngModelChange)="filtroAuditoria.set($event)" />
       </div>
 
-      <div class="tabla-scroll">
+      <div class="tabla-scroll" tabindex="0" role="region" aria-label="Auditoría de accesos">
       <table class="tabla-usuarios">
         <thead>
           <tr>
@@ -152,7 +152,7 @@
         Ítems, comandas y comprobantes anulados: motivo, monto, quién lo solicitó y qué Administrador lo autorizó con su PIN.
       </p>
 
-      <div class="tabla-scroll">
+      <div class="tabla-scroll" tabindex="0" role="region" aria-label="Autorizaciones por PIN">
       <table class="tabla-usuarios">
         <thead>
           <tr>

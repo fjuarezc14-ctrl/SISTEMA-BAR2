@@ -60,7 +60,7 @@
       <h3 id="waiter-cash-title">Efectivo en manos de mozos</h3>
       <p>Saldo calculado para turnos abiertos y efectivo contado para turnos pendientes de rendición.</p>
       @if (s.waiterCashOnHand.length) {
-        <div class="tabla-scroll">
+        <div class="tabla-scroll" tabindex="0" role="region" aria-label="Efectivo en manos de mozos">
           <table class="tabla-turnos-caja">
             <thead><tr><th>Turno</th><th>Mozo</th><th>Estado</th><th>Efectivo</th></tr></thead>
             <tbody>
@@ -82,7 +82,7 @@
     <section class="tarjeta-caja" aria-labelledby="received-handovers-title">
       <h3 id="received-handovers-title">Rendiciones recibidas en el periodo</h3>
       @if (s.receivedHandovers.length) {
-        <div class="tabla-scroll">
+        <div class="tabla-scroll" tabindex="0" role="region" aria-label="Rendiciones recibidas">
           <table class="tabla-turnos-caja">
             <thead>
               <tr><th>Turno de mozo</th><th>Mozo</th><th>Caja</th><th>Cajero</th><th>Recepción</th>
@@ -155,7 +155,7 @@
           </div>
 
           @if (expandedRegisterId() === r.registerId) {
-            <div class="tabla-scroll">
+            <div class="tabla-scroll" tabindex="0" role="region" aria-label="Turnos de caja">
               <table class="tabla-turnos-caja">
                 <thead>
                   <tr>

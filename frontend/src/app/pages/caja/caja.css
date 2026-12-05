@@ -424,7 +424,7 @@
 
 .opciones-cajas {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
   gap: 0.6rem;
 }
 
@@ -494,3 +494,13 @@
 
 .opcion-caja-estado.libre { color: var(--color-exito-texto); }
 .opcion-caja-estado.ocupada { color: var(--color-peligro-texto); }
+
+@media (max-width: 639.98px) {
+  .caja-estado-acciones, .selector-modo-pos, .radio-grupo { max-width: 100%; flex-wrap: wrap; }
+  .cliente-fila, .radio-grupo { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 319.98px) { .denominaciones-grid { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 639.98px) {
+  .metodos-grid { grid-template-columns: minmax(0, 1fr); }
+}

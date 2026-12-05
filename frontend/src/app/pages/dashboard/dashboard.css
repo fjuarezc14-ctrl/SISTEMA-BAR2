@@ -459,3 +459,15 @@
   .dashboard-hero { padding: 1.1rem 1.15rem; }
   .panel-card { padding: 1.15rem; }
 }
+
+@media (max-width: 639.98px) {
+  .tabla-contenedor { min-width: 0; max-width: 100%; }
+}
+
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+}
+
+@media (max-width: 639.98px) {
+  .dashboard-hero, .tarjeta-kpi, .panel-card { padding: var(--card-padding); }
+}

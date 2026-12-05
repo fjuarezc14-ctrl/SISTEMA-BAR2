@@ -1,1 +1,17 @@
 /* ng new frontend09 ... (archivo base); estilos globales están en src/styles.css */
+
+.drawer-close { display: none; }
+
+@media (max-width: 639.98px) {
+  .drawer-close {
+    display: inline-grid;
+    place-items: center;
+    align-self: end;
+    padding: 0;
+    min-inline-size: var(--touch-target);
+    min-block-size: var(--touch-target);
+    background: var(--bg-destacado);
+    color: var(--texto-principal);
+    font-size: 1.5rem;
+  }
+}

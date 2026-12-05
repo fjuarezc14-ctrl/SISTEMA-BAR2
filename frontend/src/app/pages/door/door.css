@@ -27,7 +27,7 @@
   border: 1px solid var(--color-borde);
   border-radius: var(--radio-md);
   padding: 10px 14px;
-  min-width: 280px;
+  min-width: min(100%, 17.5rem);
 }
 
 .aforo-card.alerta {
@@ -109,7 +109,7 @@
 .search-row input,
 .scan-row input {
   flex: 1;
-  min-width: 220px;
+  min-width: 0;
   padding: 9px 11px;
   border: 1px solid var(--color-borde);
   border-radius: 8px;
@@ -119,7 +119,7 @@
 
 .res-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr));
   gap: 12px;
 }
 
@@ -191,7 +191,7 @@
 
 .tickets-split {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: 14px;
 }
 
@@ -237,7 +237,7 @@
 
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
   gap: 10px;
 }
 
@@ -312,4 +312,22 @@
   background: #fff;
   padding: 4px;
   border-radius: 6px;
+}
+
+.door-page { gap: var(--layout-gap); }
+.door-card, .res-card, .aforo-card { min-width: 0; padding: var(--card-padding); }
+.aforo-top, .scan-row, .res-head, .event-row { flex-wrap: wrap; }
+@media (max-width: 639.98px) {
+  .aforo-card { width: 100%; }
+  .scan-row input { flex-basis: 100%; }
+}
+@media (max-width: 319.98px) {
+  .door-tabs > button, .scan-row > button { flex: 1 1 100%; }
+}
+@media (min-width: 1920px) {
+  .aforo-top strong { font-size: var(--display-size); }
+}
+
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  .res-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
 }

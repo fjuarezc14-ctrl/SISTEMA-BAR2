@@ -516,3 +516,14 @@
     color: #000;
   }
 }
+
+.tarjeta-mesa, .tarjeta-metrica { min-width: 0; padding: var(--card-padding); }
+.mesa-cabecera, .mesa-botones, .detalle-item, .detalle-qr-card-foot { flex-wrap: wrap; }
+@media (min-width: 1920px) {
+  .cuadricula-mesas { grid-template-columns: repeat(auto-fill, minmax(min(100%, 19rem), 1fr)); }
+  .mesa-numero, .metrica-numero { font-size: var(--display-size); }
+}
+
+@media (min-width: 640px) and (max-width: 1023.98px) {
+  .cuadricula-mesas { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+}

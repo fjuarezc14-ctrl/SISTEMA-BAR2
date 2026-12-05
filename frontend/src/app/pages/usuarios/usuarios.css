@@ -119,3 +119,8 @@
 .badge-mesero { background: var(--color-info-suave); color: var(--color-info-texto); border: 1px solid rgba(2, 132, 199, 0.15); }
 .badge-cajero { background: var(--color-aviso-suave); color: var(--color-aviso-texto); border: 1px solid rgba(217, 119, 6, 0.18); }
 .badge-secundario { background: var(--bg-destacado); color: var(--texto-secundario); border: 1px solid var(--color-borde); }
+
+@media (max-width: 639.98px) {
+  .usuarios-cabecera, .usuarios-acciones, .pestanas-usuarios { flex-wrap: wrap; }
+  .buscador-compacto { width: 100%; min-width: 0; }
+}

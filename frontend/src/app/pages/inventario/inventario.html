@@ -66,7 +66,7 @@
           (ngModelChange)="filtroStock.set($event)" />
       </div>
 
-      <div class="tabla-scroll">
+      <div class="tabla-scroll" tabindex="0" role="region" aria-label="Existencias">
       <table class="tabla-inventario">
         <thead>
           <tr>
@@ -139,7 +139,7 @@
         <button type="button" class="btn" (click)="abrirModalNuevaCategoria()">+ Nueva Categoría</button>
       </div>
 
-      <div class="tabla-scroll">
+      <div class="tabla-scroll" tabindex="0" role="region" aria-label="Categorías">
       <table class="tabla-inventario">
         <thead>
           <tr>
@@ -188,7 +188,7 @@
       @if (compras().length === 0) {
         <p class="sin-registros">No se han registrado facturas de compra aún.</p>
       } @else {
-        <div class="tabla-scroll">
+        <div class="tabla-scroll" tabindex="0" role="region" aria-label="Compras">
         <table class="tabla-inventario">
           <thead>
             <tr>
@@ -228,7 +228,7 @@
       @if (mermas().length === 0) {
         <p class="sin-registros">No hay mermas ni roturas registradas en el historial.</p>
       } @else {
-        <div class="tabla-scroll">
+        <div class="tabla-scroll" tabindex="0" role="region" aria-label="Mermas">
         <table class="tabla-inventario">
           <thead>
             <tr>
@@ -263,7 +263,7 @@
         <button type="button" class="btn" (click)="abrirModalNuevoProveedor()">+ Nuevo Proveedor</button>
       </div>
 
-      <div class="tabla-scroll">
+      <div class="tabla-scroll" tabindex="0" role="region" aria-label="Proveedores">
       <table class="tabla-inventario">
         <thead>
           <tr>

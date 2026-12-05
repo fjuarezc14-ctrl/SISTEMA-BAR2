@@ -41,3 +41,8 @@
   outline: 2px solid var(--color-primario);
   outline-offset: 2px;
 }
+
+@media (max-width: 319.98px) {
+  .caja-subnav { width: 100%; }
+  .caja-subnav a { width: 100%; }
+}

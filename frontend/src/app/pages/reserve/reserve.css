@@ -1,8 +1,12 @@
 .reserve-page {
+  min-height: 100vh;
   min-height: 100dvh;
   background: var(--bg-app);
   color: var(--texto-principal);
-  padding: 16px;
+  padding: calc(var(--page-gutter) + var(--safe-top))
+    calc(var(--page-gutter) + var(--safe-right))
+    calc(var(--page-gutter) + var(--safe-bottom))
+    calc(var(--page-gutter) + var(--safe-left));
   max-width: 780px;
   margin: 0 auto;
 }
@@ -56,7 +60,7 @@
 
 .grid-2 {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
   gap: 12px;
 }
 
@@ -175,4 +179,11 @@
   gap: 10px;
   flex-wrap: wrap;
   justify-content: center;
+}
+
+.reserve-header, .pass-actions { flex-wrap: wrap; }
+.pass-card, .reserve-header { padding: var(--card-padding); }
+@media (max-width: 319.98px) {
+  .guest-row { grid-template-columns: minmax(0, 1fr); padding: var(--card-padding); }
+  .guest-row > * { grid-column: auto; }
 }

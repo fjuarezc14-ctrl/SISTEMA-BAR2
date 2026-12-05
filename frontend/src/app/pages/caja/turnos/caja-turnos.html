@@ -19,7 +19,7 @@
     @if (turnos().length === 0) {
       <p class="vacio">{{ cargando() ? 'Cargando turnos...' : 'Aún no hay turnos registrados.' }}</p>
     } @else {
-      <div class="tabla-scroll">
+      <div class="tabla-scroll" tabindex="0" role="region" aria-label="Historial de turnos">
         <table class="tabla-turnos">
           <thead>
             <tr>

@@ -156,3 +156,5 @@
   .filtros-comprobantes .buscador { grid-column: 1 / -1; }
   .filtros-pastillas { grid-column: 1 / -1; width: fit-content; }
 }
+
+@media (max-width: 639.98px) { .filtros-comprobantes { grid-template-columns: minmax(0, 1fr); } }

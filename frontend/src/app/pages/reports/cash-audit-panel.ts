@@ -66,7 +66,7 @@ interface CashAuditPage {
         <p role="alert">{{ message }}</p>
       } @else if (result(); as data) {
         @if (data.items.length) {
-          <div class="table-scroll">
+          <div class="tabla-scroll" tabindex="0" role="region" aria-label="Eventos de caja">
             <table>
               <thead><tr><th>Fecha</th><th>Evento</th><th>Usuario</th><th>Usuario afectado</th><th>Caja</th>
                 <th>Turno caja</th><th>Turno mozo</th><th>Monto</th><th>Detalle</th></tr></thead>
@@ -101,7 +101,6 @@ interface CashAuditPage {
   styles: `
     :host { display: block; margin-block: 1rem; }
     .filters { display: flex; flex-wrap: wrap; align-items: center; gap: .75rem; margin-block: .75rem; }
-    .table-scroll { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; }
     th, td { text-align: start; padding: .5rem; }
   `,
