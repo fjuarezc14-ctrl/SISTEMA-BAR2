@@ -1,7 +1,10 @@
+import { EditableNumber } from '../../directives/editable-number';
 import { Component, computed, effect, inject, OnDestroy, OnInit, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { WaiterHandoversPanel } from './waiter-handovers-panel';
+import { CashOpeningForm } from '../../components/cash-opening-form/cash-opening-form';
 import { Comprobante } from '../../components/comprobante/comprobante';
 import { QrOrdersPanel } from '../../components/qr-orders-panel/qr-orders-panel';
 import { extraerErrorApi } from '../../models/api-error';
@@ -10,7 +13,7 @@ import { Mesa } from '../../models/mesa.model';
 import { Pedido } from '../../models/pedido.model';
 import { Producto } from '../../models/producto.model';
 import { CashRegisterStatus } from '../../models/cash-register.model';
-import { ResumenPendientesCaja, TurnoCaja } from '../../models/turno-caja.model';
+import { AperturaCajaRequest, OpeningChecklist, ResumenPendientesCaja, TurnoCaja } from '../../models/turno-caja.model';
 import { CobrarVentaRequest, ItemPagoRequest, TipoComprobante, Venta } from '../../models/venta.model';
 import { AuthService } from '../../services/auth.service';
 import { CajaService } from '../../services/caja.service';
@@ -44,7 +47,7 @@ const PATRON_RUC = /^(10|15|17|20)\d{9}$/;
 
 @Component({
   selector: 'app-caja',
-  imports: [CommonModule, FormsModule, RouterLink, Comprobante, QrOrdersPanel],
+  imports: [EditableNumber, CommonModule, FormsModule, RouterLink, Comprobante, QrOrdersPanel, CashOpeningForm, WaiterHandoversPanel],
   templateUrl: './caja.html',
   styleUrl: './caja.css',
 })
@@ -75,6 +78,11 @@ export class Caja implements OnInit, OnDestroy {
   // Admin viendo el turno abierto de otro cajero
   supervisingShift = computed(() => this.turno()?.estado === 'ABIERTO' && !this.isOwnShift());
   cargando = signal<boolean>(false);
+  showWaiterHandovers = signal(false);
+
+  toggleWaiterHandovers(): void {
+    this.showWaiterHandovers.update(open => !open);
+  }
 
   // Modo del punto de venta: cobrar una cuenta existente o vender directo en mostrador
   modoPos = signal<ModoPos>('CUENTA');
@@ -144,7 +152,8 @@ export class Caja implements OnInit, OnDestroy {
 
   // Modales
   modalApertura = signal<boolean>(false);
-  fondoInicialInput = signal<number>(200);
+  openingChecklist = signal<OpeningChecklist | null>(null);
+  loadingOpeningChecklist = signal(false);
   // Multicaja: cajas disponibles y la elegida para abrir el turno
   cashRegisters = signal<CashRegisterStatus[]>([]);
   selectedRegisterId = signal<number | null>(null);
@@ -492,15 +501,14 @@ export class Caja implements OnInit, OnDestroy {
   // Abre el modal de apertura cargando las cajas y preseleccionando la primera caja física libre
   openShiftModal(): void {
     this.modalApertura.set(true);
+    this.selectOpeningRegister(null);
     this.loadingRegisters.set(true);
     this.cashRegisterService.list().subscribe({
       next: (registers) => {
         this.cashRegisters.set(registers.filter((r) => r.active && !r.virtualChannel));
         this.loadingRegisters.set(false);
         const freeRegisters = this.freeRegisters();
-        if (!freeRegisters.some((r) => r.id === this.selectedRegisterId())) {
-          this.selectedRegisterId.set(freeRegisters[0]?.id ?? null);
-        }
+        if (this.modalApertura()) this.selectOpeningRegister(freeRegisters[0]?.id ?? null);
       },
       error: (e) => {
         this.loadingRegisters.set(false);
@@ -510,36 +518,46 @@ export class Caja implements OnInit, OnDestroy {
     });
   }
 
-  // Abre el turno con fondo inicial en efectivo en la caja elegida
-  confirmarApertura(): void {
-    const fondo = Number(this.fondoInicialInput());
-    if (!Number.isFinite(fondo) || fondo < 0) {
-      this.notif.mostrar('Ingresa un fondo inicial válido (0 o mayor).');
-      return;
-    }
-    const registerId = this.selectedRegisterId();
-    if (registerId === null) {
-      this.notif.mostrar('Selecciona una caja libre para abrir tu turno.');
-      return;
-    }
-    if (this.guardando()) return;
+  private openingChecklistRequest = 0;
+
+  selectOpeningRegister(registerId: number | null): void {
+    const requestId = ++this.openingChecklistRequest;
+    this.selectedRegisterId.set(registerId);
+    this.openingChecklist.set(null);
+    this.loadingOpeningChecklist.set(registerId !== null);
+    if (registerId === null) return;
+    this.cajaService.openingChecklist(registerId).subscribe({
+      next: checklist => {
+        if (requestId !== this.openingChecklistRequest) return;
+        this.openingChecklist.set(checklist);
+        this.loadingOpeningChecklist.set(false);
+      },
+      error: error => {
+        if (requestId !== this.openingChecklistRequest) return;
+        this.loadingOpeningChecklist.set(false);
+        const message = extraerErrorApi(error, 'No se pudieron consultar las verificaciones de apertura.');
+        if (message) this.notif.mostrar(message);
+      },
+    });
+  }
+
+  confirmarApertura(request: AperturaCajaRequest): void {
+    const cashRegisterId = this.selectedRegisterId();
+    if (cashRegisterId === null || !this.openingChecklist() || this.guardando()) return;
     this.guardando.set(true);
-    this.cajaService.abrirTurno({ fondoInicial: aSoles(fondo), cashRegisterId: registerId }).subscribe({
+    this.cajaService.abrirTurno({ ...request, cashRegisterId }).subscribe({
       next: (turnoNuevo) => {
         this.guardando.set(false);
         this.turno.set(turnoNuevo);
         this.modalApertura.set(false);
         const caja = turnoNuevo.cashRegister ? ` en ${turnoNuevo.cashRegister.code}` : '';
         this.notif.mostrar(`Turno abierto${caja} con fondo inicial de S/ ${turnoNuevo.fondoInicial.toFixed(2)}.`);
-        // El turno recién creado trae totales: se vuelve a pedir para aplicar el arqueo ciego del backend
         this.verificarTurnoCaja();
       },
       error: (e) => {
         this.guardando.set(false);
         const msg = extraerErrorApi(e, 'Error al abrir caja.');
         if (msg) this.notif.mostrar(msg);
-        // 409: otro cajero tomó la caja mientras el modal estaba abierto; se refresca la disponibilidad
-        if (e?.status === 409) this.openShiftModal();
       },
     });
   }

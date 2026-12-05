@@ -226,6 +226,11 @@ public class VentaService {
      * reutilizando el correlativo, cálculo de IGV y acumulados del turno indicado.
      */
     public Venta recordQrOrderSale(Pedido pedido, TurnoCaja turno, Usuario operator, List<ItemPagoRequest> pagos) {
+        return recordQrOrderSale(pedido, turno, operator, pagos, false);
+    }
+
+    public Venta recordQrOrderSale(Pedido pedido, TurnoCaja turno, Usuario operator,
+            List<ItemPagoRequest> pagos, boolean atomicReceipt) {
         if (pagos == null || pagos.isEmpty()) {
             throw new ConflictException("Debe registrar al menos un método de pago para liquidar la orden QR");
         }
@@ -270,7 +275,10 @@ public class VentaService {
             turnoCajaService.acumularVentaEnTurno(turno, metodo, pr.getMontoPagado());
         }
 
-        venta.setNumeroComprobante(receiptSeriesCounterService.nextFormattedNumber(venta.getSerieComprobante()));
+        String series = venta.getSerieComprobante();
+        venta.setNumeroComprobante(atomicReceipt
+                ? receiptSeriesCounterService.nextFormattedNumberInTransaction(series)
+                : receiptSeriesCounterService.nextFormattedNumber(series));
         return ventaRepository.saveAndFlush(venta);
     }
 

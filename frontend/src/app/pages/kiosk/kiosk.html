@@ -256,7 +256,7 @@
               <div class="mixto-grid">
                 <label class="campo">
                   <span>Monto Digital (S/)</span>
-                  <input type="number" step="0.5" min="0.5" [max]="cartTotal() - 0.5" [ngModel]="digitalAmount()" (ngModelChange)="digitalAmount.set(+$event)" />
+                  <input type="number" appEditableNumber step="0.5" min="0.5" [max]="cartTotal() - 0.5" [ngModel]="digitalAmount()" (ngModelChange)="digitalAmount.set(+$event)" />
                 </label>
                 <div class="campo">
                   <span>Efectivo al mozo</span>
@@ -322,7 +322,7 @@
             @if (paymentMode() === 'CASH' || paymentMode() === 'MIXED') {
               <label class="campo">
                 <span>¿Con cuánto efectivo pagarás? (para llevar vuelto)</span>
-                <input type="number" step="1" min="0" [ngModel]="cashReceived()" (ngModelChange)="cashReceived.set($event ? +$event : null)" />
+                <input type="number" appEditableNumber step="1" min="0" [ngModel]="cashReceived()" (ngModelChange)="cashReceived.set($event ? +$event : null)" />
               </label>
             }
 

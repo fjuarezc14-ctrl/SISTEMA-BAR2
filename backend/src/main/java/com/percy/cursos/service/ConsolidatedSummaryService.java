@@ -16,13 +16,18 @@ import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.dto.ConsolidatedSummaryResponse;
 import com.percy.cursos.dto.ConsolidatedSummaryResponse.RegisterSummary;
 import com.percy.cursos.dto.ConsolidatedSummaryResponse.ShiftSummary;
+import com.percy.cursos.dto.ConsolidatedSummaryResponse.ReceivedHandover;
+import com.percy.cursos.dto.ConsolidatedSummaryResponse.WaiterCash;
 import com.percy.cursos.exception.BadRequestException;
 import com.percy.cursos.model.CashRegister;
 import com.percy.cursos.model.Pago;
 import com.percy.cursos.model.TurnoCaja;
+import com.percy.cursos.model.WaiterShift;
 import com.percy.cursos.repository.CashRegisterRepository;
 import com.percy.cursos.repository.PagoRepository;
 import com.percy.cursos.repository.TurnoCajaRepository;
+import com.percy.cursos.repository.WaiterHandoverRepository;
+import com.percy.cursos.repository.WaiterShiftRepository;
 
 /**
  * Consolidado General Multicaja para el Administrador.
@@ -38,14 +43,19 @@ public class ConsolidatedSummaryService {
     private final CashRegisterRepository cashRegisterRepository;
     private final TurnoCajaRepository turnoCajaRepository;
     private final PagoRepository pagoRepository;
+    private final WaiterShiftRepository waiterShifts;
+    private final WaiterHandoverRepository handovers;
 
     public ConsolidatedSummaryService(
             CashRegisterRepository cashRegisterRepository,
             TurnoCajaRepository turnoCajaRepository,
-            PagoRepository pagoRepository) {
+            PagoRepository pagoRepository, WaiterShiftRepository waiterShifts,
+            WaiterHandoverRepository handovers) {
         this.cashRegisterRepository = cashRegisterRepository;
         this.turnoCajaRepository = turnoCajaRepository;
         this.pagoRepository = pagoRepository;
+        this.waiterShifts = waiterShifts;
+        this.handovers = handovers;
     }
 
     /**
@@ -85,8 +95,21 @@ public class ConsolidatedSummaryService {
             }
         }
 
+        List<WaiterCash> cashOnHand = waiterShifts.findByStatuses(
+                List.of(WaiterShift.Status.OPEN, WaiterShift.Status.PENDING_HANDOVER)).stream()
+                .map(s -> new WaiterCash(s.getId(), s.getWaiter().getNombreCompleto(), s.getStatus().name(),
+                        PaymentTotals.scale(s.getCountedCash() == null ? s.availableCash() : s.getCountedCash())))
+                .toList();
+        List<ReceivedHandover> received = handovers.findReceivedBetween(
+                        start.atStartOfDay(), end.plusDays(1).atStartOfDay(), null).stream()
+                .map(h -> new ReceivedHandover(h.getId(), h.getWaiterShift().getId(),
+                        h.getWaiterShift().getWaiter().getNombreCompleto(), h.getReceivedBy().getNombreCompleto(),
+                        h.getCashierShift().getCashRegister() == null ? null : h.getCashierShift().getCashRegister().getCode(),
+                        h.getCreatedAt(), PaymentTotals.scale(h.getCountedCash()), PaymentTotals.scale(h.getDifference())))
+                .toList();
         return new ConsolidatedSummaryResponse(start, end, LocalDateTime.now(), openRegisters, totalSales,
-                grandTotals.asMap(), grandTotals.total(), PaymentTotals.scale(totalDifference), registerSummaries);
+                grandTotals.asMap(), grandTotals.total(), PaymentTotals.scale(totalDifference), registerSummaries,
+                cashOnHand, received);
     }
 
     private void validateRange(LocalDate start, LocalDate end) {
@@ -148,8 +171,8 @@ public class ConsolidatedSummaryService {
 
     private ShiftSummary summarizeShift(TurnoCaja shift, ShiftAggregate agg) {
         BigDecimal openingFloat = PaymentTotals.scale(shift.getFondoInicial());
-        // Efectivo esperado en gaveta = fondo inicial + cobros en efectivo del turno
-        BigDecimal expectedCash = PaymentTotals.scale(openingFloat.add(agg.totals.get("EFECTIVO")));
+        BigDecimal expectedCash = PaymentTotals.scale(openingFloat.add(agg.totals.get("EFECTIVO"))
+                .add(shift.getWaiterCashAdjustment()));
         return new ShiftSummary(
                 shift.getId(),
                 shift.getUsuario().getNombreCompleto(),
@@ -157,6 +180,7 @@ public class ConsolidatedSummaryService {
                 shift.getFechaApertura(),
                 shift.getFechaCierre(),
                 openingFloat,
+                shift.getOpeningDifference(),
                 agg.saleIds.size(),
                 agg.totals.asMap(),
                 agg.totals.total(),

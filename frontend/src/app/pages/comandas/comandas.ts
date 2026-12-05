@@ -1,5 +1,7 @@
+import { EditableNumber } from '../../directives/editable-number';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ConfirmacionPin, ModalPinAdmin } from '../../components/modal-pin-admin/modal-pin-admin';
+import { WaiterShiftBanner } from '../../components/waiter-shift-banner/waiter-shift-banner';
 import { QrOrdersPanel } from '../../components/qr-orders-panel/qr-orders-panel';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -25,7 +27,7 @@ interface ItemCarrito {
 
 @Component({
   selector: 'app-comandas',
-  imports: [CommonModule, FormsModule, ModalPinAdmin, QrOrdersPanel],
+  imports: [EditableNumber, CommonModule, FormsModule, ModalPinAdmin, QrOrdersPanel, WaiterShiftBanner],
   templateUrl: './comandas.html',
   styleUrl: './comandas.css',
 })

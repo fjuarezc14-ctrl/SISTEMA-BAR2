@@ -7,6 +7,16 @@ export interface AperturaCajaRequest {
   fondoInicial: number;
   // Multicaja: caja donde se abre el turno (opcional: el backend usa la primera caja física libre)
   cashRegisterId?: number;
+  denominations?: Record<string, number>;
+  openingNote?: string;
+  adminPin?: string;
+}
+
+export interface OpeningChecklist {
+  suggestedOpeningFloat: number | null;
+  openingTolerance: number;
+  previousShift: { id: number; closedAt: string; cashierName: string; countedCash: number | null } | null;
+  warnings: string[];
 }
 
 export interface CierreCajaRequest {

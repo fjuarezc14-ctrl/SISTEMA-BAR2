@@ -1,7 +1,11 @@
+import { EditableNumber } from '../../directives/editable-number';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { forkJoin, Observable, of, switchMap } from 'rxjs';
+import { CashOpeningForm } from '../../components/cash-opening-form/cash-opening-form';
+import { CashRegisterStatus } from '../../models/cash-register.model';
+import { AperturaCajaRequest, OpeningChecklist } from '../../models/turno-caja.model';
 import { extraerErrorApi } from '../../models/api-error';
 import {
   BarEventResponse,
@@ -19,7 +23,7 @@ import { ReservationDoorService } from '../../services/reservation-door.service'
 
 @Component({
   selector: 'app-door',
-  imports: [CommonModule, FormsModule],
+  imports: [EditableNumber, CommonModule, FormsModule, CashOpeningForm],
   templateUrl: './door.html',
   styleUrl: './door.css',
 })
@@ -35,6 +39,7 @@ export class Door implements OnInit, OnDestroy {
   reservations = signal<ReservationResponse[]>([]);
   recentTickets = signal<IssuedTicketResponse[]>([]);
 
+  openingDoor = signal<{ register: CashRegisterStatus; checklist: OpeningChecklist } | null>(null);
   hasOpenShift = signal<boolean>(false);
   reservationQuery = signal<string>('');
   busy = signal<boolean>(false);
@@ -158,20 +163,39 @@ export class Door implements OnInit, OnDestroy {
   }
 
   openDoorShift(): void {
-    this.cashRegisterService.list().subscribe({
-      next: (registers) => {
-        const doorReg = registers.find((r) => r.code === 'CAJA-PUERTA' && r.active && !r.occupied);
-        if (!doorReg) {
-          this.notif.mostrar('CAJA-PUERTA no está disponible para abrir un turno', 'error');
-          return;
-        }
-        this.cajaService.abrirTurno({ cashRegisterId: doorReg.id, fondoInicial: 0 }).subscribe({
-          next: () => {
-            this.hasOpenShift.set(true);
-            this.notif.mostrar(`Turno abierto en ${doorReg.name}`, 'exito');
-          },
-          error: (err) => this.showError(err, 'No se pudo abrir turno en puerta'),
-        });
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.cashRegisterService.list().pipe(switchMap(registers => {
+      const register = registers.find(r => r.code === 'CAJA-PUERTA' && r.active && !r.occupied);
+      if (!register) return of(null);
+      return forkJoin({ register: of(register), checklist: this.cajaService.openingChecklist(register.id) });
+    })).subscribe({
+      next: opening => {
+        this.busy.set(false);
+        if (opening) this.openingDoor.set(opening);
+        else this.notif.mostrar('Caja Puerta no está disponible para abrir un turno.', 'error');
+      },
+      error: error => {
+        this.busy.set(false);
+        this.showError(error, 'No se pudieron consultar las verificaciones de apertura.');
+      },
+    });
+  }
+
+  confirmDoorOpening(request: AperturaCajaRequest): void {
+    const opening = this.openingDoor();
+    if (!opening || this.busy()) return;
+    this.busy.set(true);
+    this.cajaService.abrirTurno({ ...request, cashRegisterId: opening.register.id }).subscribe({
+      next: () => {
+        this.busy.set(false);
+        this.openingDoor.set(null);
+        this.hasOpenShift.set(true);
+        this.notif.mostrar(`Turno abierto en ${opening.register.name}`, 'exito');
+      },
+      error: error => {
+        this.busy.set(false);
+        this.showError(error, 'No se pudo abrir turno en puerta.');
       },
     });
   }

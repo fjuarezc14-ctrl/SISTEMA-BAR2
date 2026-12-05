@@ -58,7 +58,7 @@ public class Pedido {
     @Column(nullable = false, length = 25)
     private String estado = "PENDIENTE"; // PENDIENTE, EN_PREPARACION, LISTO, ENTREGADO, PAGADO, ANULADO
 
-    // Nombre o referencia del cliente en pedidos sin mesa (ej. "Mostrador - Luis"). Nullable (compatibilidad SQLite)
+    // Nombre o referencia del cliente en pedidos sin mesa (ej. "Mostrador - Luis"). Admite nulos
     @Column(name = "referencia_cliente", length = 80)
     private String referenciaCliente;
 

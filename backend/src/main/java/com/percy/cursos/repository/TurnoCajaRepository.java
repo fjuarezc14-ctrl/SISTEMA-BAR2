@@ -2,6 +2,7 @@ package com.percy.cursos.repository;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -33,6 +34,9 @@ public interface TurnoCajaRepository extends JpaRepository<TurnoCaja, Integer> {
     // Turnos del consolidado: los aún abiertos y los abiertos dentro del rango [from, to)
     @Query("SELECT t FROM TurnoCaja t WHERE t.estado = 'ABIERTO' OR (t.fechaApertura >= :from AND t.fechaApertura < :to) ORDER BY t.fechaApertura DESC")
     List<TurnoCaja> findOpenOrOpenedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+
+    Optional<TurnoCaja> findFirstByCashRegisterIdAndEstadoAndFechaCierreIsNotNullOrderByFechaCierreDescIdDesc(
+            Integer cashRegisterId, String estado);
 
     boolean existsByCashRegisterId(Integer registerId);
 

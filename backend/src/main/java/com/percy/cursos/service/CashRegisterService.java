@@ -73,6 +73,13 @@ public class CashRegisterService {
         register.setLocation(InputSanitizer.cleanText(req.location()));
         register.setVirtualChannel(req.virtualChannel());
         register.setActive(req.active());
+        // Una solicitud anterior omite el campo; un nulo explícito elimina el fondo sugerido.
+        if (req.hasSuggestedOpeningFloat()) {
+            register.setSuggestedOpeningFloat(req.suggestedOpeningFloat());
+        }
+        if (req.openingTolerance() != null) {
+            register.setOpeningTolerance(req.openingTolerance());
+        }
         CashRegister saved = cashRegisterRepository.save(register);
         log.info("event=cash_register_updated id={} code={} active={}", saved.getId(), saved.getCode(), saved.isActive());
         return toResponse(saved);
@@ -109,7 +116,8 @@ public class CashRegisterService {
                 open.isPresent(),
                 open.map(TurnoCaja::getId).orElse(null),
                 open.map(t -> t.getUsuario().getNombreCompleto()).orElse(null),
-                open.map(TurnoCaja::getFechaApertura).orElse(null));
+                open.map(TurnoCaja::getFechaApertura).orElse(null),
+                r.getSuggestedOpeningFloat(), r.getOpeningTolerance());
     }
 
     private static String requireText(String value, String message) {

@@ -1,0 +1,58 @@
+<h1>Mi turno de mozo</h1>
+<a routerLink="/mesas">Volver a mesas</a>
+
+@if (view(); as current) {
+  @if (current.shift; as shift) {
+    <section>
+      <h2>Turno #{{ shift.id }}</h2>
+      <p>Apertura {{ shift.openedAt | date:'short' }}</p>
+      @if (shift.status === 'OPEN') {
+        <p>Sencillo entregado {{ shift.openingFloat | currency:'PEN':'S/ ' }}</p>
+        @if (counting()) {
+          <p>Cuenta todo el efectivo que entregarás, incluido el sencillo.</p>
+          <app-cash-denomination-counter [(quantities)]="denominations" />
+          <div class="actions">
+            <button type="button" class="btn-secundario" [disabled]="saving()" (click)="counting.set(false)">Cancelar</button>
+            <button type="button" class="btn btn-exito" [disabled]="saving() || loading()" (click)="close()">Confirmar arqueo</button>
+          </div>
+        } @else {
+          <button type="button" class="btn" (click)="startCount()">Rendir caja</button>
+        }
+      } @else {
+        @if (shift.status === 'PENDING_HANDOVER') {
+          <p>Entrega en caja todo el efectivo contado.</p>
+        } @else if (shift.status === 'HANDED_OVER') {
+          <p>Rendición recibida en caja.</p>
+        } @else {
+          <p>Turno cerrado por administración.</p>
+        }
+        @if (shift.countedCash !== null) {
+          <p>Efectivo contado {{ shift.countedCash | currency:'PEN':'S/ ' }}</p>
+        }
+        @if (shift.difference !== null) {
+          <p>Diferencia {{ shift.difference | currency:'PEN':'S/ ' }}</p>
+        }
+      }
+    </section>
+    @if (current.orders.length) {
+      <section>
+        <h2>Órdenes QR cobradas</h2>
+        <ul>
+          @for (order of current.orders; track order.orderId) {
+            <li>Orden #{{ order.orderId }} · {{ order.tableNumber }} · {{ order.collectedAt | date:'short' }}</li>
+          }
+        </ul>
+      </section>
+    }
+  }
+  <div class="actions">
+    @if (current.shift?.status !== 'OPEN') {
+      <button type="button" class="btn" [disabled]="saving() || loading()" (click)="open()">Abrir turno</button>
+    }
+    <button type="button" class="btn-secundario" [disabled]="saving() || loading()" (click)="refresh()">Actualizar turno</button>
+  </div>
+} @else if (loading()) {
+  <p role="status">Consultando tu turno…</p>
+} @else {
+  <button type="button" class="btn-secundario" (click)="refresh()">Reintentar</button>
+}

@@ -1,3 +1,4 @@
+import { EditableNumber } from '../../../directives/editable-number';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -38,7 +39,7 @@ function addDays(date: Date, days: number): Date {
  */
 @Component({
   selector: 'app-cash-consolidated',
-  imports: [DatePipe, FormsModule],
+  imports: [EditableNumber, DatePipe, FormsModule],
   templateUrl: './cash-consolidated.html',
   styleUrl: './cash-consolidated.css',
 })

@@ -35,5 +35,5 @@ El desarrollo debe ceñirse estrictamente a las siguientes tecnologías y versio
   * Módulos principales: Spring Web MVC, Spring Data JPA, Spring Security (autenticación basada en JWT con `jjwt`) y Jakarta Bean Validation.
 * **Frontend:** Angular 22 (`@angular/core` `^22.0.0`) con TypeScript (`~6.0.2`) y RxJS (`~7.8.0`).
   * Pruebas unitarias y formato: Vitest y Prettier (gestor de paquetes: `npm`).
-* **Base de Datos:** PostgreSQL 16 en producción/Docker (`bar-database`) y SQLite (`sqlite-jdbc`) para desarrollo/pruebas locales, gestionadas mediante Hibernate / JPA.
+* **Base de Datos:** PostgreSQL 16 en desarrollo, pruebas y producción, gestionado mediante Hibernate / JPA.
 * **Infraestructura y Despliegue:** Docker y Docker Compose, con Nginx como servidor web y proxy inverso para el frontend.

@@ -91,6 +91,19 @@ public class QrOrderPayment {
     @JoinColumn(name = "settled_turno_caja_id")
     private TurnoCaja settledTurnoCaja;
 
+    @ManyToOne
+    @JoinColumn(name = "waiter_shift_id")
+    private WaiterShift waiterShift;
+
+    @ManyToOne
+    @JoinColumn(name = "handover_id")
+    private WaiterHandover handover;
+
+    public void setHandover(WaiterHandover handover) { this.handover = handover; }
+
+    public WaiterShift getWaiterShift() { return waiterShift; }
+    public void setWaiterShift(WaiterShift waiterShift) { this.waiterShift = waiterShift; }
+
     @Column(name = "rejection_reason", length = 200)
     private String rejectionReason;
 

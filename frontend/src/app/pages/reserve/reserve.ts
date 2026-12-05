@@ -1,3 +1,4 @@
+import { EditableNumber } from '../../directives/editable-number';
 import { CommonModule } from '@angular/common';
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -12,7 +13,7 @@ import { TemaService } from '../../services/tema.service';
 
 @Component({
   selector: 'app-reserve',
-  imports: [CommonModule, FormsModule],
+  imports: [EditableNumber, CommonModule, FormsModule],
   templateUrl: './reserve.html',
   styleUrl: './reserve.css',
 })

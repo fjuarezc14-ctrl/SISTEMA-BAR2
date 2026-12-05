@@ -12,7 +12,7 @@ import com.percy.cursos.model.TableSessionStatus;
 
 @Repository
 public interface TableSessionRepository extends JpaRepository<TableSession, Integer> {
-    // Serializa el reclamo antes de consultar el mozo asignado, también en SQLite.
+    // Serializa el reclamo antes de consultar el mozo asignado.
     @Modifying
     @Query("UPDATE TableSession ts SET ts.status = ts.status WHERE ts.id = :id")
     void lockForClaim(@Param("id") Integer id);

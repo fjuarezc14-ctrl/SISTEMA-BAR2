@@ -91,7 +91,7 @@ public class MesaService {
         if (pedidoRepository.findActivoPorMesa(id).isPresent()) {
             throw new ConflictException("No se puede eliminar una mesa con pedidos activos");
         }
-        // SQLite no aplica claves foráneas: borrarla dejaría pedidos y ventas históricas apuntando a una mesa inexistente
+        // Conservar la mesa cuando tiene pedidos o ventas históricas
         if (pedidoRepository.existsByMesaId(id)) {
             throw new ConflictException("No se puede eliminar la " + mesa.getNumeroMesa()
                     + " porque tiene comandas en el historial; puedes renombrarla o dejarla sin uso");

@@ -54,7 +54,7 @@
 
         <label class="campo">
           <span>Cantidad de personas *</span>
-          <input type="number" min="1" max="20" [ngModel]="partySize()" (ngModelChange)="onPartySizeChange($event)" />
+          <input type="number" appEditableNumber min="1" max="20" [ngModel]="partySize()" (ngModelChange)="onPartySizeChange($event)" />
         </label>
 
         <label class="campo">

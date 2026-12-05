@@ -1,5 +1,7 @@
 package com.percy.cursos.model;
 
+import java.math.BigDecimal;
+import org.hibernate.annotations.ColumnDefault;
 import java.time.LocalDateTime;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
@@ -15,7 +17,7 @@ import jakarta.persistence.Version;
  * Caja registradora física o canal virtual de cobro (Multicaja).
  * Cada caja admite como máximo un turno ABIERTO a la vez; el campo version se incrementa
  * al abrir un turno para serializar aperturas simultáneas sobre la misma caja (bloqueo optimista
- * portable entre PostgreSQL y SQLite).
+ * compatible con datos de cajas existentes).
  */
 @Entity
 @Table(name = "cash_registers")
@@ -43,6 +45,22 @@ public class CashRegister {
 
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
+
+    public static final BigDecimal DEFAULT_OPENING_TOLERANCE = new BigDecimal("5.00");
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal suggestedOpeningFloat;
+
+    @ColumnDefault("5.00")
+    @Column(precision = 10, scale = 2)
+    private BigDecimal openingTolerance = DEFAULT_OPENING_TOLERANCE;
+
+    public BigDecimal getSuggestedOpeningFloat() { return suggestedOpeningFloat; }
+    public void setSuggestedOpeningFloat(BigDecimal value) { suggestedOpeningFloat = value; }
+    public BigDecimal getOpeningTolerance() {
+        return openingTolerance == null ? DEFAULT_OPENING_TOLERANCE : openingTolerance;
+    }
+    public void setOpeningTolerance(BigDecimal value) { openingTolerance = value; }
 
     @JsonIgnore
     @Version

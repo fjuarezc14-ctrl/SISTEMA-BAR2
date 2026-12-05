@@ -39,6 +39,18 @@
   <!-- Resumen de Balance del Turno -->
   <app-qr-orders-panel mode="CASHIER" [cashShiftOpen]="cajaAbierta()" (updated)="onQrUpdated()" />
 
+  @if (auth.esAdmin() || auth.esCajero()) {
+    <button type="button" class="btn-secundario" aria-controls="rendiciones-mozos"
+        [attr.aria-expanded]="showWaiterHandovers()"
+        (click)="toggleWaiterHandovers()">
+      Rendiciones de mozos
+    </button>
+    @if (showWaiterHandovers()) {
+      <app-waiter-handovers-panel id="rendiciones-mozos" [canReceive]="cajaAbierta()"
+          (received)="onQrUpdated()" />
+    }
+  }
+
   @if (turno(); as t) {
     <div class="balance-grid">
       <div class="tarjeta-balance">
@@ -389,7 +401,7 @@
             <label for="efecRecibido">Efectivo Recibido (S/):</label>
             <input
               id="efecRecibido"
-              type="number"
+              type="number" appEditableNumber
               step="0.5"
               [ngModel]="efectivoRecibido()"
               (ngModelChange)="efectivoRecibido.set($event)" />
@@ -447,10 +459,10 @@
             <p class="mixto-aviso">Distribuye el monto exacto entre los métodos:</p>
 
             <label for="mEfectivo">Parte Efectivo (S/):</label>
-            <input id="mEfectivo" type="number" min="0" step="0.01" [ngModel]="montoEfectivo()" (ngModelChange)="montoEfectivo.set($event)" />
+            <input id="mEfectivo" type="number" appEditableNumber min="0" step="0.01" [ngModel]="montoEfectivo()" (ngModelChange)="montoEfectivo.set($event)" />
 
             <label for="mRecibido">Efectivo Entregado por Cliente (S/):</label>
-            <input id="mRecibido" type="number" min="0" step="0.01" [ngModel]="efectivoRecibido()" (ngModelChange)="efectivoRecibido.set($event)" />
+            <input id="mRecibido" type="number" appEditableNumber min="0" step="0.01" [ngModel]="efectivoRecibido()" (ngModelChange)="efectivoRecibido.set($event)" />
 
             <label for="mYape">Parte Digital (S/):</label>
             <div class="mixto-digital-row">
@@ -458,12 +470,12 @@
                 <option value="YAPE">Yape</option>
                 <option value="PLIN">Plin</option>
               </select>
-              <input id="mYape" type="number" min="0" step="0.01" [ngModel]="montoYape()" (ngModelChange)="montoYape.set($event)" />
+              <input id="mYape" type="number" appEditableNumber min="0" step="0.01" [ngModel]="montoYape()" (ngModelChange)="montoYape.set($event)" />
             </div>
             <input type="text" placeholder="Código de operación digital (opcional)" [ngModel]="referenciaYape()" (ngModelChange)="referenciaYape.set($event)" />
 
             <label for="mTarjeta">Parte Tarjeta (S/):</label>
-            <input id="mTarjeta" type="number" min="0" step="0.01" [ngModel]="montoTarjeta()" (ngModelChange)="montoTarjeta.set($event)" />
+            <input id="mTarjeta" type="number" appEditableNumber min="0" step="0.01" [ngModel]="montoTarjeta()" (ngModelChange)="montoTarjeta.set($event)" />
             <input type="text" placeholder="Nro. de operación POS (opcional)" [ngModel]="referenciaTarjeta()" (ngModelChange)="referenciaTarjeta.set($event)" />
 
             <div class="caja-vuelto" [class.vuelto-positivo]="restanteMixto() === 0">
@@ -510,8 +522,8 @@
           <div class="opciones-cajas" role="radiogroup" aria-label="Cajas disponibles">
             @for (r of cashRegisters(); track r.id) {
               <label class="opcion-caja" [class.seleccionada]="selectedRegisterId() === r.id" [class.ocupada]="r.occupied">
-                <input type="radio" name="cajaApertura" [value]="r.id" [disabled]="r.occupied"
-                       [checked]="selectedRegisterId() === r.id" (change)="selectedRegisterId.set(r.id)" />
+                <input type="radio" name="cajaApertura" [value]="r.id" [disabled]="r.occupied || guardando()"
+                       [checked]="selectedRegisterId() === r.id" (change)="selectOpeningRegister(r.id)" />
                 <span class="opcion-caja-icono" aria-hidden="true">🗄️</span>
                 <span class="opcion-caja-texto">
                   <strong>{{ r.code }}</strong>
@@ -531,21 +543,20 @@
         }
       </fieldset>
 
-      <label for="fondoInicial">Fondo Inicial en Efectivo (S/):</label>
-      <input
-        id="fondoInicial"
-        type="number"
-        min="0"
-        step="10"
-        [ngModel]="fondoInicialInput()"
-        (ngModelChange)="fondoInicialInput.set($event)" />
+      @if (loadingOpeningChecklist()) {
+        <p role="status">Consultando verificaciones de apertura…</p>
+      } @else if (openingChecklist(); as checklist) {
+        <app-cash-opening-form [openingChecklist]="checklist" [saving]="guardando()"
+                               (submitted)="confirmarApertura($event)" (cancelled)="modalApertura.set(false)" />
+      } @else if (selectedRegisterId(); as registerId) {
+        <button type="button" class="btn-secundario" (click)="selectOpeningRegister(registerId)">Reintentar verificaciones</button>
+      }
 
-      <div class="modal-botones">
-        <button type="button" class="btn-secundario" (click)="modalApertura.set(false)">Cancelar</button>
-        <button type="button" class="btn btn-exito" (click)="confirmarApertura()" [disabled]="guardando() || selectedRegisterId() === null">
-          Confirmar Apertura
-        </button>
-      </div>
+      @if (!openingChecklist()) {
+        <div class="modal-botones">
+          <button type="button" class="btn-secundario" (click)="modalApertura.set(false)">Cancelar</button>
+        </div>
+      }
     </div>
   </div>
 }
@@ -562,7 +573,7 @@
       <label for="conteoCiego">Efectivo Físico Contado (S/):</label>
       <input
         id="conteoCiego"
-        type="number"
+        type="number" appEditableNumber
         min="0"
         step="0.5"
         [ngModel]="conteoCiegoInput()"

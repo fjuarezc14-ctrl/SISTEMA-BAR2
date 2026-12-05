@@ -9,6 +9,8 @@ export interface CashRegister {
   virtualChannel: boolean;
   active: boolean;
   createdAt?: string;
+  suggestedOpeningFloat?: number | null;
+  openingTolerance?: number;
 }
 
 // Caja con su disponibilidad (quién la opera y desde cuándo); sin montos (arqueo ciego)
@@ -32,6 +34,8 @@ export interface CashRegisterUpdateRequest {
   location?: string | null;
   virtualChannel: boolean;
   active: boolean;
+  suggestedOpeningFloat?: number | null;
+  openingTolerance?: number;
 }
 
 // Métodos de pago siempre presentes en los totales del consolidado
@@ -45,6 +49,7 @@ export interface ShiftSummary {
   openedAt: string;
   closedAt: string | null;
   openingFloat: number;
+  openingDifference: number | null;
   salesCount: number;
   totalsByMethod: TotalsByMethod;
   total: number;
@@ -82,6 +87,22 @@ export interface ConsolidatedSummary {
   grandTotal: number;
   totalCashDifference: number;
   registers: RegisterSummary[];
+  waiterCashOnHand: {
+    shiftId: number;
+    waiterName: string;
+    status: 'OPEN' | 'PENDING_HANDOVER';
+    cashOnHand: number;
+  }[];
+  receivedHandovers: {
+    id: number;
+    waiterShiftId: number;
+    waiterName: string;
+    cashierName: string;
+    registerCode: string | null;
+    receivedAt: string;
+    amount: number;
+    difference: number;
+  }[];
 }
 
 export const PAYMENT_METHOD_KEYS: readonly PaymentMethodKey[] = ['EFECTIVO', 'YAPE', 'PLIN', 'TARJETA'];

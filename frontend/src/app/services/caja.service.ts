@@ -2,7 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../environments/environment';
-import { TurnoCaja, AperturaCajaRequest, CierreCajaRequest, EstadoTurnoOperador, ResumenPendientesCaja } from '../models/turno-caja.model';
+import { TurnoCaja, AperturaCajaRequest, CierreCajaRequest, EstadoTurnoOperador, OpeningChecklist, ResumenPendientesCaja } from '../models/turno-caja.model';
 
 @Injectable({
   providedIn: 'root'
@@ -29,6 +29,10 @@ export class CajaService {
   // 3b. Cuentas aún sin cobrar antes de cerrar turno
   obtenerResumenPendientes(): Observable<ResumenPendientesCaja> {
     return this.http.get<ResumenPendientesCaja>(`${this.api}/resumen-pendientes`);
+  }
+
+  openingChecklist(cashRegisterId: number): Observable<OpeningChecklist> {
+    return this.http.get<OpeningChecklist>(`${this.api}/opening-checklist`, { params: { cashRegisterId } });
   }
 
   // 4. Apertura de caja con fondo inicial

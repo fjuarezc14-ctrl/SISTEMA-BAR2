@@ -1,0 +1,34 @@
+<form (ngSubmit)="submitOpening()">
+  @let checklist = openingChecklist();
+  @if (checklist.suggestedOpeningFloat !== null) {
+    <p>Fondo sugerido {{ checklist.suggestedOpeningFloat | currency:'PEN':'S/ ' }}
+      · Tolerancia {{ checklist.openingTolerance | currency:'PEN':'S/ ' }}</p>
+  }
+  @if (checklist.previousShift; as previous) {
+    <p>Turno anterior #{{ previous.id }} · {{ previous.cashierName }} · {{ previous.closedAt | date:'short' }}</p>
+    @if (previous.countedCash !== null) {
+      <p>Conteo al cierre {{ previous.countedCash | currency:'PEN':'S/ ' }}
+        · Diferencia {{ openingContinuityDifference() | currency:'PEN':'S/ ' }}</p>
+    }
+  }
+  @if (checklist.warnings.length) {
+    <ul>
+      @for (warning of checklist.warnings; track warning) {
+        <li>{{ warning }}</li>
+      }
+    </ul>
+  }
+  <app-cash-denomination-counter [(quantities)]="openingQuantities" />
+  @if (openingRequiresApproval()) {
+    <label for="opening-note">Motivo de la diferencia</label>
+    <input id="opening-note" maxlength="200" name="openingNote" [ngModel]="openingNote()"
+           (ngModelChange)="openingNote.set($event)" />
+    <label for="opening-pin">PIN de administrador</label>
+    <input id="opening-pin" type="password" inputmode="numeric" maxlength="4" autocomplete="off"
+           name="openingPin" [ngModel]="openingPin()" (ngModelChange)="openingPin.set($event)" />
+  }
+  <div class="modal-botones">
+    <button type="button" class="btn-secundario" (click)="cancelled.emit()">Cancelar</button>
+    <button type="submit" class="btn btn-exito" [disabled]="saving()">Confirmar apertura</button>
+  </div>
+</form>

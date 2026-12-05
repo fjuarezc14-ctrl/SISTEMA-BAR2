@@ -23,6 +23,15 @@ public interface PedidoRepository extends JpaRepository<Pedido, Integer> {
     @Query("SELECT p FROM Pedido p WHERE p.mesa IS NOT NULL AND p.estado NOT IN ('PAGADO', 'ANULADO') AND (p.orderSource IS NULL OR p.orderSource <> 'QR_TABLE')")
     List<Pedido> findActivosEnMesas();
 
+    // Las cuentas abiertas son compartidas entre cajas hasta que se registra el cobro.
+    @Query("""
+            SELECT COUNT(p) > 0 FROM Pedido p
+            WHERE p.fechaHoraApertura <= :closedAt AND p.estado NOT IN ('PAGADO', 'ANULADO')
+              AND (p.tipoPedido = 'VENTA_RAPIDA' OR
+                   (p.mesa IS NOT NULL AND (p.orderSource IS NULL OR p.orderSource <> 'QR_TABLE')))
+            """)
+    boolean hasUnpaidAccountsAt(@Param("closedAt") LocalDateTime closedAt);
+
     List<Pedido> findByFechaHoraAperturaBetween(LocalDateTime inicio, LocalDateTime fin);
 
     // Ventas rápidas (sin mesa) aún no cobradas ni anuladas

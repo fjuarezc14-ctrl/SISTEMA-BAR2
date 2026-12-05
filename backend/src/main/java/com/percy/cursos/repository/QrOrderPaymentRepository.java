@@ -14,6 +14,12 @@ public interface QrOrderPaymentRepository extends JpaRepository<QrOrderPayment, 
 
     Optional<QrOrderPayment> findByPedidoId(Integer pedidoId);
 
+    List<QrOrderPayment> findByWaiterShiftIdOrderByCollectedAtDescIdDesc(Integer waiterShiftId);
+
+    boolean existsByTableSessionAssignedWaiterIdAndStatusIn(Integer waiterId, List<QrPaymentStatus> statuses);
+
+    boolean existsByStatusIn(List<QrPaymentStatus> statuses);
+
     boolean existsByOperationCodeIgnoreCase(String operationCode);
 
     List<QrOrderPayment> findByTableSessionIdOrderByCreatedAtDesc(Integer tableSessionId);

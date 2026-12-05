@@ -145,7 +145,7 @@
         @if (!hasOpenShift()) {
           <div class="alerta-turno">
             <span>Para vender entradas pagadas necesitas un turno abierto en Caja Puerta.</span>
-            <button type="button" class="btn-exito btn-sm" (click)="openDoorShift()">🔓 Abrir Turno Puerta</button>
+            <button type="button" class="btn-exito btn-sm" [disabled]="busy()" (click)="openDoorShift()">🔓 Abrir Turno Puerta</button>
           </div>
         }
 
@@ -163,7 +163,7 @@
 
           <label class="campo">
             <span>Cantidad</span>
-            <input type="number" min="1" max="20" [ngModel]="ticketQuantity()" (ngModelChange)="ticketQuantity.set(+$event)" />
+            <input type="number" appEditableNumber min="1" max="20" [ngModel]="ticketQuantity()" (ngModelChange)="ticketQuantity.set(+$event)" />
           </label>
 
           <label class="campo">
@@ -220,10 +220,10 @@
         <label class="campo"><span>Nombre *</span><input type="text" [ngModel]="newEventName()" (ngModelChange)="newEventName.set($event)" placeholder="Ej. Sábado de Salsa & Urbano" /></label>
         <label class="campo"><span>Fecha *</span><input type="date" [ngModel]="newEventDate()" (ngModelChange)="newEventDate.set($event)" /></label>
         <label class="campo"><span>Hora inicio *</span><input type="time" [ngModel]="newEventStart()" (ngModelChange)="newEventStart.set($event)" /></label>
-        <label class="campo"><span>Aforo máximo *</span><input type="number" min="1" [ngModel]="newEventCapacity()" (ngModelChange)="newEventCapacity.set(+$event)" /></label>
+        <label class="campo"><span>Aforo máximo *</span><input type="number" appEditableNumber min="1" [ngModel]="newEventCapacity()" (ngModelChange)="newEventCapacity.set(+$event)" /></label>
         <label class="campo"><span>Tarifa inicial *</span><input type="text" [ngModel]="newTierName()" (ngModelChange)="newTierName.set($event)" /></label>
-        <label class="campo"><span>Precio (S/) *</span><input type="number" min="0" step="1" [ngModel]="newTierPrice()" (ngModelChange)="newTierPrice.set(+$event)" /></label>
-        <label class="campo"><span>Cupo tarifa *</span><input type="number" min="1" [ngModel]="newTierQuota()" (ngModelChange)="newTierQuota.set(+$event)" /></label>
+        <label class="campo"><span>Precio (S/) *</span><input type="number" appEditableNumber min="0" step="1" [ngModel]="newTierPrice()" (ngModelChange)="newTierPrice.set(+$event)" /></label>
+        <label class="campo"><span>Cupo tarifa *</span><input type="number" appEditableNumber min="1" [ngModel]="newTierQuota()" (ngModelChange)="newTierQuota.set(+$event)" /></label>
       </div>
       <button type="button" class="btn-primario" [disabled]="busy() || !newEventName().trim()" (click)="createEvent()">
         Crear Evento
@@ -252,7 +252,7 @@
           <label class="campo"><span>Fecha</span><input #eventDate type="date" [value]="event.eventDate" /></label>
           <label class="campo"><span>Hora de inicio</span><input #eventStart type="time" [value]="event.startTime.slice(0, 5)" /></label>
           <label class="campo"><span>Hora de fin</span><input #eventEnd type="time" [value]="event.endTime?.slice(0, 5) ?? ''" /></label>
-          <label class="campo"><span>Aforo</span><input #eventCapacity type="number" min="1" [value]="event.maxCapacity" /></label>
+          <label class="campo"><span>Aforo</span><input #eventCapacity type="number" appEditableNumber min="1" [value]="event.maxCapacity" /></label>
         </div>
         <button type="button" class="btn-primario" [disabled]="busy()" (click)="saveEventDetails(event.id, {
           name: eventName.value, description: eventDescription.value, eventDate: eventDate.value,
@@ -268,8 +268,8 @@
         }
         <div class="form-grid">
           <label class="campo"><span>Nombre de tarifa</span><input #tierName type="text" maxlength="60" [value]="editingTier()?.name ?? ''" /></label>
-          <label class="campo"><span>Precio (S/)</span><input #tierPrice type="number" min="0" step="0.01" [value]="editingTier()?.price ?? 0" /></label>
-          <label class="campo"><span>Cupo</span><input #tierQuota type="number" min="1" [value]="editingTier()?.totalQuota ?? 1" /></label>
+          <label class="campo"><span>Precio (S/)</span><input #tierPrice type="number" appEditableNumber min="0" step="0.01" [value]="editingTier()?.price ?? 0" /></label>
+          <label class="campo"><span>Cupo</span><input #tierQuota type="number" appEditableNumber min="1" [value]="editingTier()?.totalQuota ?? 1" /></label>
         </div>
         <button type="button" class="btn-primario" [disabled]="busy()" (click)="saveTier(event.id, tierName.value, tierPrice.valueAsNumber, tierQuota.valueAsNumber)">
           {{ editingTier() ? 'Guardar tarifa' : 'Añadir tarifa' }}
@@ -281,3 +281,13 @@
     </section>
   }
 </div>
+
+@if (openingDoor(); as opening) {
+  <div class="modal-overlay">
+    <div class="modal-contenido" role="dialog" aria-modal="true" aria-labelledby="door-opening-title">
+      <h3 id="door-opening-title">Apertura de Caja Puerta</h3>
+      <app-cash-opening-form [openingChecklist]="opening.checklist" [saving]="busy()"
+                             (submitted)="confirmDoorOpening($event)" (cancelled)="openingDoor.set(null)" />
+    </div>
+  </div>
+}

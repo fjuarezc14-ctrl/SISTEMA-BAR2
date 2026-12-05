@@ -1,5 +1,6 @@
 package com.percy.cursos.dto;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 /**
@@ -18,5 +19,7 @@ public record CashRegisterResponse(
         boolean occupied,
         Integer currentShiftId,
         String currentCashierName,
-        LocalDateTime currentShiftOpenedAt) {
+        LocalDateTime currentShiftOpenedAt,
+        BigDecimal suggestedOpeningFloat,
+        BigDecimal openingTolerance) {
 }

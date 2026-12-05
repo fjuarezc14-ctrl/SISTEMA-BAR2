@@ -20,6 +20,7 @@ const RUTAS: Record<string, any[]> = {
   '/dashboard': [authGuard, adminGuard],
   '/mesas': [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])],
   '/comandas': [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])],
+  '/mozo/turno': routes.find(route => route.path === 'mozo/turno')!.canActivate ?? [],
   '/barra': [roleGuard(['ROLE_ADMIN', 'ROLE_BARTENDER'])],
   '/puerta': [roleGuard(['ROLE_ADMIN', 'ROLE_HOST', 'ROLE_CAJERO'])],
   '/caja': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])],
@@ -89,6 +90,15 @@ describe('navegación por rol', () => {
       }
     });
   }
+
+  it('carga el turno de mozo de forma diferida y solo para mozos', () => {
+    expect(routes.find(route => route.path === 'mozo/turno')?.loadComponent).toBeDefined();
+    for (const role of Object.keys(INICIO)) {
+      const { auth, router } = iniciarComo(role);
+      expect(evaluar(router, '/mozo/turno') === true).toBe(role === 'ROLE_MESERO');
+      expect(auth.puedeAccederARuta('/mozo/turno?origen=mesas')).toBe(role === 'ROLE_MESERO');
+    }
+  });
 
   it('solo el Administrador puede abrir el Panel Ejecutivo', () => {
     for (const rol of Object.keys(INICIO)) {

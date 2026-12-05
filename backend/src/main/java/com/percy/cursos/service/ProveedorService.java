@@ -74,7 +74,7 @@ public class ProveedorService {
 
     public void eliminar(Integer id) {
         Proveedor p = obtenerPorId(id);
-        // SQLite no aplica claves foráneas por defecto: sin esta validación las compras quedarían huérfanas
+        // Conservar el proveedor cuando tiene compras registradas
         if (compraRepository.existsByProveedorId(id)) {
             throw new ConflictException("No se puede eliminar el proveedor porque tiene compras registradas");
         }

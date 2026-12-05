@@ -30,7 +30,7 @@ public interface CashRegisterRepository extends JpaRepository<CashRegister, Inte
     /**
      * Carga la caja forzando el incremento de su versión al confirmar la transacción.
      * Si dos cajeros abren turno en la misma caja al mismo tiempo, el segundo commit falla con
-     * bloqueo optimista (funciona igual en PostgreSQL y SQLite, sin SELECT ... FOR UPDATE).
+     * bloqueo optimista.
      */
     @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
     @Query("SELECT c FROM CashRegister c WHERE c.id = :id")

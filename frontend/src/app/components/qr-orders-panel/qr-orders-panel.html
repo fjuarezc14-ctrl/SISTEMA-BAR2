@@ -96,6 +96,9 @@
               }
               @if (o.cashAmount > 0) {
                 <span>Efectivo: <strong>S/ {{ o.cashAmount | number:'1.2-2' }}</strong> @if (o.collectedByName) { (cobró {{ o.collectedByName }}) }</span>
+                @if (o.paymentStatus === 'PENDING_WAITER_CASH' && canOperateCashOrder(o) && (o.cashReceived ?? 0) > o.cashAmount) {
+                  <span>Vuelto: <strong>S/ {{ (o.cashReceived ?? 0) - o.cashAmount | number:'1.2-2' }}</strong></span>
+                }
               }
             </div>
 
@@ -122,7 +125,9 @@
                 <span class="qr-chip-waiter">🔒 Atiende {{ o.assignedWaiterName }}</span>
               }
               @if (o.paymentStatus === 'COLLECTED_BY_WAITER' && (auth.esCajero() || auth.esAdmin())) {
-                @if (cashShiftOpen()) {
+                @if (o.requiresHandover) {
+                  <small>Por recibir con la rendición del mozo.</small>
+                } @else if (cashShiftOpen()) {
                   <button type="button" class="btn-primario btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="settleCash(o)">
                     🏦 Liquidar en Caja
                   </button>

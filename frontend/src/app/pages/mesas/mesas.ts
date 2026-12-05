@@ -1,8 +1,10 @@
+import { EditableNumber } from '../../directives/editable-number';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { CommonModule, NgClass } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import { PanelLateral } from '../../components/panel-lateral/panel-lateral';
+import { WaiterShiftBanner } from '../../components/waiter-shift-banner/waiter-shift-banner';
 import { QrOrdersPanel } from '../../components/qr-orders-panel/qr-orders-panel';
 import { catchError, forkJoin, of } from 'rxjs';
 import { extraerErrorApi } from '../../models/api-error';
@@ -21,7 +23,7 @@ const INTERVALO_VIVO_MS = 8000;
 
 @Component({
   selector: 'app-mesas',
-  imports: [CommonModule, FormsModule, NgClass, PanelLateral, QrOrdersPanel],
+  imports: [EditableNumber, CommonModule, FormsModule, NgClass, PanelLateral, QrOrdersPanel, WaiterShiftBanner],
   templateUrl: './mesas.html',
   styleUrl: './mesas.css',
 })

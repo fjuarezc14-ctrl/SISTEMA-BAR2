@@ -99,4 +99,11 @@
       </section>
     }
   }
+  <button type="button" class="btn-secundario" aria-controls="cash-audit"
+      [attr.aria-expanded]="showCashAudit()" (click)="showCashAudit.set(!showCashAudit())">
+    Bitácora de caja
+  </button>
+  @if (showCashAudit()) {
+    <app-cash-audit-panel id="cash-audit" [registers]="registers()" />
+  }
 </section>

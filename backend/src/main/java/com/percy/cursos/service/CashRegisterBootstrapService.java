@@ -25,7 +25,7 @@ import com.percy.cursos.repository.VentaRepository;
 /**
  * Siembra y migración idempotente del módulo Multicaja y de los canales de pago digital.
  * Se ejecuta en cada arranque (independiente de app.seed-users) y solo crea o completa lo que falta,
- * por lo que es seguro sobre bases existentes en PostgreSQL y SQLite.
+ * por lo que es seguro sobre bases existentes en PostgreSQL.
  */
 @Service
 public class CashRegisterBootstrapService {
@@ -76,12 +76,13 @@ public class CashRegisterBootstrapService {
         backfillNullVersions();
         ensureHostRole();
         ensureDefaultRegisters();
+        backfillOpeningTolerance();
         ensurePaymentMethodSettings();
         migrateLegacyShiftsAndSales();
         ensureTableQrTokens();
     }
 
-    // Inicializa version = 0 en filas preexistentes de PostgreSQL/SQLite cuando se añaden columnas @Version
+    // Inicializa version = 0 en filas preexistentes de PostgreSQL cuando se añaden columnas @Version
     private void backfillNullVersions() {
         for (String table : List.of("turnos_caja", "productos", "ticket_tiers", "usuarios")) {
             int updated = entityManager.createNativeQuery("UPDATE " + table + " SET version = 0 WHERE version IS NULL")
@@ -89,6 +90,18 @@ public class CashRegisterBootstrapService {
             if (updated > 0) {
                 log.info("event=version_backfilled table={} count={}", table, updated);
             }
+        }
+    }
+
+    private void backfillOpeningTolerance() {
+        int updated = entityManager.createQuery("""
+                UPDATE CashRegister r SET r.openingTolerance = :tolerance
+                WHERE r.openingTolerance IS NULL
+                """)
+                .setParameter("tolerance", CashRegister.DEFAULT_OPENING_TOLERANCE)
+                .executeUpdate();
+        if (updated > 0) {
+            log.info("event=cash_opening_tolerance_backfilled count={}", updated);
         }
     }
 

@@ -33,6 +33,7 @@ public record QrOrderSummaryResponse(
         String rejectionReason,
         LocalDateTime createdAt,
         long waitingMinutes,
+        boolean requiresHandover,
         List<ItemSummary> items) {
 
     public record ItemSummary(

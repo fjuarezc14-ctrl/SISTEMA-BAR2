@@ -10,9 +10,11 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.percy.cursos.dto.AperturaCajaRequest;
 import com.percy.cursos.dto.CierreCajaRequest;
+import com.percy.cursos.dto.OpeningChecklist;
 import com.percy.cursos.dto.ResumenPendientesCajaDTO;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.TurnoCaja;
@@ -20,6 +22,7 @@ import com.percy.cursos.model.Usuario;
 import com.percy.cursos.repository.UsuarioRepository;
 import com.percy.cursos.service.TurnoCajaService;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Positive;
 
 /**
  * Controlador REST para el control de turnos de caja y arqueo ciego en JaranaBar (Multicaja).
@@ -103,6 +106,12 @@ public class CajaController {
         return ResponseEntity.ok(turnoCajaService.obtenerResumenPendientes());
     }
 
+    @GetMapping("/opening-checklist")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'HOST')")
+    public OpeningChecklist openingChecklist(@RequestParam @Positive Integer cashRegisterId) {
+        return turnoCajaService.openingChecklist(cashRegisterId);
+    }
+
     // 4. Apertura de turno en una caja libre con fondo inicial en sencillo
     @PostMapping("/abrir")
     @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'HOST')")
@@ -110,7 +119,7 @@ public class CajaController {
             @Valid @RequestBody AperturaCajaRequest req,
             Authentication authentication) {
         TurnoCaja turno = turnoCajaService.abrirTurno(usuarioActual(authentication), req);
-        return ResponseEntity.status(HttpStatus.CREATED).body(turno);
+        return ResponseEntity.status(HttpStatus.CREATED).body(vistaSegunRol(turno, authentication));
     }
 
     // 5. Cierre del turno propio con arqueo ciego (el Administrador puede indicar shiftId de otro cajero)

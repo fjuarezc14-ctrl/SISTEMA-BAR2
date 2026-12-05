@@ -11,18 +11,16 @@ COPY src ./src
 RUN mvn clean package -DskipTests -B
 
 # ==========================================================
-# Etapa 2: Imagen liviana de ejecución (JRE 21 sobre glibc)
-# Nota: Se utiliza Debian/Ubuntu (no Alpine) para compatibilidad
-# nativa de la librería JNI de sqlite-jdbc.
+# Etapa 2: Imagen de ejecución con JRE 21
 # ==========================================================
 FROM eclipse-temurin:21-jre
 
 WORKDIR /app
 
-# Crear usuario no-root, directorio persistente para SQLite y directorio de archivos subidos.
+# Crear el usuario de ejecución y el directorio de archivos subidos.
 # /app/uploads se crea con dueño appuser para que el volumen nombrado herede los permisos de escritura.
 RUN groupadd -r appgroup && useradd -r -g appgroup appuser \
-    && mkdir -p /app/data /app/uploads \
+    && mkdir -p /app/uploads \
     && chown -R appuser:appgroup /app \
     && chmod 750 /app/uploads
 

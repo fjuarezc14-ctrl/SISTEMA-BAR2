@@ -19,7 +19,14 @@ public record ConsolidatedSummaryResponse(
         Map<String, BigDecimal> totalsByMethod,
         BigDecimal grandTotal,
         BigDecimal totalCashDifference,
-        List<RegisterSummary> registers) {
+        List<RegisterSummary> registers,
+        List<WaiterCash> waiterCashOnHand,
+        List<ReceivedHandover> receivedHandovers) {
+
+    public record WaiterCash(Integer shiftId, String waiterName, String status, BigDecimal cashOnHand) {}
+
+    public record ReceivedHandover(Integer id, Integer waiterShiftId, String waiterName, String cashierName,
+            String registerCode, LocalDateTime receivedAt, BigDecimal amount, BigDecimal difference) {}
 
     /** Resumen de una caja: estado actual y acumulado de sus turnos dentro del rango. */
     public record RegisterSummary(
@@ -48,6 +55,7 @@ public record ConsolidatedSummaryResponse(
             LocalDateTime openedAt,
             LocalDateTime closedAt,
             BigDecimal openingFloat,
+            BigDecimal openingDifference,
             int salesCount,
             Map<String, BigDecimal> totalsByMethod,
             BigDecimal total,

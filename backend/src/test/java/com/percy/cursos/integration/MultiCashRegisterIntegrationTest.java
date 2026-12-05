@@ -41,7 +41,7 @@ import com.percy.cursos.repository.UsuarioRepository;
  *  - Bloqueo de doble turno en la misma caja y de doble turno del mismo cajero.
  *  - CRUD de cajas, Consolidado General y configuración de QRs Yape/Plin con almacenamiento seguro.
  *
- * La BD SQLite de pruebas se conserva entre ejecuciones: cada prueba cierra al terminar todos los turnos abiertos.
+ * Cada prueba cierra al terminar todos los turnos abiertos en la base PostgreSQL de pruebas.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -434,6 +434,107 @@ class MultiCashRegisterIntegrationTest {
             if (code.equals(n.get("code").asText())) return n;
         }
         return null;
+    }
+
+    @Test
+    void rejectsOpeningOutsideToleranceWithoutAuthorization() throws Exception {
+        int register = createOpeningTestRegister();
+        mvc.perform(put("/api/v1/cash-registers/" + register)
+                .header("Authorization", bearer(tokenAdmin)).contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"name":"Caja de prueba","virtualChannel":false,"active":true,
+                         "suggestedOpeningFloat":100,"openingTolerance":5}
+                        """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.suggestedOpeningFloat").value(100));
+        submitOpening(register, """
+                {"fondoInicial":90,"denominations":{"50":1,"20":2},"openingNote":"Cambio de sencillo"}
+                """).andExpect(status().isConflict());
+
+        // Una diferencia exactamente igual a la tolerancia no requiere autorización.
+        submitOpening(register, """
+                {"fondoInicial":95,"denominations":{"50":1,"20":2,"5":1}}
+                """).andExpect(status().isCreated());
+        closeOwnShift(tokenCashier1, "95.00").andExpect(status().isOk());
+
+        Usuario admin = usuarioRepository.findByUsername("admin").orElseThrow();
+        var authorized = mapper.createObjectNode();
+        authorized.put("fondoInicial", 90);
+        authorized.putObject("denominations").put("50", 1).put("20", 2);
+        authorized.put("openingNote", "Cambio de sencillo");
+        authorized.put("adminPin", admin.getPin());
+        submitOpening(register, mapper.writeValueAsString(authorized)).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.adminPin").doesNotExist());
+        closeOwnShift(tokenCashier1, "90.00").andExpect(status().isOk())
+                .andExpect(jsonPath("$.openingAuthorizedBy.id").value(admin.getId()))
+                .andExpect(jsonPath("$.openingAuthorizedBy.pin").doesNotExist());
+    }
+
+    @Test
+    void rejectsInconsistentDenominations() throws Exception {
+        int register = createOpeningTestRegister();
+        submitOpening(register, """
+                {"fondoInicial":10,"denominations":{"0.50":4}}
+                """).andExpect(status().isBadRequest());
+        submitOpening(register, """
+                {"fondoInicial":1,"denominations":{"0.50":1.5}}
+                """).andExpect(status().isBadRequest());
+        submitOpening(register, """
+                {"fondoInicial":2,"denominations":{"0.50":4}}
+                """).andExpect(status().isCreated());
+    }
+
+    @Test
+    void recordsContinuityFromLastClosedShiftAndRestrictsAudit() throws Exception {
+        int register = createOpeningTestRegister();
+        int previous = openShift(tokenCashier1, register, "20.00").andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString().transform(this::idOf);
+        closeOwnShift(tokenCashier1, "25.00").andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/caja/opening-checklist")
+                .param("cashRegisterId", Integer.toString(register))
+                .header("Authorization", bearer(tokenCashier1)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.previousShift.id").value(previous))
+                .andExpect(jsonPath("$.previousShift.countedCash").value(25))
+                .andExpect(jsonPath("$.openingTolerance").value(5));
+
+        int shift = submitOpening(register, """
+                {"fondoInicial":22,"denominations":{"20":1,"2":1}}
+                """).andExpect(status().isCreated())
+                .andExpect(jsonPath("$.totalEfectivoSistema").doesNotExist())
+                .andReturn().getResponse().getContentAsString().transform(this::idOf);
+        closeOwnShift(tokenCashier1, "22.00").andExpect(status().isOk())
+                .andExpect(jsonPath("$.previousShiftId").value(previous))
+                .andExpect(jsonPath("$.openingExpectedFloat").value(25))
+                .andExpect(jsonPath("$.openingDifference").value(-3))
+                .andExpect(jsonPath("$.openingDenominations").isString())
+                .andExpect(jsonPath("$.handoverFromUser.username").value("cajero1"));
+
+        mvc.perform(get("/api/v1/cash-audit-events").header("Authorization", bearer(tokenCashier1)))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/v1/cash-audit-events").header("Authorization", bearer(tokenAdmin))
+                .param("eventType", "OPENING_DIFFERENCE").param("cashRegisterId", Integer.toString(register)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1))
+                .andExpect(jsonPath("$.items[0].shiftId").value(shift))
+                .andExpect(jsonPath("$.items[0].amount").value(-3));
+    }
+
+    private int createOpeningTestRegister() throws Exception {
+        return mvc.perform(post("/api/v1/cash-registers").header("Authorization", bearer(tokenAdmin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("""
+                        {"code":"AP-%s","name":"Caja de prueba","virtualChannel":false}
+                        """.formatted(Long.toString(System.nanoTime(), 36))))
+                .andExpect(status().isCreated()).andReturn().getResponse().getContentAsString().transform(this::idOf);
+    }
+
+    private ResultActions submitOpening(int register, String body) throws Exception {
+        var payload = (com.fasterxml.jackson.databind.node.ObjectNode) mapper.readTree(body);
+        payload.put("cashRegisterId", register);
+        return mvc.perform(post("/api/v1/caja/abrir").header("Authorization", bearer(tokenCashier1))
+                .contentType(MediaType.APPLICATION_JSON).content(mapper.writeValueAsString(payload)));
     }
 
     private JsonNode findShift(JsonNode summary, String registerCode, int shiftId) {

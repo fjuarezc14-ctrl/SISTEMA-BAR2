@@ -1,4 +1,4 @@
-export type ReportKind = 'cash' | 'sales' | 'staff' | 'admissions' | 'inventory';
+export type ReportKind = 'cash' | 'waiter-cash' | 'sales' | 'staff' | 'admissions' | 'inventory';
 export type ReportFormat = 'TEXT' | 'NUMBER' | 'DECIMAL' | 'MONEY' | 'PERCENT';
 export type ReportCell = number | string | null;
 

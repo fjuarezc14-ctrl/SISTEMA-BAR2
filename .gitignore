@@ -6,8 +6,6 @@
 
 # Bases de datos locales y respaldos
 *.db
-*.sqlite
-*.sqlite3
 backup_bd_docker/
 backend/data/
 

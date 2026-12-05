@@ -30,7 +30,7 @@ public class Mesa {
     private String estado = "LIBRE";
 
     // Token único para el código QR físico de la mesa y bandera de habilitación de autopedido
-    // (sin unique=true en DDL para compatibilidad con ALTER TABLE en SQLite)
+    // (la unicidad se valida en el flujo de asignación de tokens)
     @Column(name = "qr_token", length = 64)
     private String qrToken;
 

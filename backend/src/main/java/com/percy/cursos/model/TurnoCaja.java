@@ -62,6 +62,62 @@ public class TurnoCaja {
     @Column(nullable = false, length = 15)
     private String estado = "ABIERTO"; // ABIERTO, CERRADO
 
+    @Column(precision = 10, scale = 2)
+    private BigDecimal openingExpectedFloat;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal openingDifference;
+
+    @Column(length = 200)
+    private String openingNote;
+
+    private Integer previousShiftId;
+
+    @ManyToOne
+    @JoinColumn(name = "handover_from_user_id")
+    private Usuario handoverFromUser;
+
+    @Column(columnDefinition = "TEXT")
+    private String openingDenominations;
+
+    @ManyToOne
+    @JoinColumn(name = "opening_authorized_by_id")
+    private Usuario openingAuthorizedBy;
+
+    @Column(precision = 12, scale = 2)
+    private BigDecimal waiterCashAdjustment;
+
+    @JsonIgnore
+    public BigDecimal getWaiterCashAdjustment() {
+        return waiterCashAdjustment == null ? BigDecimal.ZERO : waiterCashAdjustment;
+    }
+
+    public void adjustWaiterCash(BigDecimal amount) {
+        waiterCashAdjustment = getWaiterCashAdjustment().add(amount);
+    }
+
+    public BigDecimal getOpeningExpectedFloat() { return openingExpectedFloat; }
+    public BigDecimal getOpeningDifference() { return openingDifference; }
+    public String getOpeningNote() { return openingNote; }
+    public Integer getPreviousShiftId() { return previousShiftId; }
+    public Usuario getHandoverFromUser() { return handoverFromUser; }
+    public String getOpeningDenominations() { return openingDenominations; }
+    public Usuario getOpeningAuthorizedBy() { return openingAuthorizedBy; }
+
+    public void recordOpening(TurnoCaja previousShift, String denominations, String note, Usuario authorizer) {
+        openingDenominations = denominations;
+        openingNote = note;
+        openingAuthorizedBy = authorizer;
+        if (previousShift != null) {
+            previousShiftId = previousShift.getId();
+            handoverFromUser = previousShift.getUsuario();
+            openingExpectedFloat = previousShift.getConteoEfectivoCiego();
+            if (openingExpectedFloat != null) {
+                openingDifference = fondoInicial.subtract(openingExpectedFloat);
+            }
+        }
+    }
+
     @JsonIgnore
     @Version
     @Column(nullable = false, columnDefinition = "bigint default 0")

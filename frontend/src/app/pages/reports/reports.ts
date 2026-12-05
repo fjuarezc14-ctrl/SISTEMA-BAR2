@@ -1,3 +1,4 @@
+import { CashAuditPanel } from './cash-audit-panel';
 import { DatePipe } from '@angular/common';
 import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -14,7 +15,7 @@ type Preset = 'today' | 'last-night' | 'last-week' | 'month' | 'custom';
 
 @Component({
   selector: 'app-reports',
-  imports: [DatePipe, FormsModule],
+  imports: [DatePipe, FormsModule, CashAuditPanel],
   templateUrl: './reports.html',
   styleUrl: './reports.css',
 })
@@ -28,6 +29,7 @@ export class Reports implements OnInit {
 
   readonly tabs: ReadonlyArray<{ id: ReportKind; label: string }> = [
     { id: 'cash', label: 'Multicaja' },
+    { id: 'waiter-cash', label: 'Efectivo por mozo' },
     { id: 'sales', label: 'Ventas y carta' },
     { id: 'staff', label: 'Personal' },
     { id: 'admissions', label: 'Reservas y aforo' },
@@ -43,6 +45,7 @@ export class Reports implements OnInit {
   ];
 
   readonly type = signal<ReportKind>('cash');
+  readonly showCashAudit = signal(false);
   readonly preset = signal<Preset>('today');
   readonly from = signal('');
   readonly to = signal('');

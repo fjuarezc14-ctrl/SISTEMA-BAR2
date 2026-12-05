@@ -1,3 +1,4 @@
+import { EditableNumber } from '../../directives/editable-number';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
@@ -22,7 +23,7 @@ export type SeccionInventario = (typeof SECCIONES_INVENTARIO)[number];
 
 @Component({
   selector: 'app-inventario',
-  imports: [CommonModule, FormsModule, RouterLink, RouterLinkActive, PanelLateral],
+  imports: [EditableNumber, CommonModule, FormsModule, RouterLink, RouterLinkActive, PanelLateral],
   templateUrl: './inventario.html',
   styleUrl: './inventario.css',
 })

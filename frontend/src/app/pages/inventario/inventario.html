@@ -315,18 +315,18 @@
       <div class="form-grid-2">
         <div>
           <label for="pPrecio">Precio Venta (S/)</label>
-          <input id="pPrecio" type="number" step="0.5" [ngModel]="nuevoProd().precioVenta" (ngModelChange)="nuevoProd.update(n => ({...n, precioVenta: $event}))" />
+          <input id="pPrecio" type="number" appEditableNumber step="0.5" [ngModel]="nuevoProd().precioVenta" (ngModelChange)="nuevoProd.update(n => ({...n, precioVenta: $event}))" />
         </div>
         <div>
           <label for="pCosto">Costo Ref. (S/)</label>
-          <input id="pCosto" type="number" step="0.5" [ngModel]="nuevoProd().costoReferencial" (ngModelChange)="nuevoProd.update(n => ({...n, costoReferencial: $event}))" />
+          <input id="pCosto" type="number" appEditableNumber step="0.5" [ngModel]="nuevoProd().costoReferencial" (ngModelChange)="nuevoProd.update(n => ({...n, costoReferencial: $event}))" />
         </div>
       </div>
 
       <div class="form-grid-2">
         <div>
           <label for="pStock">{{ productoEditandoId() === null ? 'Stock Inicial' : 'Stock Actual' }}</label>
-          <input id="pStock" type="number" [readonly]="productoEditandoId() !== null"
+          <input id="pStock" type="number" appEditableNumber [readonly]="productoEditandoId() !== null"
                  [title]="productoEditandoId() !== null ? 'Para corregir el stock usa Ajustar Stock' : ''"
                  [ngModel]="nuevoProd().stockActual" (ngModelChange)="nuevoProd.update(n => ({...n, stockActual: $event}))" />
           @if (productoEditandoId() !== null) {
@@ -335,7 +335,7 @@
         </div>
         <div>
           <label for="pMin">Stock Mínimo</label>
-          <input id="pMin" type="number" [ngModel]="nuevoProd().stockMinimo" (ngModelChange)="nuevoProd.update(n => ({...n, stockMinimo: $event}))" />
+          <input id="pMin" type="number" appEditableNumber [ngModel]="nuevoProd().stockMinimo" (ngModelChange)="nuevoProd.update(n => ({...n, stockMinimo: $event}))" />
         </div>
       </div>
   }
@@ -357,7 +357,7 @@
       <p>Stock actual registrado en sistema: <strong>{{ p.stockActual }} unidades</strong>.</p>
 
       <label for="delta">Diferencia a aplicar (+ para aumentar, - para descontar):</label>
-      <input id="delta" type="number" [ngModel]="deltaAjuste()" (ngModelChange)="deltaAjuste.set($event)" placeholder="Ej. +5 o -2" />
+      <input id="delta" type="number" appEditableNumber [ngModel]="deltaAjuste()" (ngModelChange)="deltaAjuste.set($event)" placeholder="Ej. +5 o -2" />
 
       <p class="nuevo-stock-previsto">
         Nuevo stock resultante: <strong>{{ nuevoStockPrevisto() }} unidades</strong>
@@ -395,8 +395,8 @@
               <option [ngValue]="p.id">{{ p.nombre }}</option>
             }
           </select>
-          <input type="number" min="1" placeholder="Cant." [ngModel]="item.cantidad" (ngModelChange)="actualizarItemCompra(i, { cantidad: $event })" class="compra-cantidad" aria-label="Cantidad" />
-          <input type="number" min="0.1" step="0.5" placeholder="Costo U." [ngModel]="item.costoUnitario" (ngModelChange)="actualizarItemCompra(i, { costoUnitario: $event })" class="compra-costo" aria-label="Costo unitario" />
+          <input type="number" appEditableNumber min="1" placeholder="Cant." [ngModel]="item.cantidad" (ngModelChange)="actualizarItemCompra(i, { cantidad: $event })" class="compra-cantidad" aria-label="Cantidad" />
+          <input type="number" appEditableNumber min="0.1" step="0.5" placeholder="Costo U." [ngModel]="item.costoUnitario" (ngModelChange)="actualizarItemCompra(i, { costoUnitario: $event })" class="compra-costo" aria-label="Costo unitario" />
           <button type="button" class="btn-secundario btn-xs" (click)="eliminarItemCompra(i)">×</button>
         </div>
       }
@@ -426,7 +426,7 @@
       </select>
 
       <label for="mCant">Cantidad a Dar de Baja:</label>
-      <input id="mCant" type="number" min="1" [ngModel]="nuevaMerma().cantidad" (ngModelChange)="nuevaMerma.update(n => ({...n, cantidad: $event}))" />
+      <input id="mCant" type="number" appEditableNumber min="1" [ngModel]="nuevaMerma().cantidad" (ngModelChange)="nuevaMerma.update(n => ({...n, cantidad: $event}))" />
 
       <label for="mMot">Motivo Tipificado:</label>
       <select id="mMot" [ngModel]="nuevaMerma().motivo" (ngModelChange)="nuevaMerma.update(n => ({...n, motivo: $event}))">

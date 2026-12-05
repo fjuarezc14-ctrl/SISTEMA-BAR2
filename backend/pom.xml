@@ -89,22 +89,11 @@
 			<scope>test</scope>
 		</dependency>
 
-		<dependency>
-		    <groupId>org.xerial</groupId>
-		    <artifactId>sqlite-jdbc</artifactId>
-		    <version>3.50.3.0</version>
-		</dependency>
-
-		<!-- Driver JDBC de PostgreSQL para el perfil de producción / Docker -->
+		<!-- Driver JDBC de PostgreSQL -->
 		<dependency>
 			<groupId>org.postgresql</groupId>
 			<artifactId>postgresql</artifactId>
 			<scope>runtime</scope>
-		</dependency>
-
-		<dependency>
-		    <groupId>org.hibernate.orm</groupId>
-		    <artifactId>hibernate-community-dialects</artifactId>
 		</dependency>
 
 		<!-- SEMANA 5: utilidades de test de Spring Security (mockUser, etc.) -->

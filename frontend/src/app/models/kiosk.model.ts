@@ -85,6 +85,7 @@ export interface WaiterOption {
 }
 
 export interface QrOrderSummary {
+  requiresHandover: boolean;
   qrPaymentId: number;
   orderId: number;
   sessionId: number;

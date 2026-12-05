@@ -56,6 +56,55 @@
       </article>
     </section>
 
+    <section class="tarjeta-caja" aria-labelledby="waiter-cash-title">
+      <h3 id="waiter-cash-title">Efectivo en manos de mozos</h3>
+      <p>Saldo calculado para turnos abiertos y efectivo contado para turnos pendientes de rendición.</p>
+      @if (s.waiterCashOnHand.length) {
+        <div class="tabla-scroll">
+          <table class="tabla-turnos-caja">
+            <thead><tr><th>Turno</th><th>Mozo</th><th>Estado</th><th>Efectivo</th></tr></thead>
+            <tbody>
+              @for (shift of s.waiterCashOnHand; track shift.shiftId) {
+                <tr>
+                  <td>#{{ shift.shiftId }}</td><td>{{ shift.waiterName }}</td>
+                  <td>{{ shift.status === 'OPEN' ? 'Abierto' : 'Pendiente de rendición' }}</td>
+                  <td>{{ money(shift.cashOnHand) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p>No hay turnos de mozos abiertos ni pendientes.</p>
+      }
+    </section>
+
+    <section class="tarjeta-caja" aria-labelledby="received-handovers-title">
+      <h3 id="received-handovers-title">Rendiciones recibidas en el periodo</h3>
+      @if (s.receivedHandovers.length) {
+        <div class="tabla-scroll">
+          <table class="tabla-turnos-caja">
+            <thead>
+              <tr><th>Turno de mozo</th><th>Mozo</th><th>Caja</th><th>Cajero</th><th>Recepción</th>
+                <th>Efectivo recibido</th><th>Diferencia</th></tr>
+            </thead>
+            <tbody>
+              @for (handover of s.receivedHandovers; track handover.id) {
+                <tr>
+                  <td>#{{ handover.waiterShiftId }}</td><td>{{ handover.waiterName }}</td>
+                  <td>{{ handover.registerCode ?? "—" }}</td><td>{{ handover.cashierName }}</td>
+                  <td>{{ handover.receivedAt | date:'dd/MM HH:mm' }}</td><td>{{ money(handover.amount) }}</td>
+                  <td>{{ differenceText(handover.difference) }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <p>No hubo rendiciones recibidas en el periodo.</p>
+      }
+    </section>
+
     <!-- Cajas con movimiento -->
     @if (registersWithActivity().length === 0) {
       <p class="vacio">No hubo turnos de caja en este rango.</p>
@@ -115,6 +164,7 @@
                     <th>Horario</th>
                     <th>Ventas</th>
                     <th>Total</th>
+                    <th>Diferencia de apertura</th>
                     <th>Arqueo</th>
                   </tr>
                 </thead>
@@ -126,6 +176,7 @@
                       <td>{{ t.openedAt | date:'dd/MM HH:mm' }} – {{ t.closedAt ? (t.closedAt | date:'HH:mm') : 'en curso' }}</td>
                       <td>{{ t.salesCount }}</td>
                       <td>{{ money(t.total) }}</td>
+                      <td>{{ t.openingDifference == null ? "—" : differenceText(t.openingDifference) }}</td>
                       <td [class.dif-falta]="(t.difference ?? 0) < 0" [class.dif-sobra]="(t.difference ?? 0) > 0">
                         {{ t.status === 'OPEN' ? 'Esperado ' + money(t.expectedCash) : differenceText(t.difference) }}
                       </td>
@@ -162,7 +213,7 @@
         el sistema calculará la diferencia contra lo esperado ({{ money(c.shift.expectedCash) }}).
       </p>
       <label for="conteoAdmin">Efectivo contado (S/):</label>
-      <input id="conteoAdmin" type="number" min="0" step="0.10"
+      <input id="conteoAdmin" type="number" appEditableNumber min="0" step="0.10"
              [ngModel]="countedCashInput()" (ngModelChange)="countedCashInput.set($event)" />
       <label class="check-forzar">
         <input type="checkbox" [ngModel]="forceClose()" (ngModelChange)="forceClose.set($event)" />

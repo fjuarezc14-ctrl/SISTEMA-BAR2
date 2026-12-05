@@ -1,3 +1,4 @@
+import { EditableNumber } from '../../directives/editable-number';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
@@ -28,6 +29,8 @@ interface RegisterForm {
   location: string;
   virtualChannel: boolean;
   active: boolean;
+  suggestedOpeningFloat: number | null;
+  openingTolerance: number | null;
 }
 
 interface PaymentForm {
@@ -36,7 +39,7 @@ interface PaymentForm {
   enabled: boolean;
 }
 
-const emptyRegisterForm = (): RegisterForm => ({ id: null, code: '', name: '', location: '', virtualChannel: false, active: true });
+const emptyRegisterForm = (): RegisterForm => ({ id: null, code: '', name: '', location: '', virtualChannel: false, active: true, suggestedOpeningFloat: null, openingTolerance: 5 });
 
 /**
  * Configuración del negocio (solo Administrador):
@@ -45,7 +48,7 @@ const emptyRegisterForm = (): RegisterForm => ({ id: null, code: '', name: '', l
  */
 @Component({
   selector: 'app-settings',
-  imports: [DatePipe, FormsModule, RouterLink, RouterLinkActive],
+  imports: [EditableNumber, DatePipe, FormsModule, RouterLink, RouterLinkActive],
   templateUrl: './settings.html',
   styleUrl: './settings.css',
 })
@@ -122,6 +125,8 @@ export class Settings implements OnInit, OnDestroy {
       location: r.location ?? '',
       virtualChannel: r.virtualChannel,
       active: r.active,
+      suggestedOpeningFloat: r.suggestedOpeningFloat ?? null,
+      openingTolerance: r.openingTolerance ?? 5,
     });
   }
 
@@ -142,12 +147,23 @@ export class Settings implements OnInit, OnDestroy {
       this.notif.mostrar('El nombre debe tener entre 3 y 60 caracteres.');
       return;
     }
+    const validAmount = (value: number) => Number.isFinite(value) && value >= 0 &&
+      value <= 99999999.99 && Math.abs(value * 100 - Math.round(value * 100)) < 0.00001;
+    if (form.id !== null && (form.openingTolerance === null || !validAmount(form.openingTolerance) ||
+        (form.suggestedOpeningFloat !== null && !validAmount(form.suggestedOpeningFloat)))) {
+      this.notif.mostrar('Ingresa un fondo y una tolerancia válidos, con hasta dos decimales.');
+      return;
+    }
     const location = form.location.trim() || null;
     this.saving.set(true);
     const request$ =
       form.id === null
         ? this.cashRegisterService.create({ code, name, location, virtualChannel: form.virtualChannel })
-        : this.cashRegisterService.update(form.id, { name, location, virtualChannel: form.virtualChannel, active: form.active });
+        : this.cashRegisterService.update(form.id, {
+            name, location, virtualChannel: form.virtualChannel, active: form.active,
+            suggestedOpeningFloat: form.suggestedOpeningFloat,
+            openingTolerance: form.openingTolerance ?? 5,
+          });
     request$.subscribe({
       next: (saved) => {
         this.saving.set(false);

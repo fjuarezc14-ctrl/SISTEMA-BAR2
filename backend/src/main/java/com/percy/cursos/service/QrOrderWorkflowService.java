@@ -8,6 +8,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.dto.ItemPagoRequest;
 import com.percy.cursos.dto.QrOrderRejectRequest;
@@ -25,6 +26,8 @@ import com.percy.cursos.model.TableSession;
 import com.percy.cursos.model.TableSessionStatus;
 import com.percy.cursos.model.TurnoCaja;
 import com.percy.cursos.model.Usuario;
+import com.percy.cursos.model.WaiterHandover;
+import com.percy.cursos.model.WaiterShift;
 import com.percy.cursos.repository.DetallePedidoRepository;
 import com.percy.cursos.repository.PedidoRepository;
 import com.percy.cursos.repository.ProductoRepository;
@@ -50,6 +53,7 @@ public class QrOrderWorkflowService {
     private final TableSessionRepository tableSessionRepository;
     private final TurnoCajaService turnoCajaService;
     private final VentaService ventaService;
+    private final WaiterShiftService waiterShifts;
 
     public QrOrderWorkflowService(
             QrOrderPaymentRepository qrOrderPaymentRepository,
@@ -58,7 +62,7 @@ public class QrOrderWorkflowService {
             ProductoRepository productoRepository,
             TableSessionRepository tableSessionRepository,
             TurnoCajaService turnoCajaService,
-            VentaService ventaService) {
+            VentaService ventaService, WaiterShiftService waiterShifts) {
         this.qrOrderPaymentRepository = qrOrderPaymentRepository;
         this.pedidoRepository = pedidoRepository;
         this.detallePedidoRepository = detallePedidoRepository;
@@ -66,6 +70,7 @@ public class QrOrderWorkflowService {
         this.tableSessionRepository = tableSessionRepository;
         this.turnoCajaService = turnoCajaService;
         this.ventaService = ventaService;
+        this.waiterShifts = waiterShifts;
     }
 
     @Transactional(readOnly = true)
@@ -75,7 +80,7 @@ public class QrOrderWorkflowService {
                 QrPaymentStatus.PENDING_WAITER_CASH,
                 QrPaymentStatus.COLLECTED_BY_WAITER));
         return pending.stream()
-                .filter(order -> canHandleAssignedOrder(order.getTableSession(), operator))
+                .filter(order -> canSeePendingOrder(order, operator))
                 .map(this::toSummary)
                 .toList();
     }
@@ -122,13 +127,19 @@ public class QrOrderWorkflowService {
      * El mozo confirma que cobró en la mesa el efectivo (y validó el voucher si fue mixto).
      * Libera de inmediato el pedido al KDS y deja el efectivo como saldo del mozo para liquidar en Caja.
      */
-    public QrOrderSummaryResponse collectCashInTable(Integer qrPaymentId, Usuario waiter) {
+    public QrOrderSummaryResponse collectCashInTable(Integer qrPaymentId, Usuario operator) {
         QrOrderPayment qr = findQrPayment(qrPaymentId);
         if (qr.getStatus() != QrPaymentStatus.PENDING_WAITER_CASH) {
             throw new ConflictException("Esta orden no está pendiente de cobro en mesa");
         }
 
-        ensureOrderAccess(qr.getTableSession(), waiter);
+        ensureOrderAccess(qr.getTableSession(), operator);
+        Usuario waiter = "ROLE_MESERO".equals(operator.getRol()) ? operator : qr.getTableSession().getAssignedWaiter();
+        if (waiter == null) {
+            throw new ConflictException("Asigna un mozo con turno abierto antes de registrar el cobro.");
+        }
+        WaiterShift shift = waiterShifts.recordCollection(waiter, qr);
+        qr.setWaiterShift(shift);
         claimSessionIfUnassigned(qr.getTableSession(), waiter);
         releaseOrderToKds(qr.getPedido());
 
@@ -140,13 +151,13 @@ public class QrOrderWorkflowService {
         qr.setCollectedBy(waiter);
         qr.setCollectedAt(LocalDateTime.now());
         if (qr.getPaymentMode() == QrPaymentMode.MIXED) {
-            qr.setVerifiedBy(waiter);
+            qr.setVerifiedBy(operator);
             qr.setVerifiedAt(LocalDateTime.now());
         }
         QrOrderPayment saved = qrOrderPaymentRepository.save(qr);
 
-        log.info("event=qr_cash_collected_by_waiter qrPaymentId={} orderId={} waiter={}",
-                saved.getId(), saved.getPedido().getId(), waiter.getUsername());
+        log.info("event=qr_cash_collected_by_waiter qrPaymentId={} orderId={} waiterId={} actorId={} waiterShiftId={}",
+                saved.getId(), saved.getPedido().getId(), waiter.getId(), operator.getId(), shift.getId());
         return toSummary(saved);
     }
 
@@ -159,7 +170,23 @@ public class QrOrderWorkflowService {
             throw new ConflictException("Esta orden no está pendiente de liquidación en caja");
         }
 
+        if (qr.getWaiterShift() != null) {
+            throw new ConflictException("Este cobro se entrega con la rendición del turno del mozo.");
+        }
         TurnoCaja cashierShift = turnoCajaService.requireOpenShiftForOperator(cashier);
+        return toSummary(settleCollectedCash(qr, cashierShift, cashier, null));
+    }
+
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void settleHandoverOrder(QrOrderPayment qr, WaiterHandover handover, TurnoCaja cashierShift, Usuario cashier) {
+        if (qr.getStatus() != QrPaymentStatus.COLLECTED_BY_WAITER) {
+            throw new ConflictException("Una orden de la rendición ya no está pendiente de liquidación.");
+        }
+        settleCollectedCash(qr, cashierShift, cashier, handover);
+    }
+
+    private QrOrderPayment settleCollectedCash(QrOrderPayment qr, TurnoCaja cashierShift, Usuario cashier,
+            WaiterHandover handover) {
         List<ItemPagoRequest> pagos = new ArrayList<>();
         if (qr.getCashAmount().signum() > 0) {
             pagos.add(buildPagoRequest("EFECTIVO", qr.getCashAmount(), qr.getCashReceived(), null));
@@ -168,7 +195,8 @@ public class QrOrderWorkflowService {
             pagos.add(buildPagoRequest(qr.getDigitalChannel().name(), qr.getDigitalAmount(), qr.getDigitalAmount(), qr.getOperationCode()));
         }
 
-        ventaService.recordQrOrderSale(qr.getPedido(), cashierShift, cashier, pagos);
+        ventaService.recordQrOrderSale(qr.getPedido(), cashierShift, cashier, pagos, handover != null);
+        qr.setHandover(handover);
 
         qr.getPedido().setEstado("PAGADO");
         pedidoRepository.save(qr.getPedido());
@@ -181,7 +209,7 @@ public class QrOrderWorkflowService {
 
         log.info("event=qr_cash_settled_in_register qrPaymentId={} orderId={} cashier={} shiftId={}",
                 saved.getId(), saved.getPedido().getId(), cashier.getUsername(), cashierShift.getId());
-        return toSummary(saved);
+        return saved;
     }
 
     /** Rechaza un voucher fraudulento o anula una orden QR antes de que entre al KDS. */
@@ -226,6 +254,13 @@ public class QrOrderWorkflowService {
         log.info("event=qr_order_rejected qrPaymentId={} orderId={} operator={} reason={}",
                 saved.getId(), pedido.getId(), operator.getUsername(), reason);
         return toSummary(saved);
+    }
+
+    private boolean canSeePendingOrder(QrOrderPayment order, Usuario operator) {
+        if ("ROLE_MESERO".equals(operator.getRol()) && order.getWaiterShift() != null) {
+            return order.getWaiterShift().getWaiter().getId().equals(operator.getId());
+        }
+        return canHandleAssignedOrder(order.getTableSession(), operator);
     }
 
     private boolean canHandleAssignedOrder(TableSession session, Usuario operator) {
@@ -332,6 +367,7 @@ public class QrOrderWorkflowService {
                 qr.getRejectionReason(),
                 qr.getCreatedAt(),
                 waitingMinutes,
+                qr.getWaiterShift() != null,
                 items);
     }
 }

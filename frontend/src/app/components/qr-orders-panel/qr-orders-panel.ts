@@ -61,7 +61,7 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   canClaimTable = computed(() => this.auth.esMesero() || this.auth.esAdmin());
 
   canOperateCashOrder(order: QrOrderSummary): boolean {
-    if (this.auth.esAdmin()) return true;
+    if (this.auth.esAdmin()) return !!order.assignedWaiterId;
     if (!this.auth.esMesero()) return false;
     // Híbrido: sin mozo asignado cualquiera cobra en 1 clic; con mozo asignado solo el propietario
     if (!order.assignedWaiterUsername) return true;
@@ -206,7 +206,7 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   }
 
   settleCash(order: QrOrderSummary): void {
-    if (this.busyId() || !this.cashShiftOpen()) return;
+    if (this.busyId() || !this.cashShiftOpen() || order.requiresHandover) return;
     this.busyId.set(order.qrPaymentId);
     this.qrOps.settleCash(order.qrPaymentId).subscribe({
       next: () => {

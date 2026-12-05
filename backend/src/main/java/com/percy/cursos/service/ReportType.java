@@ -5,6 +5,7 @@ import com.percy.cursos.exception.ResourceNotFoundException;
 
 public enum ReportType {
     CASH("cash", "Multicaja, turnos y medios de pago"),
+    WAITER_CASH("waiter-cash", "Efectivo y rendiciones por mozo"),
     SALES("sales", "Ventas y ranking de carta"),
     STAFF("staff", "Rendimiento del personal"),
     ADMISSIONS("admissions", "Reservas, entradas y aforo"),

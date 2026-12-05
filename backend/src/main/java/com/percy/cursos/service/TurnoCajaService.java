@@ -14,6 +14,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.dto.AperturaCajaRequest;
+import com.percy.cursos.dto.OpeningChecklist;
 import com.percy.cursos.dto.CierreCajaRequest;
 import com.percy.cursos.dto.ResumenPendientesCajaDTO;
 import com.percy.cursos.exception.ConflictException;
@@ -46,16 +47,18 @@ public class TurnoCajaService {
     private final PedidoRepository pedidoRepository;
     private final CashRegisterRepository cashRegisterRepository;
     private final UsuarioRepository userRepository;
+    private final CashOpeningService cashOpening;
 
     public TurnoCajaService(
             TurnoCajaRepository turnoCajaRepository,
             PedidoRepository pedidoRepository,
             CashRegisterRepository cashRegisterRepository,
-            UsuarioRepository userRepository) {
+            UsuarioRepository userRepository, CashOpeningService cashOpening) {
         this.turnoCajaRepository = turnoCajaRepository;
         this.pedidoRepository = pedidoRepository;
         this.cashRegisterRepository = cashRegisterRepository;
         this.userRepository = userRepository;
+        this.cashOpening = cashOpening;
     }
 
     private static String soles(BigDecimal monto) {
@@ -157,6 +160,15 @@ public class TurnoCajaService {
     }
 
     @Transactional(readOnly = true)
+    public TurnoCaja requireOpenPhysicalShift(Usuario operator) {
+        TurnoCaja shift = requireOpenShiftForOperator(operator);
+        if (!isPhysicalShift(shift)) {
+            throw new ConflictException("Abre un turno en una caja física para mover efectivo.");
+        }
+        return shift;
+    }
+
+    @Transactional(readOnly = true)
     public boolean hasOpenDoorShift(Usuario user) {
         return findOpenShiftForUser(user).filter(TurnoCajaService::isDoorShift).isPresent();
     }
@@ -194,6 +206,16 @@ public class TurnoCajaService {
     // Apertura
     // ---------------------------------------------------------------------------------------------
 
+    @Transactional(readOnly = true)
+    public OpeningChecklist openingChecklist(Integer cashRegisterId) {
+        CashRegister register = cashRegisterRepository.findById(cashRegisterId)
+                .orElseThrow(() -> new ResourceNotFoundException("La caja seleccionada no existe"));
+        if (!register.isActive() || register.isVirtualChannel()) {
+            throw new ConflictException("Selecciona una caja física activa.");
+        }
+        return cashOpening.checklist(register);
+    }
+
     public TurnoCaja abrirTurno(Usuario cajero, AperturaCajaRequest req) {
         // Lock atómico de fila sobre el usuario: impide que un mismo cajero abra 2 cajas físicas en paralelo
         Usuario lockedUser = userRepository.findById(cajero.getId())
@@ -225,7 +247,7 @@ public class TurnoCajaService {
         }
         ensureRegisterIsFree(register);
 
-        TurnoCaja saved = turnoCajaRepository.saveAndFlush(new TurnoCaja(lockedUser, register, req.getFondoInicial()));
+        TurnoCaja saved = cashOpening.open(lockedUser, register, req);
         log.info("event=cash_shift_opened shiftId={} register={} user={} openingFloat={}",
                 saved.getId(), register.getCode(), lockedUser.getUsername(), req.getFondoInicial());
         return saved;
@@ -289,8 +311,9 @@ public class TurnoCajaService {
         turno.setFechaCierre(LocalDateTime.now());
         turno.setConteoEfectivoCiego(req.getConteoEfectivoCiego());
 
-        // Efectivo esperado = Fondo inicial de sencillo + Ventas cobradas en efectivo
-        BigDecimal efectivoEsperado = turno.getFondoInicial().add(turno.getTotalEfectivoSistema());
+        // El arqueo incluye el fondo, las ventas en efectivo y los movimientos de sencillo y rendición.
+        BigDecimal efectivoEsperado = turno.getFondoInicial().add(turno.getTotalEfectivoSistema())
+                .add(turno.getWaiterCashAdjustment());
 
         // Diferencia = Conteo Físico Real - Efectivo Esperado por el Sistema
         BigDecimal diferencia = req.getConteoEfectivoCiego().subtract(efectivoEsperado);

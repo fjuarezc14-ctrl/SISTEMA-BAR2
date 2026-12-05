@@ -1,3 +1,4 @@
+import { EditableNumber } from '../../directives/editable-number';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -22,7 +23,7 @@ interface CartLine {
 
 @Component({
   selector: 'app-kiosk',
-  imports: [CommonModule, FormsModule],
+  imports: [EditableNumber, CommonModule, FormsModule],
   templateUrl: './kiosk.html',
   styleUrl: './kiosk.css',
 })

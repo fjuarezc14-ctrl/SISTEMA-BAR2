@@ -29,7 +29,7 @@ public class Categoria {
     private Boolean activo = true;
 
     // Estación de preparación para el KDS: BARRA | COCINA.
-    // Nullable a propósito: SQLite no admite ADD COLUMN NOT NULL sin DEFAULT sobre tablas ya pobladas;
+    // El campo admite nulos para conservar las categorías registradas previamente;
     // el valor por defecto se resuelve en Java (inicializador + getter defensivo).
     @Column(name = "estacion", length = 20)
     private String estacion = "BARRA";
@@ -59,7 +59,7 @@ public class Categoria {
     public Boolean getActivo() { return activo; }
     public void setActivo(Boolean activo) { this.activo = activo; }
 
-    // Filas antiguas de SQLite tienen estacion = NULL: se tratan como BARRA
+    // Filas antiguas tienen estacion = NULL: se tratan como BARRA
     public String getEstacion() { return (estacion == null || estacion.isBlank()) ? "BARRA" : estacion; }
     public void setEstacion(String estacion) { this.estacion = estacion; }
 

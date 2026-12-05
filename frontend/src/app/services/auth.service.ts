@@ -48,6 +48,7 @@ export class AuthService {
   // Espejo de los guards de app.routes.ts: evita mandar a un returnUrl que el rol no puede abrir
   puedeAccederARuta(url: string): boolean {
     const base = url.split('?')[0].split('#')[0];
+    if (base === '/mozo/turno' || base === '/mozo/turno/') return this.esMesero();
     if (this.esAdmin()) return true;
     if (base.startsWith('/mesas') || base.startsWith('/comandas')) return this.esMesero() || this.esCajero();
     if (base.startsWith('/barra')) return this.esBartender();
