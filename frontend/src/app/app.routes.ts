@@ -12,7 +12,7 @@ import { Barra } from './pages/barra/barra';
 import { CajaShell } from './pages/caja/caja-shell/caja-shell';
 import { CajaComprobantes } from './pages/caja/comprobantes/caja-comprobantes';
 import { CajaTurnos } from './pages/caja/turnos/caja-turnos';
-import { Inventario, SECCIONES_INVENTARIO } from './pages/inventario/inventario';
+import { SECCIONES_INVENTARIO } from './pages/inventario/inventory-sections';
 import { SECCIONES_USUARIOS, Usuarios } from './pages/usuarios/usuarios';
 import { NoEncontrado } from './pages/no-encontrado/no-encontrado';
 import { SETTINGS_SECTIONS } from './pages/settings/settings-sections';
@@ -79,7 +79,11 @@ export const routes: Routes = [
     path: 'inventario',
     canActivate: [authGuard, adminGuard],
     children: [
-      { path: ':seccion', component: Inventario, canMatch: [seccionValida(SECCIONES_INVENTARIO)] },
+      {
+        path: ':seccion',
+        canMatch: [seccionValida(SECCIONES_INVENTARIO)],
+        loadComponent: () => import('./pages/inventario/inventario').then((m) => m.Inventario),
+      },
       { path: '**', redirectTo: 'stock' },
     ],
   },

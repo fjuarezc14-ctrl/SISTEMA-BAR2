@@ -3,36 +3,15 @@
   <div class="inventario-cabecera">
     <div>
       <h2>Inventario, Compras y Mermas</h2>
-      <p class="inventario-subtitulo">
-        {{ productos().length }} productos
-        @if (stockBajo().length > 0) { · <span class="sub-alerta">{{ stockBajo().length }} con stock bajo</span> }
-      </p>
     </div>
 
     <div class="inventario-acciones">
       <button type="button" class="btn-secundario" (click)="cargarDatosGenerales()">🔄 Refrescar</button>
       <button type="button" class="btn" (click)="abrirModalNuevoProducto()">+ Nuevo Producto</button>
-      <button type="button" class="btn btn-exito" (click)="modalCompra.set(true)">📥 Registrar Compra</button>
-      <button type="button" class="btn btn-aviso" (click)="modalMerma.set(true)">⚠️ Registrar Merma</button>
+      <button type="button" class="btn btn-exito" (click)="openPurchase()">📥 Registrar Compra</button>
+      <button type="button" class="btn btn-aviso" (click)="openWaste()">⚠️ Registrar Merma</button>
     </div>
   </div>
-
-  <!-- Alerta Crítica de Stock Bajo -->
-  @if (stockBajo().length > 0) {
-    <div class="alerta-stock-critico">
-      <div class="alerta-icono">🚨</div>
-      <div class="alerta-contenido">
-        <strong>¡Atención! Hay {{ stockBajo().length }} productos con Stock Bajo o por agotarse:</strong>
-        <div class="alerta-chips">
-          @for (sb of stockBajo(); track sb.id) {
-            <a class="chip-alerta" routerLink="/inventario/stock">
-              {{ sb.nombre }}: <strong>{{ sb.stockActual }} unid.</strong> (Mínimo: {{ sb.stockMinimo }})
-            </a>
-          }
-        </div>
-      </div>
-    </div>
-  }
 
   <!-- Pestañas de Navegación del Inventario -->
   <nav class="pestanas-inventario" aria-label="Secciones de Inventario">
@@ -55,81 +34,127 @@
 
   <!-- PESTAÑA 1: Existencias y Stock -->
   @if (pestana() === 'stock') {
-    <div class="seccion-stock">
-      <div class="buscador-stock">
-        <label for="buscarStock">Filtrar por nombre o categoría:</label>
-        <input
-          id="buscarStock"
-          type="text"
-          placeholder="Ej. Cerveza, Ron, Pisco..."
-          [ngModel]="filtroStock()"
-          (ngModelChange)="filtroStock.set($event)" />
+    <section class="stock-layout" aria-label="Existencias">
+      @let summary = stockSummary();
+      <div class="stock-kpis" role="group" aria-label="Resumen y filtros de existencias">
+        <button type="button" class="stock-kpi" [attr.aria-pressed]="stockFilter() === 'all'" (click)="selectStockFilter('all')">
+          <span>Total productos</span><strong>{{ summary.total }}</strong>
+        </button>
+        <button type="button" class="stock-kpi stock-kpi-low" [attr.aria-pressed]="stockFilter() === 'low'" (click)="selectStockFilter('low')">
+          <span>Stock bajo</span><strong>{{ summary.low }}</strong>
+        </button>
+        <button type="button" class="stock-kpi stock-kpi-out" [attr.aria-pressed]="stockFilter() === 'out'" (click)="selectStockFilter('out')">
+          <span>Agotados</span><strong>{{ summary.out }}</strong>
+        </button>
+        <button type="button" class="stock-kpi" [attr.aria-pressed]="stockFilter() === 'available'" (click)="selectStockFilter('available')">
+          <span>Disponibles en carta</span><strong>{{ summary.available }}</strong>
+          <small>{{ summary.value | currency:'PEN':'S/ ' }} en stock a costo referencial</small>
+        </button>
       </div>
 
-      <div class="tabla-scroll" tabindex="0" role="region" aria-label="Existencias">
-      <table class="tabla-inventario">
-        <thead>
-          <tr>
-            <th>Producto</th>
-            <th>Categoría</th>
-            <th>Precio Venta</th>
-            <th>Costo Referencial</th>
-            <th>Stock Actual</th>
-            <th>Stock Mínimo</th>
-            <th>Estado</th>
-            <th>Acciones</th>
-          </tr>
-        </thead>
-        <tbody>
-          @for (p of productosFiltrados(); track p.id) {
-            <tr [class.fila-alerta]="p.stockActual <= p.stockMinimo">
-              <td><strong>{{ p.nombre }}</strong></td>
-              <td>{{ p.categoria?.nombre }}</td>
-              <td>S/ {{ p.precioVenta.toFixed(2) }}</td>
-              <td>S/ {{ (p.costoReferencial ?? 0).toFixed(2) }}</td>
-              <td>
-                <span class="stock-valor" [class.texto-peligro]="p.stockActual <= p.stockMinimo">
-                  {{ p.stockActual }} unid.
-                </span>
-              </td>
-              <td>{{ p.stockMinimo }} unid.</td>
-              <td>
-                @if (!p.disponible) {
-                  <span class="badge badge-ocupada">AGOTADO</span>
-                } @else if (p.stockActual <= p.stockMinimo) {
-                  <span class="badge badge-alerta">STOCK BAJO</span>
-                } @else {
-                  <span class="badge badge-libre">DISPONIBLE</span>
+      <div class="seccion-stock">
+        <div class="stock-toolbar">
+          <div>
+            <label for="buscarStock">Buscar por producto o categoría</label>
+            <input id="buscarStock" type="search" placeholder="Ej. Cerveza, ron o cocina"
+              [ngModel]="filtroStock()" (ngModelChange)="filtroStock.set($event)" />
+          </div>
+          @if (stockFilter() === 'category') {
+            <div>
+              <label for="stockCategory">Categoría</label>
+              <select id="stockCategory" [ngModel]="categoryFilter()" (ngModelChange)="categoryFilter.set($event)">
+                <option [ngValue]="null">Todas las categorías</option>
+                @for (category of categoriasTodas(); track category.id) {
+                  <option [ngValue]="category.id">{{ category.nombre }}</option>
                 }
-              </td>
-              <td>
-                <div class="acciones-celda">
-                  <button type="button" class="btn btn-xs" (click)="abrirModalEditarProducto(p)">
-                    ✏️ Editar
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-secundario btn-xs"
-                    (click)="modalAjuste.set(p); deltaAjuste.set(0)">
-                    Ajustar Stock
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-xs"
-                    [class.btn-peligro]="p.disponible"
-                    [class.btn-exito]="!p.disponible"
-                    [disabled]="guardando()"
-                    (click)="alternarDisponibilidad(p)">
-                    {{ p.disponible ? 'Agotar' : 'Activar' }}
-                  </button>
-                </div>
-              </td>
-            </tr>
+              </select>
+            </div>
           }
-        </tbody>
-      </table>
+        </div>
+        <div class="stock-filters" role="group" aria-label="Filtros rápidos">
+          @for (filter of stockFilters; track filter.value) {
+            <button type="button" class="btn-secundario"
+              [attr.aria-pressed]="stockFilter() === filter.value" (click)="selectStockFilter(filter.value)">
+              {{ filter.label }}
+            </button>
+          }
+        </div>
+
+        @if (cargando() && !productos().length) {
+          <p class="sin-registros" role="status">Cargando existencias…</p>
+        } @else if (!productosFiltrados().length) {
+          <p class="sin-registros" role="status">No hay productos que coincidan con la búsqueda y los filtros.</p>
+        } @else {
+          <p class="stock-count" role="status">{{ productosFiltrados().length }} de {{ summary.total }} productos</p>
+          <div class="tabla-scroll inventory-table-region" tabindex="0" role="region" aria-label="Existencias">
+            <table class="tabla-inventario inventory-table stock-table" role="table">
+              <thead role="rowgroup">
+                <tr role="row">
+                  <th role="columnheader" scope="col">Producto</th><th role="columnheader" scope="col">Existencias</th>
+                  <th role="columnheader" scope="col">Precio</th><th role="columnheader" scope="col">Costo</th>
+                  <th role="columnheader" scope="col">Margen unitario</th><th role="columnheader" scope="col">Acciones</th>
+                </tr>
+              </thead>
+              <tbody role="rowgroup">
+                @for (p of productosFiltrados(); track p.id) {
+                  @let status = stockStatus(p);
+                  <tr role="row">
+                    <td role="cell" class="stock-product"><strong>{{ p.nombre }}</strong>
+                      <small>{{ p.categoria?.nombre || 'Sin categoría' }}</small>
+                    </td>
+                    <td role="cell" data-label="Existencias">
+                      <div class="stock-availability">
+                        <span class="badge" [class.badge-libre]="status === 'ok'" [class.badge-cuenta]="status === 'low'"
+                          [class.badge-ocupada]="status === 'out'">
+                          {{ status === 'out' ? 'Agotado' : status === 'low' ? 'Stock bajo' : 'OK' }}
+                        </span>
+                        <strong>{{ p.stockActual }} unid.</strong>
+                        <small>Mín. {{ p.stockMinimo }} · {{ p.disponible && status !== 'out' ? 'En carta' : 'Fuera de carta' }}</small>
+                      </div>
+                    </td>
+                    <td role="cell" data-label="Precio">{{ p.precioVenta | currency:'PEN':'S/ ' }}</td>
+                    <td role="cell" data-label="Costo">{{ p.costoReferencial == null ? '—' : (p.costoReferencial | currency:'PEN':'S/ ') }}</td>
+                    <td role="cell" data-label="Margen unitario">
+                      @if (p.costoReferencial != null) {
+                        <span [class.negative-margin]="p.precioVenta < p.costoReferencial">
+                          {{ p.precioVenta - p.costoReferencial | currency:'PEN':'S/ ' }}
+                        </span>
+                      } @else { — }
+                    </td>
+                    <td role="cell" class="stock-action-cell">
+                      <div class="acciones-celda">
+                        <button type="button" class="btn-secundario btn-xs" (click)="openPurchase(p)" [disabled]="guardando()">Compra</button>
+                        <button type="button" class="btn-secundario btn-xs" (click)="openWaste(p)" [disabled]="guardando() || status === 'out'">Merma</button>
+                        <button type="button" class="btn-secundario btn-xs" (click)="startAdjustment(p)"
+                          [attr.aria-expanded]="adjustingProductId() === p.id" [disabled]="guardando()">Ajustar stock</button>
+                        <button type="button" class="btn-secundario btn-xs" (click)="abrirModalEditarProducto(p)" [disabled]="guardando()">Editar</button>
+                        <button type="button" class="btn btn-xs" [class.btn-exito]="!p.disponible"
+                          [disabled]="guardando() || (!p.disponible && status === 'out')" (click)="alternarDisponibilidad(p)">
+                          {{ p.disponible ? 'Desactivar' : 'Activar' }}
+                        </button>
+                      </div>
+                      @if (adjustingProductId() === p.id) {
+                        <form class="stock-adjustment" (ngSubmit)="confirmarAjusteStock()">
+                          <label [for]="'delta-' + p.id">Ajuste de unidades</label>
+                          <input [id]="'delta-' + p.id" name="delta" type="number" appEditableNumber step="1"
+                            [ngModel]="deltaAjuste()" (ngModelChange)="deltaAjuste.set($event)"
+                            placeholder="Ej. +5 o −2" [disabled]="guardando()" />
+                          <small>Stock resultante: {{ p.stockActual + (deltaAjuste() ?? 0) }} unid.</small>
+                          <div class="acciones-celda">
+                            <button type="submit" class="btn btn-exito btn-xs" [disabled]="guardando()">Aplicar</button>
+                            <button type="button" class="btn-secundario btn-xs" [disabled]="guardando()" (click)="cancelAdjustment()">Cancelar</button>
+                          </div>
+                        </form>
+                      }
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          </div>
+        }
       </div>
-    </div>
+    </section>
   }
 
   <!-- PESTAÑA: Categorías de la carta (con estación del KDS) -->
@@ -140,30 +165,30 @@
       </div>
 
       <div class="tabla-scroll" tabindex="0" role="region" aria-label="Categorías">
-      <table class="tabla-inventario">
-        <thead>
-          <tr>
-            <th>Nombre</th>
-            <th>Descripción</th>
-            <th>Estación</th>
-            <th>Estado</th>
-            <th>Acciones</th>
+      <table role="table" class="tabla-inventario inventory-table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">Nombre</th>
+            <th role="columnheader" scope="col">Descripción</th>
+            <th role="columnheader" scope="col">Estación</th>
+            <th role="columnheader" scope="col">Estado</th>
+            <th role="columnheader" scope="col">Acciones</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           @for (c of categoriasTodas(); track c.id) {
-            <tr [class.fila-inactiva]="!c.activo">
-              <td><strong>{{ c.nombre }}</strong></td>
-              <td>{{ c.descripcion || '-' }}</td>
-              <td>
+            <tr role="row" [class.fila-inactiva]="!c.activo">
+              <td role="cell" data-label="Nombre"><strong>{{ c.nombre }}</strong></td>
+              <td role="cell" data-label="Descripción">{{ c.descripcion || '-' }}</td>
+              <td role="cell" data-label="Estación">
                 <span class="badge-estacion" [class.badge-cocina]="c.estacion === 'COCINA'">
                   {{ c.estacion === 'COCINA' ? '🍔 COCINA' : '🍸 BARRA' }}
                 </span>
               </td>
-              <td>
+              <td role="cell" data-label="Estado">
                 <span class="badge" [class.badge-libre]="c.activo" [class.badge-ocupada]="!c.activo">{{ c.activo ? 'ACTIVA' : 'INACTIVA' }}</span>
               </td>
-              <td>
+              <td role="cell" data-label="Acciones">
                 <div class="acciones-celda">
                   <button type="button" class="btn btn-xs" (click)="abrirModalEditarCategoria(c)">✏️ Editar</button>
                   <button type="button" class="btn btn-xs" [class.btn-peligro]="c.activo" [class.btn-exito]="!c.activo"
@@ -174,7 +199,7 @@
               </td>
             </tr>
           } @empty {
-            <tr><td colspan="5">No hay categorías registradas.</td></tr>
+            <tr role="row"><td colspan="5">No hay categorías registradas.</td></tr>
           }
         </tbody>
       </table>
@@ -189,24 +214,24 @@
         <p class="sin-registros">No se han registrado facturas de compra aún.</p>
       } @else {
         <div class="tabla-scroll" tabindex="0" role="region" aria-label="Compras">
-        <table class="tabla-inventario">
-          <thead>
-            <tr>
-              <th>Factura / Nro</th>
-              <th>Proveedor</th>
-              <th>Fecha Compra</th>
-              <th>Total Compra</th>
-              <th>Ítems Recibidos</th>
+        <table role="table" class="tabla-inventario inventory-table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Factura / Nro</th>
+              <th role="columnheader" scope="col">Proveedor</th>
+              <th role="columnheader" scope="col">Fecha Compra</th>
+              <th role="columnheader" scope="col">Total Compra</th>
+              <th role="columnheader" scope="col">Ítems Recibidos</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             @for (c of compras(); track c.id) {
-              <tr>
-                <td><strong>{{ c.tipoComprobante }} {{ c.numeroFactura }}</strong></td>
-                <td>{{ c.proveedor.razonSocial }} ({{ c.proveedor.rucDni }})</td>
-                <td>{{ c.fechaCompra | date:'mediumDate' }}</td>
-                <td><strong>S/ {{ c.totalCompra.toFixed(2) }}</strong></td>
-                <td>
+              <tr role="row">
+                <td role="cell" data-label="Factura / Nro"><strong>{{ c.tipoComprobante }} {{ c.numeroFactura }}</strong></td>
+                <td role="cell" data-label="Proveedor">{{ c.proveedor.razonSocial }} ({{ c.proveedor.rucDni }})</td>
+                <td role="cell" data-label="Fecha Compra">{{ c.fechaCompra | date:'mediumDate' }}</td>
+                <td role="cell" data-label="Total Compra"><strong>S/ {{ c.totalCompra.toFixed(2) }}</strong></td>
+                <td role="cell" data-label="Ítems Recibidos">
                   <ul class="lista-detalles-compra">
                     @for (d of c.detalles; track d.id) {
                       <li>{{ d.cantidad }}x {{ d.producto.nombre }} (S/ {{ d.costoUnitario.toFixed(2) }} c/u)</li>
@@ -229,24 +254,24 @@
         <p class="sin-registros">No hay mermas ni roturas registradas en el historial.</p>
       } @else {
         <div class="tabla-scroll" tabindex="0" role="region" aria-label="Mermas">
-        <table class="tabla-inventario">
-          <thead>
-            <tr>
-              <th>Fecha / Hora</th>
-              <th>Producto</th>
-              <th>Cantidad de Baja</th>
-              <th>Motivo Tipificado</th>
-              <th>Observación</th>
+        <table role="table" class="tabla-inventario inventory-table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th role="columnheader" scope="col">Fecha / Hora</th>
+              <th role="columnheader" scope="col">Producto</th>
+              <th role="columnheader" scope="col">Cantidad de Baja</th>
+              <th role="columnheader" scope="col">Motivo Tipificado</th>
+              <th role="columnheader" scope="col">Observación</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             @for (m of mermas(); track m.id) {
-              <tr>
-                <td>{{ m.fechaHora | date:'short' }}</td>
-                <td><strong>{{ m.producto.nombre }}</strong></td>
-                <td><span class="badge badge-ocupada">-{{ m.cantidad }} unid.</span></td>
-                <td><span class="badge badge-cuenta">{{ m.motivo }}</span></td>
-                <td>{{ m.observacion || 'Sin observaciones' }}</td>
+              <tr role="row">
+                <td role="cell" data-label="Fecha / Hora">{{ m.fechaHora | date:'short' }}</td>
+                <td role="cell" data-label="Producto"><strong>{{ m.producto.nombre }}</strong></td>
+                <td role="cell" data-label="Cantidad de Baja"><span class="badge badge-ocupada">-{{ m.cantidad }} unid.</span></td>
+                <td role="cell" data-label="Motivo Tipificado"><span class="badge badge-cuenta">{{ m.motivo }}</span></td>
+                <td role="cell" data-label="Observación">{{ m.observacion || 'Sin observaciones' }}</td>
               </tr>
             }
           </tbody>
@@ -264,26 +289,26 @@
       </div>
 
       <div class="tabla-scroll" tabindex="0" role="region" aria-label="Proveedores">
-      <table class="tabla-inventario">
-        <thead>
-          <tr>
-            <th>RUC / DNI</th>
-            <th>Razón Social</th>
-            <th>Teléfono</th>
-            <th>Email</th>
-            <th>Contacto</th>
-            <th>Acciones</th>
+      <table role="table" class="tabla-inventario inventory-table">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th role="columnheader" scope="col">RUC / DNI</th>
+            <th role="columnheader" scope="col">Razón Social</th>
+            <th role="columnheader" scope="col">Teléfono</th>
+            <th role="columnheader" scope="col">Email</th>
+            <th role="columnheader" scope="col">Contacto</th>
+            <th role="columnheader" scope="col">Acciones</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           @for (pr of proveedores(); track pr.id) {
-            <tr>
-              <td><strong>{{ pr.rucDni }}</strong></td>
-              <td>{{ pr.razonSocial }}</td>
-              <td>{{ pr.telefono || '-' }}</td>
-              <td>{{ pr.email || '-' }}</td>
-              <td>{{ pr.contactoNombre || '-' }}</td>
-              <td>
+            <tr role="row">
+              <td role="cell" data-label="RUC / DNI"><strong>{{ pr.rucDni }}</strong></td>
+              <td role="cell" data-label="Razón Social">{{ pr.razonSocial }}</td>
+              <td role="cell" data-label="Teléfono">{{ pr.telefono || '-' }}</td>
+              <td role="cell" data-label="Email">{{ pr.email || '-' }}</td>
+              <td role="cell" data-label="Contacto">{{ pr.contactoNombre || '-' }}</td>
+              <td role="cell" data-label="Acciones">
                 <div class="acciones-celda">
                   <button type="button" class="btn btn-xs" (click)="abrirModalEditarProveedor(pr)">✏️ Editar</button>
                   <button type="button" class="btn btn-peligro btn-xs" [disabled]="guardando()" (click)="eliminarProveedor(pr)">🗑 Eliminar</button>
@@ -349,37 +374,16 @@
   </ng-container>
 </app-panel-lateral>
 
-<!-- Modal 2: Ajustar Stock -->
-@if (modalAjuste(); as p) {
-  <div class="modal-overlay" (click)="modalAjuste.set(null)">
-    <div class="modal-contenido" (click)="$event.stopPropagation()">
-      <h3>Ajustar Stock Físico: {{ p.nombre }}</h3>
-      <p>Stock actual registrado en sistema: <strong>{{ p.stockActual }} unidades</strong>.</p>
-
-      <label for="delta">Diferencia a aplicar (+ para aumentar, - para descontar):</label>
-      <input id="delta" type="number" appEditableNumber [ngModel]="deltaAjuste()" (ngModelChange)="deltaAjuste.set($event)" placeholder="Ej. +5 o -2" />
-
-      <p class="nuevo-stock-previsto">
-        Nuevo stock resultante: <strong>{{ nuevoStockPrevisto() }} unidades</strong>
-      </p>
-
-      <div class="modal-botones">
-        <button type="button" class="btn-secundario" (click)="modalAjuste.set(null)" [disabled]="guardando()">Cancelar</button>
-        <button type="button" class="btn btn-exito" (click)="confirmarAjusteStock()" [disabled]="guardando()">
-          {{ guardando() ? 'Aplicando...' : 'Aplicar Ajuste' }}
-        </button>
-      </div>
-    </div>
-  </div>
-}
-
 <!-- Panel lateral 2: Registrar compra -->
 <app-panel-lateral [abierto]="modalCompra()" [titulo]="'📥 Registrar compra de mercadería'" [subtitulo]="'Ingresa la factura o guía del proveedor; el stock sube al registrar'" ancho="600px" (cerrar)="modalCompra.set(false)">
   @if (modalCompra()) {
 
-      <label for="cpProv">Distribuidor / Proveedor:</label>
+      <label for="supplierSearch">Buscar proveedor por nombre o documento</label>
+      <input id="supplierSearch" type="search" [ngModel]="supplierSearch()" (ngModelChange)="supplierSearch.set($event)" />
+      <label for="cpProv">Proveedor</label>
       <select id="cpProv" [ngModel]="nuevaCompraProveedorId()" (ngModelChange)="nuevaCompraProveedorId.set($event)">
-        @for (pr of proveedores(); track pr.id) {
+        <option [ngValue]="0" disabled>Selecciona un proveedor</option>
+        @for (pr of purchaseSuppliers(); track pr.id) {
           <option [ngValue]="pr.id">{{ pr.razonSocial }} ({{ pr.rucDni }})</option>
         }
       </select>
@@ -387,20 +391,36 @@
       <label for="cpFactura">Número de Factura o Guía:</label>
       <input id="cpFactura" type="text" [ngModel]="nuevaCompraFactura()" (ngModelChange)="nuevaCompraFactura.set($event)" placeholder="Ej. F001-0004921" />
 
-      <h4>Licores e Insumos Recibidos:</h4>
+      <label for="purchaseProductSearch">Buscar producto por nombre o categoría</label>
+      <input id="purchaseProductSearch" type="search" [ngModel]="purchaseProductSearch()"
+        (ngModelChange)="purchaseProductSearch.set($event)" />
       @for (item of nuevaCompraItems(); track $index; let i = $index) {
-        <div class="fila-compra-item">
-          <select [ngModel]="item.productoId" (ngModelChange)="actualizarItemCompra(i, { productoId: $event })" class="compra-producto" aria-label="Producto">
-            @for (p of productos(); track p.id) {
-              <option [ngValue]="p.id">{{ p.nombre }}</option>
-            }
-          </select>
-          <input type="number" appEditableNumber min="1" placeholder="Cant." [ngModel]="item.cantidad" (ngModelChange)="actualizarItemCompra(i, { cantidad: $event })" class="compra-cantidad" aria-label="Cantidad" />
-          <input type="number" appEditableNumber min="0.1" step="0.5" placeholder="Costo U." [ngModel]="item.costoUnitario" (ngModelChange)="actualizarItemCompra(i, { costoUnitario: $event })" class="compra-costo" aria-label="Costo unitario" />
-          <button type="button" class="btn-secundario btn-xs" (click)="eliminarItemCompra(i)">×</button>
+        <div class="purchase-line">
+          <label class="purchase-product">Producto
+            <select [ngModel]="item.productoId" (ngModelChange)="selectPurchaseProduct(i, $event)">
+              <option [ngValue]="0" disabled>Selecciona un producto</option>
+              @for (p of purchaseProducts(); track p.id) {
+                <option [ngValue]="p.id">{{ p.nombre }}</option>
+              }
+            </select>
+          </label>
+          <label>Cantidad
+            <input type="number" appEditableNumber min="1" step="1" [ngModel]="item.cantidad"
+              (ngModelChange)="actualizarItemCompra(i, { cantidad: $event })" />
+          </label>
+          <label>Costo unitario
+            <input type="number" appEditableNumber min="0.01" step="0.01" [ngModel]="item.costoUnitario"
+              (ngModelChange)="actualizarItemCompra(i, { costoUnitario: $event })" />
+          </label>
+          <div class="purchase-line-footer">
+            <strong>Subtotal {{ purchaseSubtotal(item) | currency:'PEN':'S/ ' }}</strong>
+            <button type="button" class="btn-secundario btn-xs" [attr.aria-label]="'Quitar línea ' + (i + 1)"
+              (click)="eliminarItemCompra(i)">Quitar</button>
+          </div>
         </div>
       }
-      <button type="button" class="btn-secundario btn-xs" (click)="agregarItemCompra()">+ Agregar Otro Producto</button>
+      <button type="button" class="btn-secundario" (click)="agregarItemCompra()">Agregar producto</button>
+      <p class="purchase-total" aria-live="polite">Total de compra <strong>{{ purchaseTotal() | currency:'PEN':'S/ ' }}</strong></p>
   }
   <ng-container ngProjectAs="[pie]">
     @if (modalCompra()) {
@@ -418,15 +438,28 @@
     <div class="modal-contenido" (click)="$event.stopPropagation()">
       <h3>⚠️ Registrar Baja de Mercadería / Merma</h3>
 
-      <label for="mProd">Producto Afectado:</label>
+      <label for="wasteProductSearch">Buscar producto por nombre o categoría</label>
+      <input id="wasteProductSearch" type="search" [ngModel]="wasteProductSearch()"
+        (ngModelChange)="wasteProductSearch.set($event)" />
+      <label for="mProd">Producto afectado</label>
       <select id="mProd" [ngModel]="nuevaMerma().productoId" (ngModelChange)="nuevaMerma.update(n => ({...n, productoId: $event}))">
-        @for (p of productos(); track p.id) {
+        <option [ngValue]="0" disabled>Selecciona un producto</option>
+        @for (p of wasteProducts(); track p.id) {
           <option [ngValue]="p.id">{{ p.nombre }} (Stock: {{ p.stockActual }})</option>
         }
       </select>
 
       <label for="mCant">Cantidad a Dar de Baja:</label>
       <input id="mCant" type="number" appEditableNumber min="1" [ngModel]="nuevaMerma().cantidad" (ngModelChange)="nuevaMerma.update(n => ({...n, cantidad: $event}))" />
+
+      @if (wasteProduct(); as product) {
+        <p class="purchase-total" aria-live="polite">
+          Stock restante <strong>{{ product.stockActual - (nuevaMerma().cantidad || 0) }} unid.</strong>
+          @if (product.costoReferencial != null) {
+            <small>Costo de la merma: {{ product.costoReferencial * (nuevaMerma().cantidad || 0) | currency:'PEN':'S/ ' }}</small>
+          }
+        </p>
+      }
 
       <label for="mMot">Motivo Tipificado:</label>
       <select id="mMot" [ngModel]="nuevaMerma().motivo" (ngModelChange)="nuevaMerma.update(n => ({...n, motivo: $event}))">

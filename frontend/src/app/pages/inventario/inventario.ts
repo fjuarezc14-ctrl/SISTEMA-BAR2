@@ -1,3 +1,4 @@
+import { SECCIONES_INVENTARIO, SeccionInventario } from './inventory-sections';
 import { EditableNumber } from '../../directives/editable-number';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
@@ -18,8 +19,11 @@ import { NotificacionService } from '../../services/notificacion.service';
 import { ProductoService } from '../../services/producto.service';
 import { ProveedorService } from '../../services/proveedor.service';
 
-export const SECCIONES_INVENTARIO = ['stock', 'categorias', 'compras', 'mermas', 'proveedores'] as const;
-export type SeccionInventario = (typeof SECCIONES_INVENTARIO)[number];
+type StockFilter = 'all' | 'low' | 'out' | 'available' | 'category';
+
+function searchText(value: string): string {
+  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+}
 
 @Component({
   selector: 'app-inventario',
@@ -46,7 +50,6 @@ export class Inventario implements OnInit {
 
   // Listas principales
   productos = signal<Producto[]>([]);
-  stockBajo = signal<Producto[]>([]);
   compras = signal<Compra[]>([]);
   mermas = signal<Merma[]>([]);
   proveedores = signal<Proveedor[]>([]);
@@ -56,7 +59,16 @@ export class Inventario implements OnInit {
 
   cargando = signal<boolean>(false);
   guardando = signal<boolean>(false);
-  filtroStock = signal<string>('');
+  filtroStock = signal('');
+  stockFilter = signal<StockFilter>('all');
+  categoryFilter = signal<number | null>(null);
+  readonly stockFilters: ReadonlyArray<{ value: StockFilter; label: string }> = [
+    { value: 'all', label: 'Todos' },
+    { value: 'low', label: 'Stock bajo' },
+    { value: 'out', label: 'Agotados' },
+    { value: 'available', label: 'Disponibles' },
+    { value: 'category', label: 'Por categoría' },
+  ];
 
   // Modales
   modalProducto = signal<boolean>(false);
@@ -72,11 +84,14 @@ export class Inventario implements OnInit {
     disponible: true,
   });
 
-  modalAjuste = signal<Producto | null>(null);
-  deltaAjuste = signal<number>(0);
+  adjustingProductId = signal<number | null>(null);
+  deltaAjuste = signal<number | null>(null);
 
   modalCompra = signal<boolean>(false);
-  nuevaCompraProveedorId = signal<number>(1);
+  nuevaCompraProveedorId = signal(0);
+  purchaseProductSearch = signal('');
+  supplierSearch = signal('');
+  wasteProductSearch = signal('');
   nuevaCompraFactura = signal<string>('');
   nuevaCompraItems = signal<ItemCompraRequest[]>([]);
 
@@ -113,24 +128,76 @@ export class Inventario implements OnInit {
     return actual ? [...activas, actual] : activas;
   });
 
-  // Cómputo: productos filtrados en la tabla
-  productosFiltrados = computed(() => {
-    const q = this.filtroStock().trim().toLowerCase();
-    if (!q) return this.productos();
-    return this.productos().filter(
-      (p) =>
-        p.nombre.toLowerCase().includes(q) ||
-        (p.categoria?.nombre && p.categoria.nombre.toLowerCase().includes(q))
-    );
+  stockSummary = computed(() => {
+    const summary = { total: 0, low: 0, out: 0, available: 0, value: 0 };
+    for (const product of this.productos()) {
+      summary.total++;
+      const status = this.stockStatus(product);
+      if (status === 'low') summary.low++;
+      if (status === 'out') summary.out++;
+      if (product.disponible && status !== 'out') summary.available++;
+      summary.value += product.stockActual * (product.costoReferencial ?? 0);
+    }
+    return summary;
   });
 
-  // Stock resultante seguro frente a null/NaN en el modal de ajuste
-  nuevoStockPrevisto = computed(() => {
-    const p = this.modalAjuste();
-    const d = Number(this.deltaAjuste());
-    if (!p) return 0;
-    return p.stockActual + (Number.isFinite(d) ? d : 0);
+  productosFiltrados = computed(() => {
+    const filter = this.stockFilter();
+    const category = this.categoryFilter();
+    return this.searchProducts(this.filtroStock()).filter(product => {
+      switch (filter) {
+        case 'low':
+        case 'out': return this.stockStatus(product) === filter;
+        case 'available': return product.disponible && this.stockStatus(product) !== 'out';
+        case 'category': return category === null || product.categoria?.id === category;
+        default: return true;
+      }
+    });
   });
+
+  purchaseProducts = computed(() =>
+    this.searchProducts(this.purchaseProductSearch(), this.nuevaCompraItems().map(item => item.productoId))
+  );
+  wasteProducts = computed(() =>
+    this.searchProducts(this.wasteProductSearch(), [this.nuevaMerma().productoId])
+  );
+  purchaseSuppliers = computed(() => {
+    const term = searchText(this.supplierSearch());
+    return this.proveedores().filter(supplier =>
+      supplier.id === this.nuevaCompraProveedorId() ||
+      searchText(`${supplier.razonSocial} ${supplier.rucDni}`).includes(term)
+    );
+  });
+  purchaseTotal = computed(() =>
+    this.nuevaCompraItems().reduce((total, item) => total + this.purchaseSubtotal(item), 0)
+  );
+  wasteProduct = computed(() => this.productos().find(product => product.id === this.nuevaMerma().productoId));
+
+  stockStatus(product: Producto): 'out' | 'low' | 'ok' {
+    if (product.stockActual <= 0) return 'out';
+    return product.stockActual <= product.stockMinimo ? 'low' : 'ok';
+  }
+
+  selectStockFilter(filter: StockFilter): void {
+    this.stockFilter.set(filter);
+    if (filter !== 'category') this.categoryFilter.set(null);
+  }
+
+  private searchProducts(query: string, selected: readonly number[] = []): Producto[] {
+    const term = searchText(query);
+    return this.productos().filter(product => selected.includes(product.id) ||
+      searchText(`${product.nombre} ${product.categoria?.nombre ?? ''}`).includes(term));
+  }
+
+  startAdjustment(product: Producto): void {
+    this.deltaAjuste.set(null);
+    this.adjustingProductId.set(product.id);
+  }
+
+  cancelAdjustment(): void {
+    this.adjustingProductId.set(null);
+    this.deltaAjuste.set(null);
+  }
 
   ngOnInit(): void {
     this.cargarDatosGenerales();
@@ -144,44 +211,27 @@ export class Inventario implements OnInit {
   cargarDatosGenerales(): void {
     this.cargando.set(true);
     this.productoService.listarTodos().subscribe({
-      next: (p) => {
-        this.productos.set(p);
-        if (p.length > 0) {
-          const primerId = p[0].id;
-          if (this.nuevaCompraItems().length === 0) {
-            this.nuevaCompraItems.set([{ productoId: primerId, cantidad: 12, costoUnitario: p[0].costoReferencial || 10 }]);
-          }
-          if (!this.nuevaMerma().productoId || !p.some((x) => x.id === this.nuevaMerma().productoId)) {
-            this.nuevaMerma.update((nm) => ({ ...nm, productoId: primerId }));
-          }
-        }
+      next: (products) => {
+        this.productos.set(products);
+        this.cargando.set(false);
       },
-      error: () => {},
-    });
-    this.productoService.obtenerProductosConStockBajo().subscribe({
-      next: (b) => this.stockBajo.set(b),
-      error: () => {},
+      error: (error) => {
+        this.cargando.set(false);
+        this.mostrarError(error, 'No se pudieron cargar los productos.');
+      },
     });
     this.cargarCategorias();
     this.proveedorService.listarTodos().subscribe({
-      next: (pr) => {
-        this.proveedores.set(pr);
-        if (pr.length > 0 && !pr.some((x) => x.id === this.nuevaCompraProveedorId())) {
-          this.nuevaCompraProveedorId.set(pr[0].id);
-        }
-      },
-      error: () => {},
+      next: (suppliers) => this.proveedores.set(suppliers),
+      error: (error) => this.mostrarError(error, 'No se pudieron cargar los proveedores.'),
     });
     this.compraService.listarCompras().subscribe({
       next: (cp) => this.compras.set([...cp].sort((a, b) => b.id - a.id)),
-      error: () => {},
+      error: (error) => this.mostrarError(error, 'No se pudieron cargar las compras.'),
     });
     this.compraService.listarMermas().subscribe({
-      next: (m) => {
-        this.mermas.set([...m].sort((a, b) => b.id - a.id));
-        this.cargando.set(false);
-      },
-      error: () => this.cargando.set(false),
+      next: (m) => this.mermas.set([...m].sort((a, b) => b.id - a.id)),
+      error: (error) => this.mostrarError(error, 'No se pudieron cargar las mermas.'),
     });
   }
 
@@ -281,7 +331,6 @@ export class Inventario implements OnInit {
       next: (creado) => {
         this.guardando.set(false);
         this.productos.update((list) => [...list, creado]);
-        this.productoService.obtenerProductosConStockBajo().subscribe((b) => this.stockBajo.set(b));
         this.cerrarModalProducto();
         this.nuevoProd.set(this.productoVacio());
         this.notif.mostrar(`Producto ${creado.nombre} agregado al catálogo.`);
@@ -315,7 +364,6 @@ export class Inventario implements OnInit {
           next: (actualizado) => {
             this.guardando.set(false);
             this.productos.update((list) => list.map((x) => (x.id === actualizado.id ? actualizado : x)));
-            this.productoService.obtenerProductosConStockBajo().subscribe((b) => this.stockBajo.set(b));
             this.cerrarModalProducto();
             this.notif.mostrar(`Producto ${actualizado.nombre} actualizado.`);
           },
@@ -394,7 +442,7 @@ export class Inventario implements OnInit {
     });
   }
 
-  // Alternar disponibilidad ("Agotado" / "Disponible")
+  // La visibilidad en carta es independiente de las existencias.
   alternarDisponibilidad(p: Producto): void {
     if (this.guardando()) return;
     this.guardando.set(true);
@@ -402,11 +450,10 @@ export class Inventario implements OnInit {
       next: (actualizado) => {
         this.guardando.set(false);
         this.productos.update((list) => list.map((x) => (x.id === actualizado.id ? actualizado : x)));
-        this.productoService.obtenerProductosConStockBajo().subscribe((b) => this.stockBajo.set(b));
         this.notif.mostrar(
           actualizado.disponible
             ? `${actualizado.nombre} habilitado en la carta.`
-            : `${actualizado.nombre} marcado como AGOTADO.`
+            : `${actualizado.nombre} desactivado en la carta.`
         );
       },
       error: (e) => {
@@ -418,7 +465,7 @@ export class Inventario implements OnInit {
 
   // Ajustar stock físico puntual (+N o -N) con protección contra null/NaN
   confirmarAjusteStock(): void {
-    const prod = this.modalAjuste();
+    const prod = this.productos().find(product => product.id === this.adjustingProductId());
     const delta = Number(this.deltaAjuste());
     if (!prod || this.guardando()) return;
     if (!Number.isInteger(delta) || delta === 0) {
@@ -437,9 +484,7 @@ export class Inventario implements OnInit {
         this.productos.update((list) =>
           list.map((p) => (p.id === actualizado.id ? actualizado : p))
         );
-        this.modalAjuste.set(null);
-        this.deltaAjuste.set(0);
-        this.productoService.obtenerProductosConStockBajo().subscribe((b) => this.stockBajo.set(b));
+        this.cancelAdjustment();
         this.notif.mostrar(`Stock de ${actualizado.nombre} actualizado a ${actualizado.stockActual} unidades.`);
       },
       error: (e) => {
@@ -449,19 +494,41 @@ export class Inventario implements OnInit {
     });
   }
 
-  // Registrar compra a distribuidor (actualización inmutable del signal)
+  openPurchase(product?: Producto): void {
+    this.purchaseProductSearch.set('');
+    this.supplierSearch.set('');
+    this.nuevaCompraProveedorId.set(this.proveedores().length === 1 ? this.proveedores()[0].id : 0);
+    this.nuevaCompraFactura.set('');
+    this.nuevaCompraItems.set([]);
+    this.agregarItemCompra(product);
+    this.modalCompra.set(true);
+  }
+
+  openWaste(product?: Producto): void {
+    this.wasteProductSearch.set('');
+    this.nuevaMerma.set({ productoId: product?.id ?? 0, cantidad: 1, motivo: 'ROTURA', observacion: '' });
+    this.modalMerma.set(true);
+  }
+
+  purchaseSubtotal(item: ItemCompraRequest): number {
+    const amount = item.cantidad * item.costoUnitario;
+    return Number.isFinite(amount) && amount > 0 ? Math.round((amount + Number.EPSILON) * 100) / 100 : 0;
+  }
+
+  selectPurchaseProduct(index: number, productId: number): void {
+    const product = this.productos().find(entry => entry.id === productId);
+    this.actualizarItemCompra(index, { productoId: productId, costoUnitario: product?.costoReferencial ?? 0 });
+  }
+
   actualizarItemCompra(index: number, cambios: Partial<ItemCompraRequest>): void {
     this.nuevaCompraItems.update((items) =>
       items.map((it, i) => (i === index ? { ...it, ...cambios } : it))
     );
   }
 
-  agregarItemCompra(): void {
-    const primerProd = this.productos()[0];
-    if (!primerProd) return;
-    this.nuevaCompraItems.update((items) => [
-      ...items,
-      { productoId: primerProd.id, cantidad: 6, costoUnitario: primerProd.costoReferencial || 10 },
+  agregarItemCompra(product?: Producto): void {
+    this.nuevaCompraItems.update(items => [
+      ...items, { productoId: product?.id ?? 0, cantidad: 1, costoUnitario: product?.costoReferencial ?? 0 },
     ]);
   }
 
@@ -471,8 +538,9 @@ export class Inventario implements OnInit {
 
   confirmarRegistroCompra(): void {
     if (this.guardando()) return;
-    if (!this.nuevaCompraFactura().trim() || this.nuevaCompraItems().length === 0) {
-      this.notif.mostrar('Ingresa el número de factura y al menos un producto.');
+    if (!this.proveedores().some(supplier => supplier.id === this.nuevaCompraProveedorId()) ||
+        !this.nuevaCompraFactura().trim() || this.nuevaCompraItems().length === 0) {
+      this.notif.mostrar('Selecciona un proveedor e ingresa el comprobante y al menos un producto.');
       return;
     }
     const itemsLimpios = this.nuevaCompraItems().map((it) => ({
@@ -480,7 +548,8 @@ export class Inventario implements OnInit {
       cantidad: Number(it.cantidad),
       costoUnitario: Number(it.costoUnitario),
     }));
-    if (itemsLimpios.some((it) => !it.productoId || it.cantidad < 1 || it.costoUnitario <= 0)) {
+    if (itemsLimpios.some((it) => !this.productos().some(product => product.id === it.productoId) ||
+        !Number.isInteger(it.cantidad) || it.cantidad < 1 || !Number.isFinite(it.costoUnitario) || it.costoUnitario <= 0)) {
       this.notif.mostrar('Revisa las cantidades (>= 1) y costos unitarios (> 0) de la compra.');
       return;
     }
@@ -496,13 +565,8 @@ export class Inventario implements OnInit {
       next: (compra) => {
         this.guardando.set(false);
         this.modalCompra.set(false);
-        this.nuevaCompraFactura.set('');
-        const primerProd = this.productos()[0];
-        this.nuevaCompraItems.set(
-          primerProd ? [{ productoId: primerProd.id, cantidad: 12, costoUnitario: primerProd.costoReferencial || 10 }] : []
-        );
         this.cargarDatosGenerales();
-        this.notif.mostrar(`✓ Factura ${compra.numeroFactura} registrada. Stock incrementado con éxito.`);
+        this.notif.mostrar(`Compra ${compra.numeroFactura} registrada. Stock actualizado.`, 'exito');
       },
       error: (e) => {
         this.guardando.set(false);
@@ -521,15 +585,19 @@ export class Inventario implements OnInit {
       return;
     }
 
+    const product = this.wasteProduct();
+    if (!product || cant > product.stockActual) {
+      this.notif.mostrar('La merma no puede superar las existencias del producto.', 'error');
+      return;
+    }
+
     this.guardando.set(true);
     this.compraService.registrarMerma({ ...req, cantidad: cant }).subscribe({
       next: (merma) => {
         this.guardando.set(false);
         this.modalMerma.set(false);
-        const primerId = this.productos()[0]?.id ?? 0;
-        this.nuevaMerma.set({ productoId: primerId, cantidad: 1, motivo: 'ROTURA', observacion: '' });
         this.cargarDatosGenerales();
-        this.notif.mostrar(`Merma registrada: -${merma.cantidad} ${merma.producto.nombre} (${merma.motivo}).`);
+        this.notif.mostrar(`Merma registrada: -${merma.cantidad} ${merma.producto.nombre} (${merma.motivo}).`, 'exito');
       },
       error: (e) => {
         this.guardando.set(false);
