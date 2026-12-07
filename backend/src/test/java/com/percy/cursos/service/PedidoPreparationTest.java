@@ -15,7 +15,7 @@ import com.percy.cursos.repository.DetallePedidoRepository;
 
 class PedidoPreparationTest {
     private final DetallePedidoRepository details = mock(DetallePedidoRepository.class);
-    private final PedidoService orders = new PedidoService(null, details, null, null, null, null, null, null);
+    private final PedidoService orders = new PedidoService(null, details, null, null, null, null, null, null, null);
 
     @Test
     void directDispatchMovesFromPendingToReady() {
@@ -31,6 +31,29 @@ class PedidoPreparationTest {
         assertThrows(ConflictException.class, () -> orders.cambiarEstadoPreparacion(1, "LISTO"));
         assertEquals("EN_PREPARACION", orders.cambiarEstadoPreparacion(1, "EN_PREPARACION").getEstadoPreparacion());
         assertEquals("LISTO", orders.cambiarEstadoPreparacion(1, "LISTO").getEstadoPreparacion());
+    }
+
+    @Test
+    void mixedOrderPreservesPreparationAtOrderingAndRejectsBackwardsTransitions() {
+        var parents = mock(com.percy.cursos.repository.PedidoRepository.class);
+        var kds = new PedidoService(parents, details, null, null, null, null, null, null, null);
+        var order = new com.percy.cursos.model.Pedido();
+        order.setEstado("PENDIENTE");
+        var beer = item(false);
+        var sour = new DetallePedido(new Producto(), 1, BigDecimal.TEN, null);
+        order.addDetalle(beer);
+        order.addDetalle(sour);
+        when(details.findById(2)).thenReturn(Optional.of(sour));
+        beer.getProducto().setRequiresPreparation(true);
+        kds.cambiarEstadoPreparacion(1, "ENTREGADO");
+        assertEquals("EN_PREPARACION", order.getEstado());
+        assertThrows(ConflictException.class, () -> kds.cambiarEstadoPreparacion(1, "PENDIENTE"));
+        assertThrows(ConflictException.class, () -> kds.cambiarEstadoPreparacion(2, "ENTREGADO"));
+        kds.cambiarEstadoPreparacion(2, "EN_PREPARACION");
+        kds.cambiarEstadoPreparacion(2, "LISTO");
+        assertEquals("LISTO", order.getEstado());
+        kds.cambiarEstadoPreparacion(2, "ENTREGADO");
+        assertEquals("ENTREGADO", order.getEstado());
     }
 
     private DetallePedido item(Boolean requiresPreparation) {

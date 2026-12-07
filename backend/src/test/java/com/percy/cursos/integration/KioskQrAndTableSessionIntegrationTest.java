@@ -186,7 +186,11 @@ class KioskQrAndTableSessionIntegrationTest {
         }
         assertNotNull(receiptUrl);
 
-        // Captura accesible con JWT de personal
+        mvc.perform(get(receiptUrl).header("Authorization", "Bearer " + waiter1Token))
+                .andExpect(status().isOk());
+        mvc.perform(get(receiptUrl).header("Authorization", "Bearer " + waiter2Token))
+                .andExpect(status().isForbidden());
+
         mvc.perform(get(receiptUrl).header("Authorization", "Bearer " + cashierToken))
                 .andExpect(status().isOk());
 
@@ -249,9 +253,12 @@ class KioskQrAndTableSessionIntegrationTest {
                         .file(new MockMultipartFile("receipt", "yape-repetido.png", "image/png", PNG_BYTES)))
                 .andExpect(status().isConflict());
 
-        // 7. Cerrar sesión de mesa
+        // Solo el nuevo responsable puede cerrar la sesión después de la reasignación.
         mvc.perform(post("/api/v1/table-sessions/" + sessionId + "/close")
                         .header("Authorization", "Bearer " + waiter1Token))
+                .andExpect(status().isForbidden());
+        mvc.perform(post("/api/v1/table-sessions/" + sessionId + "/close")
+                        .header("Authorization", "Bearer " + waiter2Token))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CLOSED"));
         assertEquals("LIBRE", mesaRepository.findById(mesa.getId()).orElseThrow().getEstado());

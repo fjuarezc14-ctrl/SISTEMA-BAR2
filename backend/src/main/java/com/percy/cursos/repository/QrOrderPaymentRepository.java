@@ -12,6 +12,13 @@ import com.percy.cursos.model.QrPaymentStatus;
 @Repository
 public interface QrOrderPaymentRepository extends JpaRepository<QrOrderPayment, Integer> {
 
+    @Query("""
+            select count(q) > 0 from QrOrderPayment q left join q.tableSession.assignedWaiter w
+            where q.receiptImagePath = :file and (w.username = :username or
+                (w.id is null and q.status in ('PENDING_DIGITAL_VERIFY', 'PENDING_WAITER_CASH')))
+            """)
+    boolean canWaiterReadReceipt(@Param("file") String file, @Param("username") String username);
+
     Optional<QrOrderPayment> findByPedidoId(Integer pedidoId);
 
     List<QrOrderPayment> findByWaiterShiftIdOrderByCollectedAtDescIdDesc(Integer waiterShiftId);

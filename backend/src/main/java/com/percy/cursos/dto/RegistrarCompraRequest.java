@@ -18,7 +18,7 @@ public class RegistrarCompraRequest {
 
     @NotEmpty(message = "Debe incluir al menos un producto comprado")
     @Valid
-    private List<ItemCompraRequest> items;
+    private List<@jakarta.validation.constraints.NotNull ItemCompraRequest> items;
 
     public RegistrarCompraRequest() {}
 

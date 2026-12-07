@@ -54,14 +54,20 @@ public class CompraService {
     }
 
     public Compra registrarCompra(RegistrarCompraRequest req, Usuario admin) {
-        Proveedor proveedor = proveedorRepository.findById(req.getProveedorId())
+        Proveedor proveedor = proveedorRepository.findForPurchase(req.getProveedorId())
                 .orElseThrow(() -> new ResourceNotFoundException("Proveedor no encontrado con ID: " + req.getProveedorId()));
 
+        String number = req.getNumeroFactura().strip();
+        String type = req.getTipoComprobante() == null ? "FACTURA" : req.getTipoComprobante().strip();
+        if (type.isBlank()) throw new ConflictException("Indica el tipo de comprobante.");
+        if (compraRepository.alreadyRegistered(proveedor.getId(), type, number)) {
+            throw new ConflictException("Este comprobante ya fue registrado para el proveedor.");
+        }
         Compra compra = new Compra();
         compra.setProveedor(proveedor);
         compra.setUsuario(admin);
-        compra.setTipoComprobante(req.getTipoComprobante() != null ? req.getTipoComprobante() : "FACTURA");
-        compra.setNumeroFactura(req.getNumeroFactura());
+        compra.setTipoComprobante(type);
+        compra.setNumeroFactura(number);
         compra.setFechaCompra(LocalDateTime.now());
 
         BigDecimal totalAcumulado = BigDecimal.ZERO;
@@ -77,9 +83,12 @@ public class CompraService {
             totalAcumulado = totalAcumulado.add(detalle.getSubtotal());
 
             // Incrementar stock físico de mercadería
-            producto.setStockActual(producto.getStockActual() + itemReq.getCantidad());
+            int previousStock = producto.getStockActual();
+            long newStock = (long) previousStock + itemReq.getCantidad();
+            if (newStock > Integer.MAX_VALUE) throw new ConflictException("La cantidad excede el stock máximo.");
+            producto.setStockActual((int) newStock);
             producto.setCostoReferencial(itemReq.getCostoUnitario());
-            if (producto.getStockActual() > 0) {
+            if (previousStock == 0) {
                 producto.setDisponible(true);
             }
             productoRepository.save(producto);

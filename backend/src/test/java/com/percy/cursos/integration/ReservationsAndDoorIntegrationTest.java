@@ -119,6 +119,12 @@ class ReservationsAndDoorIntegrationTest {
         int guest1Id = created.get("guests").get(0).get("id").asInt();
         int guest2Id = created.get("guests").get(1).get("id").asInt();
 
+        mvc.perform(get("/api/v1/public/reservations/{token}", code))
+                .andExpect(status().isNotFound());
+        mvc.perform(get("/api/v1/public/reservations/{token}", created.get("qrToken").asText()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reservationCode").value(code));
+
         mvc.perform(get("/api/v1/door/reservations/lookup")
                         .param("tokenOrCode", created.get("qrToken").asText())
                         .header("Authorization", "Bearer " + hostToken))
@@ -215,16 +221,7 @@ class ReservationsAndDoorIntegrationTest {
                         .header("Authorization", "Bearer " + hostToken)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"cashRegisterId\":" + mainRegisterId + ",\"fondoInicial\":0}"))
-                .andExpect(status().isCreated());
-        mvc.perform(post("/api/v1/door/tickets/issue")
-                        .header("Authorization", "Bearer " + hostToken)
-                        .contentType(MediaType.APPLICATION_JSON).content(issueJson))
-                .andExpect(status().isConflict());
-        mvc.perform(post("/api/v1/caja/cerrar")
-                        .header("Authorization", "Bearer " + hostToken)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"conteoEfectivoCiego\":0,\"forzarCierre\":true}"))
-                .andExpect(status().isOk());
+                .andExpect(status().isForbidden());
         mvc.perform(post("/api/v1/caja/abrir")
                         .header("Authorization", "Bearer " + hostToken)
                         .contentType(MediaType.APPLICATION_JSON)

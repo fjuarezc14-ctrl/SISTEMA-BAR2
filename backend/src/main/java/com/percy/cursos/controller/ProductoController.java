@@ -1,6 +1,9 @@
 package com.percy.cursos.controller;
 
+import java.math.BigDecimal;
 import java.util.List;
+import java.security.Principal;
+import com.percy.cursos.model.Categoria;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -35,39 +38,52 @@ public class ProductoController {
 
     // 1. Listar todos los productos (para inventario y administración)
     @GetMapping
-    public ResponseEntity<List<Producto>> listarTodos() {
-        return ResponseEntity.ok(productoService.listarTodos());
+    public ResponseEntity<?> listarTodos(Principal principal) {
+        return ResponseEntity.ok(catalogo(productoService.listarTodos(), principal));
     }
 
     // 2. Listar productos disponibles (para comanderas y carta digital)
     @GetMapping("/disponibles")
-    public ResponseEntity<List<Producto>> listarDisponibles() {
-        return ResponseEntity.ok(productoService.listarDisponibles());
+    public ResponseEntity<?> listarDisponibles(Principal principal) {
+        return ResponseEntity.ok(catalogo(productoService.listarDisponibles(), principal));
     }
 
     // 3. Listar productos disponibles filtrados por categoría
     @GetMapping("/categoria/{categoriaId}")
-    public ResponseEntity<List<Producto>> listarPorCategoria(@PathVariable Integer categoriaId) {
-        return ResponseEntity.ok(productoService.listarPorCategoria(categoriaId));
+    public ResponseEntity<?> listarPorCategoria(@PathVariable Integer categoriaId, Principal principal) {
+        return ResponseEntity.ok(catalogo(productoService.listarPorCategoria(categoriaId), principal));
     }
 
     // 4. Búsqueda rápida por nombre (autocompletado en comandas)
     @GetMapping("/buscar")
-    public ResponseEntity<List<Producto>> buscarPorNombre(@RequestParam String filtro) {
-        return ResponseEntity.ok(productoService.buscarPorNombre(filtro));
+    public ResponseEntity<?> buscarPorNombre(@RequestParam String filtro, Principal principal) {
+        return ResponseEntity.ok(catalogo(productoService.buscarPorNombre(filtro), principal));
     }
 
     // 5. Alerta dinámica de stock bajo (stockActual <= stockMinimo configurado)
     @GetMapping("/stock-bajo")
+    @PreAuthorize("isAuthenticated()")
     public ResponseEntity<List<Producto>> obtenerProductosConStockBajo() {
         return ResponseEntity.ok(productoService.obtenerProductosConStockBajo());
     }
 
     // 6. Obtener producto puntual por ID
     @GetMapping("/{id}")
-    public ResponseEntity<Producto> obtenerPorId(@PathVariable Integer id) {
-        return ResponseEntity.ok(productoService.obtenerPorId(id));
+    public ResponseEntity<?> obtenerPorId(@PathVariable Integer id, Principal principal) {
+        return ResponseEntity.ok(catalogo(productoService.obtenerPorId(id), principal));
     }
+
+    private Object catalogo(List<Producto> productos, Principal principal) {
+        return principal != null ? productos : productos.stream().map(p -> catalogo(p, null)).toList();
+    }
+
+    private Object catalogo(Producto p, Principal principal) {
+        return principal != null ? p : new ProductoCarta(p.getId(), p.getNombre(), p.getDescripcion(), p.getCategoria(),
+                p.getPrecioVenta(), p.getImagenUrl(), p.getDisponible(), p.getStockActual(), p.getRequiresPreparation());
+    }
+
+    private record ProductoCarta(Integer id, String nombre, String descripcion, Categoria categoria,
+            BigDecimal precioVenta, String imagenUrl, Boolean disponible, Integer stockActual, boolean requiresPreparation) {}
 
     // 7. Crear nuevo producto en la carta (solo Administrador)
     @PostMapping

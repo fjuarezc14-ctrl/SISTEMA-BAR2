@@ -109,8 +109,8 @@ public class CajaController {
 
     @GetMapping("/opening-checklist")
     @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'HOST')")
-    public OpeningChecklist openingChecklist(@RequestParam @Positive Integer cashRegisterId) {
-        return turnoCajaService.openingChecklist(cashRegisterId);
+    public OpeningChecklist openingChecklist(@RequestParam @Positive Integer cashRegisterId, Authentication authentication) {
+        return turnoCajaService.openingChecklist(cashRegisterId, usuarioActual(authentication));
     }
 
     // 4. Apertura de turno en una caja libre con fondo inicial en sencillo

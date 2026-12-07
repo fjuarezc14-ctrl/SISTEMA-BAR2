@@ -290,7 +290,7 @@ public class QrOrderWorkflowService {
         for (DetallePedido dp : pedido.getDetalles()) {
             Producto producto = productoRepository.findById(dp.getProducto().getId())
                     .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado"));
-            if (producto.getStockActual() == null || producto.getStockActual() < dp.getCantidad()) {
+            if (!Boolean.TRUE.equals(producto.getDisponible()) || producto.getStockActual() == null || producto.getStockActual() < dp.getCantidad()) {
                 throw new ConflictException("Stock insuficiente para despachar " + producto.getNombre());
             }
             producto.setStockActual(producto.getStockActual() - dp.getCantidad());

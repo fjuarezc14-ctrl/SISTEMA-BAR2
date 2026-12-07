@@ -1,6 +1,9 @@
 package com.percy.cursos.controller;
 
 import java.util.List;
+import org.springframework.security.core.Authentication;
+import com.percy.cursos.model.Usuario;
+import com.percy.cursos.repository.UsuarioRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -25,12 +28,20 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/mesas")
+@PreAuthorize("hasAnyRole('ADMIN','CAJERO','MESERO')")
 public class MesaController {
 
     private final MesaService mesaService;
 
-    public MesaController(MesaService mesaService) {
+    private final UsuarioRepository users;
+
+    public MesaController(MesaService mesaService, UsuarioRepository users) {
+        this.users = users;
         this.mesaService = mesaService;
+    }
+
+    private Usuario operator(Authentication auth) {
+        return users.findByUsername(auth.getName()).orElseThrow();
     }
 
     // 1. Listar todas las mesas ordenadas (para la cuadrícula interactiva de salón)
@@ -76,28 +87,28 @@ public class MesaController {
 
     // 7. Apertura manual de mesa
     @PostMapping("/{id}/abrir")
-    public ResponseEntity<Mesa> abrirMesa(@PathVariable Integer id) {
-        return ResponseEntity.ok(mesaService.abrirMesa(id));
+    public ResponseEntity<Mesa> abrirMesa(@PathVariable Integer id, Authentication auth) {
+        return ResponseEntity.ok(mesaService.abrirMesa(id, operator(auth)));
     }
 
     // 8. Solicitud de pre-cuenta (cambia mesa a color amarillo PIDIENDO_CUENTA)
     @PostMapping("/{id}/solicitar-cuenta")
-    public ResponseEntity<Mesa> solicitarCuenta(@PathVariable Integer id) {
-        return ResponseEntity.ok(mesaService.solicitarCuenta(id));
+    public ResponseEntity<Mesa> solicitarCuenta(@PathVariable Integer id, Authentication auth) {
+        return ResponseEntity.ok(mesaService.solicitarCuenta(id, operator(auth)));
     }
 
     // 9. Liberar mesa manualmente (regresa a color verde LIBRE)
     @PostMapping("/{id}/liberar")
-    public ResponseEntity<Mesa> liberarMesa(@PathVariable Integer id) {
-        return ResponseEntity.ok(mesaService.liberarMesa(id));
+    public ResponseEntity<Mesa> liberarMesa(@PathVariable Integer id, Authentication auth) {
+        return ResponseEntity.ok(mesaService.liberarMesa(id, operator(auth)));
     }
 
     // 10. Trasladar comanda activa de una mesa a otra mesa libre
     @PostMapping("/trasladar")
     public ResponseEntity<Void> trasladarMesa(
             @RequestParam Integer origenId,
-            @RequestParam Integer destinoId) {
-        mesaService.trasladarMesa(origenId, destinoId);
+            @RequestParam Integer destinoId, Authentication auth) {
+        mesaService.trasladarMesa(origenId, destinoId, operator(auth));
         return ResponseEntity.ok().build();
     }
 
@@ -105,8 +116,8 @@ public class MesaController {
     @PostMapping("/fusionar")
     public ResponseEntity<Void> fusionarMesas(
             @RequestParam Integer origenId,
-            @RequestParam Integer destinoId) {
-        mesaService.fusionarMesas(origenId, destinoId);
+            @RequestParam Integer destinoId, Authentication auth) {
+        mesaService.fusionarMesas(origenId, destinoId, operator(auth));
         return ResponseEntity.ok().build();
     }
 

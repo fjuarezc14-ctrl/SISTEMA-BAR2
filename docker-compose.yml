@@ -42,6 +42,7 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://bar-database:5432/${DB_NAME:-jaranabar}
       SPRING_DATASOURCE_USERNAME: ${DB_USER:-jaranabar}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Debe definir DB_PASSWORD en el archivo .env}
+      PIN_PEPPER: ${PIN_PEPPER:-${JWT_SECRET}}
       JWT_SECRET: ${JWT_SECRET:?Debe definir JWT_SECRET en el archivo .env}
       CORS_ALLOWED_ORIGIN: ${CORS_ALLOWED_ORIGIN:-http://localhost:9181,http://localhost:4200}
       APP_SEED_USERS: ${APP_SEED_USERS:-true}

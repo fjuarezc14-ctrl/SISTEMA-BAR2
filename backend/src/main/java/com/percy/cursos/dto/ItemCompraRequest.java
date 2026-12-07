@@ -16,6 +16,7 @@ public class ItemCompraRequest {
 
     @NotNull(message = "El costo unitario es obligatorio")
     @Positive(message = "El costo unitario debe ser mayor a 0")
+    @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
     private BigDecimal costoUnitario;
 
     public ItemCompraRequest() {}

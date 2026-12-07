@@ -23,19 +23,21 @@ public class ProductoDTO {
 
     @NotNull(message = "El precio de venta es obligatorio")
     @Positive(message = "El precio de venta debe ser mayor a 0")
+    @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
     private BigDecimal precioVenta;
 
+    @jakarta.validation.constraints.PositiveOrZero
+    @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
     private BigDecimal costoReferencial;
 
-    @NotNull(message = "El stock inicial es obligatorio")
     @Min(value = 0, message = "El stock no puede ser negativo")
-    private Integer stockActual = 0;
+    private Integer stockActual;
 
     @NotNull(message = "El stock mínimo de alerta es obligatorio")
     @Min(value = 0, message = "El stock mínimo no puede ser negativo")
     private Integer stockMinimo = 5;
 
-    private Boolean disponible = true;
+    private Boolean disponible;
     private Boolean requiresPreparation;
 
     public ProductoDTO() {}

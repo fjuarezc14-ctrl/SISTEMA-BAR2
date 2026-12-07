@@ -20,6 +20,10 @@ import jakarta.persistence.Table;
 @Table(name = "detalle_pedidos")
 public class DetallePedido {
 
+    @jakarta.persistence.Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private Long version;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
@@ -32,6 +36,9 @@ public class DetallePedido {
     @ManyToOne
     @JoinColumn(name = "producto_id", nullable = false)
     private Producto producto;
+
+    @Column(name = "requires_preparation")
+    private Boolean requiresPreparation;
 
     @Column(nullable = false)
     private Integer cantidad;
@@ -67,7 +74,7 @@ public class DetallePedido {
     public DetallePedido() {}
 
     public DetallePedido(Producto producto, Integer cantidad, BigDecimal precioUnitario, String notasPreparacion) {
-        this.producto = producto;
+        setProducto(producto);
         this.cantidad = cantidad;
         this.precioUnitario = precioUnitario;
         this.subtotal = precioUnitario.multiply(BigDecimal.valueOf(cantidad));
@@ -96,10 +103,16 @@ public class DetallePedido {
         return (producto != null && producto.getCategoria() != null) ? producto.getCategoria().getEstacion() : "BARRA";
     }
 
-    public boolean getRequiresPreparation() { return producto == null || producto.getRequiresPreparation(); }
+    public boolean getRequiresPreparation() {
+        return requiresPreparation != null ? requiresPreparation : producto == null || producto.getRequiresPreparation();
+    }
+    public void setRequiresPreparation(boolean value) { requiresPreparation = value; }
 
     public Producto getProducto() { return producto; }
-    public void setProducto(Producto producto) { this.producto = producto; }
+    public void setProducto(Producto producto) {
+        this.producto = producto;
+        this.requiresPreparation = producto == null || producto.getRequiresPreparation();
+    }
 
     public Integer getCantidad() { return cantidad; }
     public void setCantidad(Integer cantidad) { this.cantidad = cantidad; }

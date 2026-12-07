@@ -101,7 +101,7 @@ public class VentaService {
         Pedido pedido = pedidoService.obtenerComandaActivaPorMesa(mesaId);
         requireOwnTable(pedido, operator);
         // Pasa automáticamente la mesa al estado amarillo PIDIENDO_CUENTA
-        mesaService.solicitarCuenta(mesaId);
+        mesaService.solicitarCuenta(mesaId, operator);
         return pedido;
     }
 
@@ -133,9 +133,6 @@ public class VentaService {
             }
             if ("PAGADO".equalsIgnoreCase(pedido.getEstado())) {
                 throw new ConflictException("Esta comanda ya ha sido pagada anteriormente");
-            }
-            if ("QR_TABLE".equals(pedido.getOrderSource())) {
-                throw new ConflictException("Gestiona el cobro de este pedido en el panel de pedidos QR");
             }
             totalAdeudado = pedido.getTotalAcumulado();
         } else {
@@ -230,7 +227,7 @@ public class VentaService {
         pedidoRepository.save(pedido);
 
         if (pedido.getMesa() != null) {
-            mesaService.liberarMesaForzado(pedido.getMesa().getId());
+            mesaService.liberarMesaForzado(pedido.getMesa().getId(), cajero);
         }
 
         return ventaGuardada;

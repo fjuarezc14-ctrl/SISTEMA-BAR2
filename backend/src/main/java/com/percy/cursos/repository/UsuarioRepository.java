@@ -19,9 +19,9 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Integer> {
     void lockForShiftOpening(@Param("id") Integer id);
 
     Optional<Usuario> findByUsername(String username);
-    Optional<Usuario> findByPin(String pin);
+    Optional<Usuario> findByPinDigest(String pinDigest);
     boolean existsByUsername(String username);
-    boolean existsByPin(String pin);
+    boolean existsByPinDigest(String pinDigest);
     List<Usuario> findByActivoTrue();
     List<Usuario> findByRol(String rol);
     List<Usuario> findByRolAndActivoTrue(String role);

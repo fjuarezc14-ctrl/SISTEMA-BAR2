@@ -33,8 +33,12 @@ public class Usuario {
     private String password;
 
     @JsonIgnore
-    @Column(unique = true, length = 4)
-    private String pin;
+    @Column(name = "pin", unique = true, length = 4, insertable = false, updatable = false)
+    private String legacyPin;
+
+    @JsonIgnore
+    @Column(name = "pin_digest", unique = true, length = 64)
+    private String pinDigest;
 
     @Column(nullable = false, length = 30)
     private String rol;
@@ -62,11 +66,11 @@ public class Usuario {
 
     public Usuario() {}
 
-    public Usuario(String nombreCompleto, String username, String password, String pin, String rol) {
+    public Usuario(String nombreCompleto, String username, String password, String pinDigest, String rol) {
         this.nombreCompleto = nombreCompleto;
         this.username = username;
         this.password = password;
-        this.pin = pin;
+        this.pinDigest = pinDigest;
         this.rol = rol;
         this.activo = true;
         this.fechaCreacion = LocalDateTime.now();
@@ -84,10 +88,10 @@ public class Usuario {
     public String getPassword() { return password; }
     public void setPassword(String password) { this.password = password; }
 
-    public String getPin() { return pin; }
-    public void setPin(String pin) { this.pin = pin; }
+    public String getPinDigest() { return pinDigest; }
+    public void setPinDigest(String pinDigest) { this.pinDigest = pinDigest; }
 
-    public boolean isTienePin() { return pin != null && !pin.isBlank(); }
+    public boolean isTienePin() { return pinDigest != null; }
 
     public String getRol() { return rol; }
     public void setRol(String rol) { this.rol = rol; }

@@ -24,6 +24,7 @@ describe('Inventario', () => {
         { provide: ActivatedRoute, useValue: { paramMap: of(convertToParamMap({ seccion: 'stock' })) } },
         { provide: ProductoService, useValue: {
           listarTodos: () => of(products),
+          actualizar: vi.fn(() => of({ ...products[0], nombre: 'Pisco peruano', stockActual: 7, disponible: true })),
           cambiarPreparacion: vi.fn((id: number, requiresPreparation: boolean) =>
             of({ ...products.find(product => product.id === id)!, requiresPreparation })),
         } },
@@ -49,6 +50,18 @@ describe('Inventario', () => {
     page.selectStockFilter('category');
     page.categoryFilter.set(2);
     expect(page.productosFiltrados().map(product => product.id)).toEqual([3]);
+  });
+
+  it('editar el nombre conserva el stock y la disponibilidad vigentes en el servidor', () => {
+    const page = setup().componentInstance;
+    page.abrirModalEditarProducto(products[0]);
+    page.nuevoProd.update(p => ({ ...p, nombre: 'Pisco peruano' }));
+    page.guardarProducto();
+    const [[id, payload]] = vi.mocked(TestBed.inject(ProductoService).actualizar).mock.calls;
+    expect(id).toBe(products[0].id);
+    expect(payload).not.toHaveProperty('stockActual');
+    expect(payload).not.toHaveProperty('disponible');
+    expect(page.productos()[0]).toMatchObject({ nombre: 'Pisco peruano', stockActual: 7, disponible: true });
   });
 
   it('abre una compra desde la fila, conserva el producto y recalcula el total', () => {

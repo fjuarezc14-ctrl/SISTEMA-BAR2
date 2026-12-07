@@ -67,7 +67,7 @@ public class ProductoService {
         p.setCostoReferencial(dto.getCostoReferencial());
         p.setStockActual(dto.getStockActual() != null ? dto.getStockActual() : 0);
         p.setStockMinimo(dto.getStockMinimo() != null ? dto.getStockMinimo() : 5);
-        p.setDisponible(dto.getDisponible() != null ? dto.getDisponible() : true);
+        p.setDisponible(p.getStockActual() > 0 && !Boolean.FALSE.equals(dto.getDisponible()));
         p.setRequiresPreparation(!Boolean.FALSE.equals(dto.getRequiresPreparation()));
 
         return productoRepository.save(p);
@@ -89,7 +89,8 @@ public class ProductoService {
         p.setCostoReferencial(dto.getCostoReferencial());
         if (dto.getStockActual() != null) p.setStockActual(dto.getStockActual());
         if (dto.getStockMinimo() != null) p.setStockMinimo(dto.getStockMinimo());
-        if (dto.getDisponible() != null) p.setDisponible(dto.getDisponible());
+        if (p.getStockActual() == 0) p.setDisponible(false);
+        else if (dto.getDisponible() != null) p.setDisponible(dto.getDisponible());
         if (dto.getRequiresPreparation() != null) p.setRequiresPreparation(dto.getRequiresPreparation());
 
         return productoRepository.save(p);
@@ -97,6 +98,9 @@ public class ProductoService {
 
     public Producto cambiarDisponibilidad(Integer id, boolean disponible) {
         Producto p = obtenerPorId(id);
+        if (disponible && p.getStockActual() == 0) {
+            throw new ConflictException("Repón el stock antes de habilitar el producto.");
+        }
         p.setDisponible(disponible);
         return productoRepository.save(p);
     }
@@ -109,14 +113,16 @@ public class ProductoService {
 
     public Producto ajustarStock(Integer id, int delta) {
         Producto p = obtenerPorId(id);
-        int nuevoStock = p.getStockActual() + delta;
+        int stockAnterior = p.getStockActual();
+        long nuevoStock = (long) stockAnterior + delta;
+        if (nuevoStock > Integer.MAX_VALUE) throw new ConflictException("La cantidad excede el stock máximo.");
         if (nuevoStock < 0) {
             throw new ConflictException("Stock insuficiente para '" + p.getNombre() + "'. Stock actual: " + p.getStockActual());
         }
-        p.setStockActual(nuevoStock);
+        p.setStockActual((int) nuevoStock);
         if (nuevoStock == 0) {
             p.setDisponible(false); // Bloqueo automático si llega a 0
-        } else if (nuevoStock > 0 && !Boolean.TRUE.equals(p.getDisponible())) {
+        } else if (stockAnterior == 0) {
             p.setDisponible(true); // Reactivación automática al reabastecer
         }
         return productoRepository.save(p);

@@ -12,6 +12,8 @@ import com.percy.cursos.model.IssuedTicket;
 @Repository
 public interface IssuedTicketRepository extends JpaRepository<IssuedTicket, Integer> {
 
+    long countByTierEventIdAndStatus(Integer eventId, com.percy.cursos.model.IssuedTicketStatus status);
+
     Optional<IssuedTicket> findByQrToken(String qrToken);
 
     Optional<IssuedTicket> findByTicketCodeIgnoreCase(String ticketCode);

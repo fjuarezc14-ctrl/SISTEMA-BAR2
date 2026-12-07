@@ -60,9 +60,11 @@ class InitialBarDataTest {
     private final PasswordEncoder encoder = mock(PasswordEncoder.class);
     private final MockEnvironment env = new MockEnvironment();
     private final HashMap<Integer, Producto> inventory = new HashMap<>();
+    private final com.percy.cursos.security.PinLookup pins = new com.percy.cursos.security.PinLookup(
+            java.util.Base64.getEncoder().encodeToString(new byte[32]));
     private final InitialBarData seed = new InitialBarData(roles, users, tables, categories, products, suppliers,
             reservations, events, new CompraService(invoices, suppliers, products, null),
-            new EventAndTicketService(events, tiers, issued, null, null), encoder, env);
+            new EventAndTicketService(events, tiers, issued, null, null), encoder, env, pins);
 
     @BeforeEach
     void assignGeneratedIds() {
@@ -81,7 +83,7 @@ class InitialBarDataTest {
             }
             return suppliersToSave;
         });
-        when(suppliers.findById(anyInt())).thenAnswer(call -> Optional.ofNullable(vendors.get(call.getArgument(0))));
+        when(suppliers.findForPurchase(anyInt())).thenAnswer(call -> Optional.ofNullable(vendors.get(call.getArgument(0))));
         when(products.save(any(Producto.class))).thenAnswer(call -> {
             Producto product = call.getArgument(0);
             if (product.getId() == null) product.setId(ids.incrementAndGet());
@@ -111,8 +113,8 @@ class InitialBarDataTest {
         verify(users, times(6)).save(staff.capture());
         assertEquals(List.of("admin", "mesero1", "mesero2", "bartender1", "host1", "cajero1"),
                 staff.getAllValues().stream().map(Usuario::getUsername).toList());
-        assertEquals(List.of("1111", "2222", "2223", "3333", "5555", "4444"),
-                staff.getAllValues().stream().map(Usuario::getPin).toList());
+        assertEquals(List.of("1111", "2222", "2223", "3333", "5555", "4444").stream().map(pins::digest).toList(),
+                staff.getAllValues().stream().map(Usuario::getPinDigest).toList());
         assertEquals(22, inventory.size());
         assertEquals(2, inventory.values().stream().filter(p -> p.getStockActual() > 0
                 && p.getStockActual() <= p.getStockMinimo()).count());
@@ -169,8 +171,8 @@ class InitialBarDataTest {
         verify(users, times(5)).save(staff.capture());
         Usuario admin = staff.getAllValues().getFirst();
         assertEquals("encoded:personalizada", admin.getPassword());
-        assertEquals("2222", admin.getPin());
-        assertEquals(5, staff.getAllValues().stream().map(Usuario::getPin).distinct().count());
+        assertEquals(pins.digest("2222"), admin.getPinDigest());
+        assertEquals(5, staff.getAllValues().stream().map(Usuario::getPinDigest).distinct().count());
         assertFalse(staff.getAllValues().stream().anyMatch(user -> "cajero1".equals(user.getUsername())));
     }
 

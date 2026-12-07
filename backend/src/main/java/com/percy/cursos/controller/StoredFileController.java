@@ -1,6 +1,9 @@
 package com.percy.cursos.controller;
 
 import org.springframework.core.io.Resource;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.access.AccessDeniedException;
+import com.percy.cursos.repository.QrOrderPaymentRepository;
 import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -23,13 +26,20 @@ public class StoredFileController {
 
     private final FileStorageService fileStorageService;
 
-    public StoredFileController(FileStorageService fileStorageService) {
+    private final QrOrderPaymentRepository payments;
+
+    public StoredFileController(FileStorageService fileStorageService, QrOrderPaymentRepository payments) {
+        this.payments = payments;
         this.fileStorageService = fileStorageService;
     }
 
     @GetMapping("/payment-receipts/{fileName}")
     @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'MESERO')")
-    public ResponseEntity<Resource> paymentReceipt(@PathVariable String fileName) {
+    public ResponseEntity<Resource> paymentReceipt(@PathVariable String fileName, Authentication operator) {
+        if (operator.getAuthorities().stream().anyMatch(a -> "ROLE_MESERO".equals(a.getAuthority()))
+                && !payments.canWaiterReadReceipt(fileName, operator.getName())) {
+            throw new AccessDeniedException("Este voucher no está asignado a tu mesa.");
+        }
         return ImageResponses.inline(fileStorageService.load(StorageArea.PAYMENT_RECEIPT, fileName),
                 CacheControl.noStore().cachePrivate());
     }

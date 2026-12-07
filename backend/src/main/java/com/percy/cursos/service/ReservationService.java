@@ -47,13 +47,15 @@ public class ReservationService {
     private final TableSessionRepository tableSessionRepository;
     private final BarEventRepository barEventRepository;
     private final KioskRateLimitService rateLimitService;
+    private final com.percy.cursos.repository.IssuedTicketRepository tickets;
 
     public ReservationService(
             ReservationRepository reservationRepository,
             MesaRepository mesaRepository,
             TableSessionRepository tableSessionRepository,
             BarEventRepository barEventRepository,
-            KioskRateLimitService rateLimitService) {
+            KioskRateLimitService rateLimitService, com.percy.cursos.repository.IssuedTicketRepository tickets) {
+        this.tickets = tickets;
         this.reservationRepository = reservationRepository;
         this.mesaRepository = mesaRepository;
         this.tableSessionRepository = tableSessionRepository;
@@ -135,10 +137,9 @@ public class ReservationService {
     }
 
     @Transactional(readOnly = true)
-    public ReservationResponse getPublicByCodeOrToken(String codeOrToken) {
-        Reservation reservation = reservationRepository.findByReservationCodeIgnoreCase(codeOrToken.trim())
-                .or(() -> reservationRepository.findByQrToken(codeOrToken.trim()))
-                .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada: " + codeOrToken));
+    public ReservationResponse getPublicByToken(String token) {
+        Reservation reservation = reservationRepository.findByQrToken(token.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada"));
         return toResponse(reservation);
     }
 
@@ -199,9 +200,10 @@ public class ReservationService {
                 : ReservationStatus.PARTIAL_CHECKIN);
 
         // Si hay evento activo hoy, sumar +1 al aforo en vivo
-        barEventRepository.findByEventDateAndStatus(LocalDate.now(), BarEventStatus.ACTIVE)
+        barEventRepository.lockForGuestAdmission(LocalDate.now(), BarEventStatus.ACTIVE)
                 .stream().findFirst().ifPresent(ev -> {
-                    if (ev.getCurrentAttendance() >= ev.getMaxCapacity()) {
+                    if (ev.getCurrentAttendance() + tickets.countByTierEventIdAndStatus(ev.getId(),
+                            com.percy.cursos.model.IssuedTicketStatus.VALID) >= ev.getMaxCapacity()) {
                         throw new ConflictException("Aforo máximo alcanzado");
                     }
                     ev.setCurrentAttendance(ev.getCurrentAttendance() + 1);

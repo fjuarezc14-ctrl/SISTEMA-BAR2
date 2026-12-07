@@ -1,5 +1,6 @@
 package com.percy.cursos.config;
 
+import com.percy.cursos.security.PinLookup;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
@@ -40,6 +41,7 @@ public class InitialBarData {
     private static final String VIP = "Box VIP";
     private static final String COMPLIMENTARY_TIER = "Cortesía DJ";
 
+    private final PinLookup pins;
     private final RolRepository roles;
     private final UsuarioRepository users;
     private final MesaRepository tables;
@@ -56,7 +58,8 @@ public class InitialBarData {
     public InitialBarData(RolRepository roles, UsuarioRepository users, MesaRepository tables,
             CategoriaRepository categories, ProductoRepository products, ProveedorRepository suppliers,
             ReservationRepository reservations, BarEventRepository events, CompraService purchases,
-            EventAndTicketService tickets, PasswordEncoder encoder, Environment env) {
+            EventAndTicketService tickets, PasswordEncoder encoder, Environment env, PinLookup pins) {
+        this.pins = pins;
         this.roles = roles;
         this.users = users;
         this.tables = tables;
@@ -127,7 +130,7 @@ public class InitialBarData {
         }
 
         Usuario admin = users.save(new Usuario("Valeria Torres Salazar", "admin", encoder.encode(password),
-                adminPin, "ROLE_ADMIN"));
+                adminPin == null ? null : pins.digest(adminPin), "ROLE_ADMIN"));
         if (demoStaff) {
             addStaff("Carlos Huamán Rojas", "mesero1", "mesero123", "2222", "ROLE_MESERO", adminPin);
             addStaff("Lucía Quispe Castro", "mesero2", "mesero123", "2223", "ROLE_MESERO", adminPin);
@@ -141,7 +144,7 @@ public class InitialBarData {
     }
 
     private void addStaff(String name, String username, String password, String pin, String role, String adminPin) {
-        users.save(new Usuario(name, username, encoder.encode(password), pin.equals(adminPin) ? "6666" : pin, role));
+        users.save(new Usuario(name, username, encoder.encode(password), pins.digest(pin.equals(adminPin) ? "6666" : pin), role));
     }
 
     private List<Mesa> seedRoom() {

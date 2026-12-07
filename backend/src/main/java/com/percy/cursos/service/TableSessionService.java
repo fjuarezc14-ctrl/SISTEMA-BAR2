@@ -138,8 +138,10 @@ public class TableSessionService {
 
     /** Cierra la sesión activa y libera la mesa si no quedan órdenes pendientes de cobro/verificación. */
     public TableSessionResponse closeSession(Integer sessionId, Usuario operator) {
+        tableSessionRepository.lockForClaim(sessionId);
         TableSession session = tableSessionRepository.findById(sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Sesión de mesa no encontrada"));
+        WaiterOwnership.require(operator, session.getAssignedWaiter() == null ? null : session.getAssignedWaiter().getId());
         if (session.getStatus() == TableSessionStatus.CLOSED) {
             return toResponse(session);
         }

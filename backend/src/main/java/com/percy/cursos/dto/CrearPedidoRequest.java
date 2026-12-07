@@ -19,7 +19,7 @@ public class CrearPedidoRequest {
 
     @NotEmpty(message = "La comanda debe incluir al menos un producto")
     @Valid
-    private List<ItemPedidoRequest> items;
+    private List<@jakarta.validation.constraints.NotNull ItemPedidoRequest> items;
 
     public CrearPedidoRequest() {}
 

@@ -1,5 +1,6 @@
 package com.percy.cursos.service;
 
+import com.percy.cursos.security.PinLookup;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -32,6 +33,7 @@ import com.percy.cursos.repository.UsuarioRepository;
 @Transactional
 public class PedidoService {
 
+    private final PinLookup pins;
     private final PedidoRepository pedidoRepository;
     private final DetallePedidoRepository detallePedidoRepository;
     private final MesaRepository mesaRepository;
@@ -49,7 +51,8 @@ public class PedidoService {
             UsuarioRepository usuarioRepository,
             LoginAttemptService loginAttempts,
             AnulacionRepository anulacionRepository,
-            TableSessionRepository tableSessionRepository) {
+            TableSessionRepository tableSessionRepository, PinLookup pins) {
+        this.pins = pins;
         this.loginAttempts = loginAttempts;
         this.anulacionRepository = anulacionRepository;
         this.pedidoRepository = pedidoRepository;
@@ -79,10 +82,7 @@ public class PedidoService {
 
     @Transactional(readOnly = true)
     public List<DetallePedido> obtenerColaBarraFifo() {
-        List<DetallePedido> cola = new java.util.ArrayList<>(detallePedidoRepository.findColaBarraFifo());
-        cola.addAll(detallePedidoRepository.findListosRecientes(LocalDateTime.now().minusHours(2)));
-        cola.sort(java.util.Comparator.comparing(DetallePedido::getFechaHoraEnvio));
-        return cola;
+        return detallePedidoRepository.findColaBarraFifo();
     }
 
     @Transactional(readOnly = true)
@@ -94,11 +94,20 @@ public class PedidoService {
         Pedido pedido;
 
         if (req.getMesaId() != null) {
+            mesaRepository.lockForReservation(req.getMesaId());
             Mesa mesa = mesaRepository.findById(req.getMesaId())
                     .orElseThrow(() -> new ResourceNotFoundException("Mesa no encontrada con ID: " + req.getMesaId()));
 
             pedido = pedidoRepository.findActivoPorMesa(mesa.getId()).orElse(null);
 
+            if (pedido != null) WaiterOwnership.requireOrder(usuario, pedido);
+            if ("ROLE_MESERO".equals(usuario.getRol())) {
+                var session = tableSessionRepository.findCurrentByMesaId(mesa.getId());
+                session.map(s -> s.getAssignedWaiter()).ifPresent(owner -> WaiterOwnership.require(usuario, owner.getId()));
+                if (session.isEmpty() && pedido == null && mesa.getOpenedByWaiterId() != null) {
+                    WaiterOwnership.require(usuario, mesa.getOpenedByWaiterId());
+                }
+            }
             if (pedido == null) {
                 pedido = new Pedido();
                 pedido.setMesa(mesa);
@@ -213,13 +222,15 @@ public class PedidoService {
         if ("HOLD".equalsIgnoreCase(detalle.getEstadoPreparacion())) {
             throw new ConflictException("Este ítem QR está retenido hasta verificar el voucher o cobrar el efectivo en mesa");
         }
-        // ENTREGADO sigue la misma regla que el endpoint de despacho (solo desde LISTO)
-        if ("ENTREGADO".equals(nuevoEstado)) {
-            return marcarEntregado(detalleId);
-        }
-        if ("PENDIENTE".equals(detalle.getEstadoPreparacion()) && "LISTO".equals(nuevoEstado)
-                && detalle.getRequiresPreparation()) {
-            throw new ConflictException("Inicia la preparación antes de marcar este ítem como listo.");
+        String actual = detalle.getEstadoPreparacion();
+        if (nuevoEstado.equals(actual)) return detalle;
+        if ("ENTREGADO".equals(nuevoEstado)) return entregar(detalle);
+        boolean iniciaPreparacion = "PENDIENTE".equals(actual) && "EN_PREPARACION".equals(nuevoEstado)
+                && detalle.getRequiresPreparation();
+        boolean quedaListo = "LISTO".equals(nuevoEstado) && ("EN_PREPARACION".equals(actual)
+                || ("PENDIENTE".equals(actual) && !detalle.getRequiresPreparation()));
+        if (!iniciaPreparacion && !quedaListo) {
+            throw new ConflictException("No se puede cambiar el ítem de " + actual + " a " + nuevoEstado);
         }
         detalle.setEstadoPreparacion(nuevoEstado);
         DetallePedido guardado = detallePedidoRepository.save(detalle);
@@ -234,14 +245,20 @@ public class PedidoService {
     }
 
     // Despacho de un ítem: LISTO -> ENTREGADO (sale de la cola activa del KDS). Idempotente si ya estaba ENTREGADO.
-    public DetallePedido marcarEntregado(Integer detalleId) {
+    public DetallePedido marcarEntregado(Integer detalleId, Usuario operator) {
         DetallePedido detalle = detallePedidoRepository.findById(detalleId)
-                .orElseThrow(() -> new ResourceNotFoundException("Ítem de pedido no encontrado con ID: " + detalleId));
+                .orElseThrow(() -> new ResourceNotFoundException("Ítem de pedido no encontrado"));
+        WaiterOwnership.requireOrder(operator, detalle.getPedido());
+        return entregar(detalle);
+    }
+
+    private DetallePedido entregar(DetallePedido detalle) {
         if ("ENTREGADO".equals(detalle.getEstadoPreparacion())) {
             return detalle; // doble toque desde la tablet: no es un error
         }
         validarNoAnulado(detalle);
-        if (!"LISTO".equals(detalle.getEstadoPreparacion())) {
+        boolean despachoDirecto = "PENDIENTE".equals(detalle.getEstadoPreparacion()) && !detalle.getRequiresPreparation();
+        if (!despachoDirecto && !"LISTO".equals(detalle.getEstadoPreparacion())) {
             throw new ConflictException("Solo se pueden entregar ítems que ya estén marcados como LISTO en barra/cocina");
         }
         detalle.setEstadoPreparacion("ENTREGADO");
@@ -256,8 +273,9 @@ public class PedidoService {
     }
 
     // Entrega en bloque de todos los ítems LISTO de una comanda
-    public Pedido entregarTodosListos(Integer pedidoId) {
+    public Pedido entregarTodosListos(Integer pedidoId, Usuario operator) {
         Pedido pedido = obtenerPorId(pedidoId);
+        WaiterOwnership.requireOrder(operator, pedido);
         if ("ANULADO".equalsIgnoreCase(pedido.getEstado())) {
             throw new ConflictException("No se puede entregar una comanda anulada");
         }
@@ -289,7 +307,8 @@ public class PedidoService {
         if (loginAttempts.estaBloqueado(clave)) {
             throw new TooManyAttemptsException("Demasiados PIN de administrador incorrectos. Intenta de nuevo más tarde");
         }
-        Usuario admin = usuarioRepository.findByPin(pin).orElse(null);
+        Usuario admin = pin != null && pin.matches("[0-9]{4}")
+                ? usuarioRepository.findByPinDigest(pins.digest(pin)).orElse(null) : null;
         boolean valido = admin != null
                 && "ROLE_ADMIN".equalsIgnoreCase(admin.getRol())
                 && Boolean.TRUE.equals(admin.getActivo());
@@ -317,6 +336,7 @@ public class PedidoService {
             throw new ConflictException("Gestiona el rechazo de este pedido en el panel de pedidos QR");
         }
         ensureManualCancellationAllowed(pedido);
+        WaiterOwnership.requireOrder(usuarioSolicitante(solicitante), pedido);
         if ("PAGADO".equalsIgnoreCase(pedido.getEstado()) || "ANULADO".equalsIgnoreCase(pedido.getEstado())) {
             throw new ConflictException("No se puede anular un ítem de una comanda " + pedido.getEstado());
         }
@@ -351,6 +371,7 @@ public class PedidoService {
 
         Pedido pedido = obtenerPorId(pedidoId);
         ensureManualCancellationAllowed(pedido);
+        WaiterOwnership.requireOrder(usuarioSolicitante(solicitante), pedido);
         if ("PAGADO".equalsIgnoreCase(pedido.getEstado())) {
             throw new ConflictException("No se puede cancelar una comanda que ya fue pagada");
         }

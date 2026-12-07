@@ -245,11 +245,11 @@ export class Inventario implements OnInit {
           this.nuevoProd.update((np) => ({ ...np, categoriaId: c[0].id }));
         }
       },
-      error: () => {},
+      error: e => this.mostrarError(e, 'No se pudieron cargar las categorías activas.'),
     });
     this.categoriaService.listarTodas().subscribe({
       next: (c) => this.categoriasTodas.set(c),
-      error: () => {},
+      error: e => this.mostrarError(e, 'No se pudieron cargar las categorías del inventario.'),
     });
   }
 
@@ -345,41 +345,19 @@ export class Inventario implements OnInit {
     });
   }
 
-  // Edición: el stock no se toma del formulario (pudo cambiar por ventas mientras el modal estaba abierto).
-  // Se lee el producto fresco y se reenvía su stock y disponibilidad actuales; el stock se corrige con "Ajustar Stock".
   private actualizarProducto(id: number, dto: ProductoDTO): void {
     this.guardando.set(true);
-    this.productoService.obtenerPorId(id).subscribe({
-      next: (fresco) => {
-        const payload: ProductoDTO = {
-          categoriaId: Number(dto.categoriaId),
-          nombre: dto.nombre.trim(),
-          descripcion: dto.descripcion,
-          imagenUrl: dto.imagenUrl,
-          precioVenta: Number(dto.precioVenta),
-          costoReferencial: Number(dto.costoReferencial ?? 0),
-          stockActual: fresco.stockActual,
-          requiresPreparation: dto.requiresPreparation,
-          stockMinimo: Number(dto.stockMinimo ?? fresco.stockMinimo),
-          // Se conserva la disponibilidad actual, salvo que no quede stock
-          disponible: fresco.stockActual === 0 ? false : fresco.disponible,
-        };
-        this.productoService.actualizar(id, payload).subscribe({
-          next: (actualizado) => {
-            this.guardando.set(false);
-            this.productos.update((list) => list.map((x) => (x.id === actualizado.id ? actualizado : x)));
-            this.cerrarModalProducto();
-            this.notif.mostrar(`Producto ${actualizado.nombre} actualizado.`);
-          },
-          error: (e) => {
-            this.guardando.set(false);
-            this.mostrarError(e, 'Error al actualizar el producto.');
-          },
-        });
+    const { stockActual, disponible, ...catalogo } = dto;
+    this.productoService.actualizar(id, { ...catalogo, nombre: dto.nombre.trim() }).subscribe({
+      next: (actualizado) => {
+        this.guardando.set(false);
+        this.productos.update(list => list.map(x => x.id === id ? actualizado : x));
+        this.cerrarModalProducto();
+        this.notif.mostrar(`Producto ${actualizado.nombre} actualizado.`);
       },
       error: (e) => {
         this.guardando.set(false);
-        this.mostrarError(e, 'No se pudo leer el producto para editarlo.');
+        this.mostrarError(e, 'Error al actualizar el producto.');
       },
     });
   }

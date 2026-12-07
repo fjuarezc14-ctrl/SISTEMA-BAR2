@@ -25,6 +25,9 @@
         <img [src]="qrSrc" alt="QR de Reserva" class="pass-qr" />
       }
 
+      @if (qrError()) {
+        <p role="status">No se pudo dibujar el QR. En puerta puedes presentar el código de reserva que aparece arriba.</p>
+      }
       <div class="pass-guests">
         <strong>Lista de Asistentes (presentar en puerta):</strong>
         <ul>
@@ -69,14 +72,18 @@
 
         <label class="campo">
           <span>Mesa preferida (opcional)</span>
-          <select [ngModel]="selectedMesaId()" (ngModelChange)="selectedMesaId.set($event)">
+          <select [disabled]="loadingTables()" [ngModel]="selectedMesaId()" (ngModelChange)="selectedMesaId.set($event)">
             <option [ngValue]="null">Cualquier mesa disponible</option>
             @for (t of tables(); track t.id) {
-              <option [ngValue]="t.id" [disabled]="!t.available">
+              <option [ngValue]="t.id" [disabled]="!t.available || t.capacity < partySize()">
                 {{ t.tableNumber }} (Cap: {{ t.capacity }}) {{ t.available ? '' : '— Ocupada en ese horario' }}
               </option>
             }
           </select>
+          @if (availabilityError()) {
+            <small role="status">No se pudo consultar la disponibilidad.</small>
+            <button type="button" class="btn-secundario" (click)="loadAvailability()">Reintentar</button>
+          }
         </label>
 
         <label class="campo">

@@ -12,8 +12,10 @@ public class ItemPagoRequest {
 
     @NotNull(message = "El monto a pagar es obligatorio")
     @Positive(message = "El monto a pagar debe ser mayor a 0")
+    @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
     private BigDecimal montoPagado;
 
+    @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
     private BigDecimal montoRecibido; // Solo para efectivo, para calcular vuelto
     private String referenciaOperacion; // Código de Yape o voucher POS
 

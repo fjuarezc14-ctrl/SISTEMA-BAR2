@@ -253,6 +253,8 @@ class JaranaBarFlujoE2ETest {
         // Verificar que el stock se descontó de 10 a 8
         mvc.perform(get("/api/v1/productos/" + prodId))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.costoReferencial").doesNotExist())
+                .andExpect(jsonPath("$.stockMinimo").doesNotExist())
                 .andExpect(jsonPath("$.stockActual").value(8));
 
         // F. Bartender revisa la cola FIFO de barra en el KDS

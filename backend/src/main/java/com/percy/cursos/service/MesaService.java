@@ -11,6 +11,7 @@ import com.percy.cursos.exception.ConflictException;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.DetallePedido;
 import com.percy.cursos.model.Mesa;
+import com.percy.cursos.model.Usuario;
 import com.percy.cursos.model.Pedido;
 import com.percy.cursos.model.TableSessionStatus;
 import com.percy.cursos.repository.MesaRepository;
@@ -105,17 +106,35 @@ public class MesaService {
         return mesaRepository.save(mesa);
     }
 
-    public Mesa abrirMesa(Integer id) {
+    private void checkTableOwner(Mesa mesa, Usuario operator) {
+        if (!"ROLE_MESERO".equals(operator.getRol())) return;
+        var session = tableSessionRepository.findCurrentByMesaId(mesa.getId());
+        var order = pedidoRepository.findActivoPorMesa(mesa.getId());
+        if (session.isPresent() && (session.get().getAssignedWaiter() != null || order.isEmpty())) {
+            var owner = session.get().getAssignedWaiter();
+            WaiterOwnership.require(operator, owner == null ? null : owner.getId());
+        }
+        order.ifPresent(active -> WaiterOwnership.requireOrder(operator, active));
+        if (session.isEmpty() && order.isEmpty() && !"LIBRE".equals(mesa.getEstado())) {
+            WaiterOwnership.require(operator, mesa.getOpenedByWaiterId());
+        }
+    }
+
+    public Mesa abrirMesa(Integer id, Usuario operator) {
+        mesaRepository.lockForReservation(id);
         Mesa mesa = obtenerPorId(id);
         if (!"LIBRE".equalsIgnoreCase(mesa.getEstado())) {
             throw new ConflictException("La " + mesa.getNumeroMesa() + " ya se encuentra " + mesa.getEstado());
         }
+        mesa.setOpenedByWaiterId("ROLE_MESERO".equals(operator.getRol()) ? operator.getId() : null);
         mesa.setEstado("OCUPADA");
         return mesaRepository.save(mesa);
     }
 
-    public Mesa solicitarCuenta(Integer id) {
+    public Mesa solicitarCuenta(Integer id, Usuario operator) {
+        mesaRepository.lockForReservation(id);
         Mesa mesa = obtenerPorId(id);
+        checkTableOwner(mesa, operator);
         if ("LIBRE".equalsIgnoreCase(mesa.getEstado())) {
             throw new ConflictException("La " + mesa.getNumeroMesa() + " está libre, no se puede pedir cuenta");
         }
@@ -124,8 +143,10 @@ public class MesaService {
     }
 
     // Liberación manual: se rechaza si la mesa aún tiene una comanda sin pagar o pagos QR sin liquidar
-    public Mesa liberarMesa(Integer id) {
+    public Mesa liberarMesa(Integer id, Usuario operator) {
+        mesaRepository.lockForReservation(id);
         Mesa mesa = obtenerPorId(id);
+        checkTableOwner(mesa, operator);
         if (pedidoRepository.findActivoPorMesa(id).isPresent()) {
             throw new ConflictException("La " + mesa.getNumeroMesa()
                     + " tiene una comanda sin cobrar. Cóbrala o cancélala antes de liberar la mesa");
@@ -144,12 +165,14 @@ public class MesaService {
     }
 
     // Liberación interna tras el cobro de una comanda POS (mantiene la mesa ocupada si hay pagos QR pendientes)
-    public Mesa liberarMesaForzado(Integer id) {
+    public Mesa liberarMesaForzado(Integer id, Usuario operator) {
         Mesa mesa = obtenerPorId(id);
         var currentSession = tableSessionRepository.findCurrentByMesaId(id);
         if (currentSession.isPresent()) {
             var session = currentSession.get();
-            if (qrOrderPaymentRepository.hasPendingSettlementInSession(session.getId())) {
+            boolean otraSesion = "ROLE_MESERO".equals(operator.getRol())
+                    && (session.getAssignedWaiter() == null || !operator.getId().equals(session.getAssignedWaiter().getId()));
+            if (otraSesion || qrOrderPaymentRepository.hasPendingSettlementInSession(session.getId())) {
                 mesa.setEstado("OCUPADA");
                 return mesaRepository.save(mesa);
             }
@@ -173,13 +196,17 @@ public class MesaService {
         return mesaRepository.save(mesa);
     }
 
-    public void trasladarMesa(Integer mesaOrigenId, Integer mesaDestinoId) {
+    public void trasladarMesa(Integer mesaOrigenId, Integer mesaDestinoId, Usuario operator) {
         if (mesaOrigenId.equals(mesaDestinoId)) {
             throw new ConflictException("La mesa de origen y destino no pueden ser la misma");
         }
 
+        mesaRepository.lockForReservation(Math.min(mesaOrigenId, mesaDestinoId));
+        mesaRepository.lockForReservation(Math.max(mesaOrigenId, mesaDestinoId));
         Mesa mesaOrigen = obtenerPorId(mesaOrigenId);
         Mesa mesaDestino = obtenerPorId(mesaDestinoId);
+        checkTableOwner(mesaOrigen, operator);
+        checkTableOwner(mesaDestino, operator);
 
         if ("LIBRE".equalsIgnoreCase(mesaOrigen.getEstado())) {
             throw new ConflictException("La mesa de origen está libre, no hay comanda para trasladar");
@@ -204,13 +231,17 @@ public class MesaService {
         mesaRepository.save(mesaOrigen);
     }
 
-    public void fusionarMesas(Integer mesaOrigenId, Integer mesaDestinoId) {
+    public void fusionarMesas(Integer mesaOrigenId, Integer mesaDestinoId, Usuario operator) {
         if (mesaOrigenId.equals(mesaDestinoId)) {
             throw new ConflictException("No se puede fusionar una mesa consigo misma");
         }
 
+        mesaRepository.lockForReservation(Math.min(mesaOrigenId, mesaDestinoId));
+        mesaRepository.lockForReservation(Math.max(mesaOrigenId, mesaDestinoId));
         Mesa mesaOrigen = obtenerPorId(mesaOrigenId);
         Mesa mesaDestino = obtenerPorId(mesaDestinoId);
+        checkTableOwner(mesaOrigen, operator);
+        checkTableOwner(mesaDestino, operator);
 
         if ("LIBRE".equalsIgnoreCase(mesaOrigen.getEstado())) {
             throw new ConflictException("La mesa de origen " + mesaOrigen.getNumeroMesa() + " está libre, no tiene consumos para fusionar");
@@ -232,6 +263,7 @@ public class MesaService {
         List<DetallePedido> detallesOrigen = new ArrayList<>(pedidoOrigen.getDetalles());
         for (DetallePedido dp : detallesOrigen) {
             DetallePedido copia = new DetallePedido(dp.getProducto(), dp.getCantidad(), dp.getPrecioUnitario(), dp.getNotasPreparacion());
+            copia.setRequiresPreparation(dp.getRequiresPreparation());
             copia.setEstadoPreparacion(dp.getEstadoPreparacion());
             copia.setFechaHoraEnvio(dp.getFechaHoraEnvio());
             pedidoDestino.addDetalle(copia);

@@ -1,5 +1,6 @@
 package com.percy.cursos.controller;
 
+import com.percy.cursos.security.PinLookup;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -35,6 +36,7 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/auth")
 public class AuthController {
 
+    private final PinLookup pins;
     private final AuthenticationManager authenticationManager;
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
@@ -48,7 +50,8 @@ public class AuthController {
             PasswordEncoder passwordEncoder,
             JwtService jwtService,
             LoginAttemptService loginAttempts,
-            HistorialAccesoService historialAccesoService) {
+            HistorialAccesoService historialAccesoService, PinLookup pins) {
+        this.pins = pins;
         this.authenticationManager = authenticationManager;
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
@@ -129,7 +132,7 @@ public class AuthController {
             throw new TooManyAttemptsException("Demasiados intentos fallidos de PIN. Terminal bloqueada temporalmente por seguridad");
         }
 
-        Usuario usuario = usuarioRepository.findByPin(req.getPin())
+        Usuario usuario = usuarioRepository.findByPinDigest(pins.digest(req.getPin()))
                 .orElse(null);
 
         if (usuario == null) {

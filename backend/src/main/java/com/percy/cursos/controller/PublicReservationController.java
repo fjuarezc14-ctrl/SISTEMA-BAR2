@@ -42,13 +42,12 @@ public class PublicReservationController {
     public ResponseEntity<ReservationResponse> create(
             @Valid @RequestBody PublicReservationRequest req,
             HttpServletRequest request) {
-        String ip = request.getHeader("X-Forwarded-For");
-        if (ip == null || ip.isBlank()) ip = request.getRemoteAddr();
+        String ip = request.getRemoteAddr();
         return ResponseEntity.status(HttpStatus.CREATED).body(reservationService.createPublicReservation(req, ip));
     }
 
-    @GetMapping("/{codeOrToken}")
-    public ResponseEntity<ReservationResponse> getPass(@PathVariable String codeOrToken) {
-        return ResponseEntity.ok(reservationService.getPublicByCodeOrToken(codeOrToken));
+    @GetMapping("/{token}")
+    public ResponseEntity<ReservationResponse> getPass(@PathVariable String token) {
+        return ResponseEntity.ok(reservationService.getPublicByToken(token));
     }
 }

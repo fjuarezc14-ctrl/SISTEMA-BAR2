@@ -97,8 +97,8 @@ public class EventAndTicketService {
 
     public BarEventResponse updateEvent(Integer eventId, BarEventUpdateRequest req) {
         BarEvent event = lockEvent(eventId);
-        if (req.maxCapacity() < event.getCurrentAttendance()) {
-            throw new ConflictException("El aforo máximo no puede ser menor al número de personas que ya ingresaron");
+        if (req.maxCapacity() < committedAttendance(event)) {
+            throw new ConflictException("El aforo máximo no puede ser menor a los ingresos y entradas vigentes");
         }
         event.setName(requireName(req.name()));
         event.setDescription(InputSanitizer.cleanText(req.description()));
@@ -136,6 +136,10 @@ public class EventAndTicketService {
         BarEvent event = lockEvent(eventId);
         findEventTier(event, tierId).setActive(active);
         return toEventResponse(event);
+    }
+
+    private long committedAttendance(BarEvent event) {
+        return event.getCurrentAttendance() + issuedTicketRepository.countByTierEventIdAndStatus(event.getId(), IssuedTicketStatus.VALID);
     }
 
     private BarEvent lockEvent(Integer eventId) {
@@ -181,7 +185,7 @@ public class EventAndTicketService {
         if (req.quantity() > remaining) {
             throw new ConflictException("Cupo insuficiente para " + tier.getName() + " (disponibles: " + remaining + ")");
         }
-        if (req.admitImmediately() && event.getCurrentAttendance() + req.quantity() > event.getMaxCapacity()) {
+        if (committedAttendance(event) + req.quantity() > event.getMaxCapacity()) {
             throw new ConflictException("Aforo máximo del evento alcanzado (" + event.getCurrentAttendance()
                     + "/" + event.getMaxCapacity() + ")");
         }

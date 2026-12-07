@@ -27,11 +27,11 @@ public class CobrarVentaRequest {
 
     @NotEmpty(message = "Debe registrar al menos un método de pago")
     @Valid
-    private List<ItemPagoRequest> pagos;
+    private List<@jakarta.validation.constraints.NotNull ItemPagoRequest> pagos;
 
     // Solo si es Venta Rapida en Barra directa
     @Valid
-    private List<ItemPedidoRequest> itemsDirectos;
+    private List<@jakarta.validation.constraints.NotNull ItemPedidoRequest> itemsDirectos;
 
     public CobrarVentaRequest() {}
 

@@ -1,4 +1,5 @@
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { PanelLateral } from '../../components/panel-lateral/panel-lateral';
@@ -54,6 +55,7 @@ export class Barra implements OnInit, OnDestroy {
       .sort((a, b) => Number(a.disponible) - Number(b.disponible) || a.nombre.localeCompare(b.nombre));
   });
 
+  private lecturaCola?: Subscription;
   private intervaloActualizacion: ReturnType<typeof setInterval> | null = null;
   private intervaloHora: ReturnType<typeof setInterval> | null = null;
 
@@ -117,6 +119,7 @@ export class Barra implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.lecturaCola?.unsubscribe();
     if (this.intervaloActualizacion) clearInterval(this.intervaloActualizacion);
     if (this.intervaloHora) clearInterval(this.intervaloHora);
   }
@@ -135,8 +138,10 @@ export class Barra implements OnInit, OnDestroy {
 
   // Cargar cola FIFO de barra
   cargarColaBarra(silencioso: boolean = false): void {
+    if (this.procesandoIds().size > 0 || (silencioso && this.lecturaCola && !this.lecturaCola.closed)) return;
+    this.lecturaCola?.unsubscribe();
     if (!silencioso) this.cargando.set(true);
-    this.pedidoService.obtenerColaBarraFifo().subscribe({
+    this.lecturaCola = this.pedidoService.obtenerColaBarraFifo().subscribe({
       next: (data) => {
         this.items.set(data);
         if (!silencioso) this.cargando.set(false);
@@ -186,7 +191,8 @@ export class Barra implements OnInit, OnDestroy {
 
   // Despacho final LISTO -> ENTREGADO: el ticket sale de la cola activa
   entregar(item: DetallePedido): void {
-    if (this.procesandoIds().has(item.id) || item.estadoPreparacion !== 'LISTO') return;
+    const directoPendiente = this.isDirectDispatch(item) && item.estadoPreparacion === 'PENDIENTE';
+    if (this.procesandoIds().has(item.id) || (!directoPendiente && item.estadoPreparacion !== 'LISTO')) return;
     this.marcarProcesando(item.id, true);
     this.pedidoService.marcarEntregado(item.id).subscribe({
       next: () => {
@@ -204,6 +210,10 @@ export class Barra implements OnInit, OnDestroy {
   }
 
   private marcarProcesando(id: number, activo: boolean): void {
+    if (activo) {
+      this.lecturaCola?.unsubscribe();
+      this.cargando.set(false);
+    }
     this.procesandoIds.update((set) => {
       const copia = new Set(set);
       if (activo) copia.add(id);
@@ -227,7 +237,10 @@ export class Barra implements OnInit, OnDestroy {
   cargarProductos(): void {
     this.productoService.listarTodos().subscribe({
       next: (p) => this.productos.set(p),
-      error: () => {},
+      error: (e) => {
+        const mensaje = extraerErrorApi(e, 'No se pudo consultar la disponibilidad de la carta.');
+        if (mensaje) this.notif.mostrar(mensaje);
+      },
     });
   }
 

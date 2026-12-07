@@ -34,8 +34,8 @@ export class ReservationDoorService {
     return this.http.post<ReservationResponse>(this.publicResApi, payload);
   }
 
-  getPublicPass(codeOrToken: string): Observable<ReservationResponse> {
-    return this.http.get<ReservationResponse>(`${this.publicResApi}/${encodeURIComponent(codeOrToken)}`);
+  getPublicPass(token: string): Observable<ReservationResponse> {
+    return this.http.get<ReservationResponse>(`${this.publicResApi}/${encodeURIComponent(token)}`);
   }
 
   // --- Eventos y Tarifas ---

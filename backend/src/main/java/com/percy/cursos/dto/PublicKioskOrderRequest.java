@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.List;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.DecimalMin;
+import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
@@ -16,7 +17,7 @@ import jakarta.validation.constraints.Size;
 public record PublicKioskOrderRequest(
         @NotEmpty(message = "El carrito no puede estar vacío")
         @Valid
-        List<CartItem> items,
+        List<@NotNull CartItem> items,
 
         @NotBlank(message = "Debe seleccionar la modalidad de pago (DIGITAL, CASH o MIXED)")
         String paymentMode,
@@ -24,13 +25,13 @@ public record PublicKioskOrderRequest(
         String digitalChannel,
 
         @DecimalMin(value = "0.00", message = "El monto digital no puede ser negativo")
-        BigDecimal digitalAmount,
+        @Digits(integer = 8, fraction = 2) BigDecimal digitalAmount,
 
         @DecimalMin(value = "0.00", message = "El monto en efectivo no puede ser negativo")
-        BigDecimal cashAmount,
+        @Digits(integer = 8, fraction = 2) BigDecimal cashAmount,
 
         @DecimalMin(value = "0.00", message = "El efectivo recibido no puede ser negativo")
-        BigDecimal cashReceived,
+        @Digits(integer = 8, fraction = 2) BigDecimal cashReceived,
 
         @Size(max = 100, message = "El nombre del pagador no debe exceder 100 caracteres")
         String payerName,

@@ -186,10 +186,12 @@ public class PublicKioskService {
                 ? "AWAITING_PAYMENT_VERIFY"
                 : "AWAITING_CASH_COLLECTION");
 
+        var requestedQuantities = new java.util.HashMap<Integer, Long>();
         for (PublicKioskOrderRequest.CartItem item : req.items()) {
+            long totalUnits = requestedQuantities.merge(item.productId(), item.quantity().longValue(), Long::sum);
             Producto producto = productoRepository.findById(item.productId())
                     .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado: " + item.productId()));
-            if (!Boolean.TRUE.equals(producto.getDisponible()) || producto.getStockActual() == null || producto.getStockActual() < item.quantity()) {
+            if (!Boolean.TRUE.equals(producto.getDisponible()) || producto.getStockActual() == null || producto.getStockActual() < totalUnits) {
                 throw new ConflictException("Stock insuficiente para " + producto.getNombre()
                         + " (disponible: " + (producto.getStockActual() != null ? producto.getStockActual() : 0) + ")");
             }

@@ -213,9 +213,10 @@ public class TurnoCajaService {
     // ---------------------------------------------------------------------------------------------
 
     @Transactional(readOnly = true)
-    public OpeningChecklist openingChecklist(Integer cashRegisterId) {
+    public OpeningChecklist openingChecklist(Integer cashRegisterId, Usuario operator) {
         CashRegister register = cashRegisterRepository.findById(cashRegisterId)
                 .orElseThrow(() -> new ResourceNotFoundException("La caja seleccionada no existe"));
+        requireAuthorizedRegister(operator, register);
         if (!register.isActive() || register.isVirtualChannel()) {
             throw new ConflictException("Selecciona una caja física activa.");
         }
@@ -236,11 +237,18 @@ public class TurnoCajaService {
                     + ". Ciérralo antes de abrir otro.");
         });
 
-        Integer registerId = (req.getCashRegisterId() != null) ? req.getCashRegisterId() : findFirstFreePhysicalRegisterId();
+        Integer registerId = req.getCashRegisterId();
+        if (registerId == null) {
+            registerId = "ROLE_HOST".equals(lockedUser.getRol())
+                    ? cashRegisterRepository.findByCode(CashRegisterBootstrapService.DOOR_REGISTER_CODE)
+                            .orElseThrow(() -> new ResourceNotFoundException("Caja de puerta no configurada")).getId()
+                    : findFirstFreePhysicalRegisterId();
+        }
 
         // Lock atómico de fila sobre la caja: si dos cajeros abren la misma caja al mismo tiempo, solo uno pasa
         CashRegister register = cashRegisterRepository.findById(registerId)
                 .orElseThrow(() -> new ResourceNotFoundException("La caja seleccionada no existe"));
+        requireAuthorizedRegister(lockedUser, register);
         if (register.isVirtualChannel()) {
             throw new ConflictException("Selecciona una caja física para abrir tu turno. El canal virtual se abre automáticamente para pagos QR.");
         }
@@ -257,6 +265,12 @@ public class TurnoCajaService {
         log.info("event=cash_shift_opened shiftId={} register={} user={} openingFloat={}",
                 saved.getId(), register.getCode(), lockedUser.getUsername(), req.getFondoInicial());
         return saved;
+    }
+
+    private static void requireAuthorizedRegister(Usuario operator, CashRegister register) {
+        if ("ROLE_HOST".equals(operator.getRol()) && !CashRegisterBootstrapService.DOOR_REGISTER_CODE.equals(register.getCode())) {
+            throw new org.springframework.security.access.AccessDeniedException("Puerta solo puede operar CAJA-PUERTA.");
+        }
     }
 
     private Integer findFirstFreePhysicalRegisterId() {

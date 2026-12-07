@@ -25,6 +25,10 @@ import jakarta.persistence.Table;
 @Table(name = "pedidos")
 public class Pedido {
 
+    @jakarta.persistence.Version
+    @Column(nullable = false, columnDefinition = "bigint default 0")
+    private Long version;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;

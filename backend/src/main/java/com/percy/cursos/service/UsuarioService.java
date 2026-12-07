@@ -1,5 +1,6 @@
 package com.percy.cursos.service;
 
+import com.percy.cursos.security.PinLookup;
 import java.util.List;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -19,11 +20,13 @@ public class UsuarioService {
     private static final String ROL_ADMIN = "ROLE_ADMIN";
     private static final int PASSWORD_MIN = 6;
 
+    private final PinLookup pins;
     private final UsuarioRepository usuarioRepository;
     private final RolRepository rolRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public UsuarioService(UsuarioRepository usuarioRepository, RolRepository rolRepository, PasswordEncoder passwordEncoder) {
+    public UsuarioService(UsuarioRepository usuarioRepository, RolRepository rolRepository, PasswordEncoder passwordEncoder, PinLookup pins) {
+        this.pins = pins;
         this.usuarioRepository = usuarioRepository;
         this.rolRepository = rolRepository;
         this.passwordEncoder = passwordEncoder;
@@ -47,7 +50,7 @@ public class UsuarioService {
 
     @Transactional(readOnly = true)
     public Usuario obtenerPorPin(String pin) {
-        return usuarioRepository.findByPin(pin)
+        return usuarioRepository.findByPinDigest(pins.digest(pin))
                 .orElseThrow(() -> new ResourceNotFoundException("No existe usuario asignado a este PIN"));
     }
 
@@ -85,15 +88,15 @@ public class UsuarioService {
         // Sin contraseña por defecto: cada empleado debe tener una propia
         validarPassword(dto.getPassword());
         String pinLimpio = limpiarPin(dto.getPin());
-        if (pinLimpio != null && usuarioRepository.existsByPin(pinLimpio)) {
-            throw new ConflictException("El PIN '" + pinLimpio + "' ya está asignado a otro empleado");
+        if (pinLimpio != null && usuarioRepository.existsByPinDigest(pins.digest(pinLimpio))) {
+            throw new ConflictException("El PIN ya está asignado a otro empleado");
         }
 
         Usuario usuario = new Usuario();
         usuario.setNombreCompleto(dto.getNombreCompleto());
         usuario.setUsername(dto.getUsername());
         usuario.setPassword(passwordEncoder.encode(dto.getPassword()));
-        usuario.setPin(pinLimpio);
+        usuario.setPinDigest(pinLimpio == null ? null : pins.digest(pinLimpio));
         usuario.setRol(dto.getRol());
         usuario.setActivo(dto.getActivo() != null ? dto.getActivo() : true);
 
@@ -108,8 +111,8 @@ public class UsuarioService {
         }
         validarRol(dto.getRol());
         String pinNuevo = limpiarPin(dto.getPin());
-        if (pinNuevo != null && !pinNuevo.equals(usuario.getPin()) && usuarioRepository.existsByPin(pinNuevo)) {
-            throw new ConflictException("El PIN '" + pinNuevo + "' ya está asignado a otro empleado");
+        if (pinNuevo != null && !pins.digest(pinNuevo).equals(usuario.getPinDigest()) && usuarioRepository.existsByPinDigest(pins.digest(pinNuevo))) {
+            throw new ConflictException("El PIN ya está asignado a otro empleado");
         }
         boolean nuevoActivo = dto.getActivo() != null ? dto.getActivo() : Boolean.TRUE.equals(usuario.getActivo());
         protegerUltimoAdmin(usuario, dto.getRol(), nuevoActivo);
@@ -123,7 +126,7 @@ public class UsuarioService {
         }
         // Solo se reemplaza el PIN cuando se envía uno nuevo; en blanco conserva el actual
         if (pinNuevo != null) {
-            usuario.setPin(pinNuevo);
+            usuario.setPinDigest(pins.digest(pinNuevo));
         }
         usuario.setRol(dto.getRol());
         usuario.setActivo(nuevoActivo);

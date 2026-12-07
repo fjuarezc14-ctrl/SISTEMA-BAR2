@@ -48,17 +48,8 @@ public class PublicKioskController {
             @Valid @RequestPart("order") PublicKioskOrderRequest order,
             @RequestPart(value = "receipt", required = false) MultipartFile receipt,
             HttpServletRequest request) {
-        String clientIp = extractClientIp(request);
+        String clientIp = request.getRemoteAddr();
         PublicKioskOrderResponse created = publicKioskService.placeOrder(qrToken, order, receipt, clientIp);
         return ResponseEntity.status(HttpStatus.CREATED).body(created);
-    }
-
-    private String extractClientIp(HttpServletRequest request) {
-        String forwarded = request.getHeader("X-Forwarded-For");
-        if (forwarded != null && !forwarded.isBlank()) {
-            int comma = forwarded.indexOf(',');
-            return (comma > 0 ? forwarded.substring(0, comma) : forwarded).trim();
-        }
-        return request.getRemoteAddr();
     }
 }

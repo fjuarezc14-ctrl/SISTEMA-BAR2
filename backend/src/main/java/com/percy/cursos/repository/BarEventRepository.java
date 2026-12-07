@@ -23,5 +23,9 @@ public interface BarEventRepository extends JpaRepository<BarEvent, Integer> {
 
     List<BarEvent> findAllByOrderByEventDateDescStartTimeAsc();
     List<BarEvent> findByStatusOrderByEventDateAscStartTimeAsc(BarEventStatus status);
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("select e from BarEvent e where e.eventDate = :date and e.status = :status order by e.startTime, e.id")
+    List<BarEvent> lockForGuestAdmission(@Param("date") LocalDate date, @Param("status") BarEventStatus status);
+
     List<BarEvent> findByEventDateAndStatus(LocalDate eventDate, BarEventStatus status);
 }

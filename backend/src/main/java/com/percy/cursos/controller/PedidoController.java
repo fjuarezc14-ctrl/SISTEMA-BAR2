@@ -29,6 +29,7 @@ import jakarta.validation.Valid;
  */
 @RestController
 @RequestMapping("/api/v1/pedidos")
+@PreAuthorize("hasAnyRole('ADMIN','MESERO','CAJERO','BARTENDER')")
 public class PedidoController {
 
     private final PedidoService pedidoService;
@@ -79,15 +80,15 @@ public class PedidoController {
     // 6b. Despachar un ítem LISTO al cliente (pasa a ENTREGADO y sale de la cola del KDS)
     @PatchMapping("/detalles/{detalleId}/entregar")
     @PreAuthorize("hasAnyRole('MESERO', 'BARTENDER', 'ADMIN')")
-    public ResponseEntity<DetallePedido> marcarEntregado(@PathVariable Integer detalleId) {
-        return ResponseEntity.ok(pedidoService.marcarEntregado(detalleId));
+    public ResponseEntity<DetallePedido> marcarEntregado(@PathVariable Integer detalleId, Authentication authentication) {
+        return ResponseEntity.ok(pedidoService.marcarEntregado(detalleId, pedidoService.usuarioSolicitante(authentication.getName())));
     }
 
     // 6c. Entregar en bloque todos los ítems LISTO de una comanda
     @PatchMapping("/{pedidoId}/entregar-listos")
     @PreAuthorize("hasAnyRole('MESERO', 'BARTENDER', 'ADMIN')")
-    public ResponseEntity<Pedido> entregarTodosListos(@PathVariable Integer pedidoId) {
-        return ResponseEntity.ok(pedidoService.entregarTodosListos(pedidoId));
+    public ResponseEntity<Pedido> entregarTodosListos(@PathVariable Integer pedidoId, Authentication authentication) {
+        return ResponseEntity.ok(pedidoService.entregarTodosListos(pedidoId, pedidoService.usuarioSolicitante(authentication.getName())));
     }
 
     // 5. Registrar comanda (en mesa o venta rápida en barra)

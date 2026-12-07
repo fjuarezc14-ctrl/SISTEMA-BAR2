@@ -46,6 +46,8 @@ import com.percy.cursos.repository.UsuarioRepository;
 @SpringBootTest
 @AutoConfigureMockMvc
 class MultiCashRegisterIntegrationTest {
+    @org.springframework.beans.factory.annotation.Value("${app.seed.admin-pin:1111}")
+    private String configuredAdminPin;
 
     private static final String SECOND_CASHIER = "cajero_multi_2";
     private static final String SECOND_CASHIER_PASSWORD = "cajaMulti123";
@@ -462,7 +464,7 @@ class MultiCashRegisterIntegrationTest {
         authorized.put("fondoInicial", 90);
         authorized.putObject("denominations").put("50", 1).put("20", 2);
         authorized.put("openingNote", "Cambio de sencillo");
-        authorized.put("adminPin", admin.getPin());
+        authorized.put("adminPin", configuredAdminPin);
         submitOpening(register, mapper.writeValueAsString(authorized)).andExpect(status().isCreated())
                 .andExpect(jsonPath("$.adminPin").doesNotExist());
         closeOwnShift(tokenCashier1, "90.00").andExpect(status().isOk())

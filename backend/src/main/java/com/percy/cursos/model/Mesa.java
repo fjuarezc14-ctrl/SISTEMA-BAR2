@@ -29,6 +29,12 @@ public class Mesa {
     @Column(nullable = false, length = 20)
     private String estado = "LIBRE";
 
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private Integer openedByWaiterId;
+
+    public Integer getOpenedByWaiterId() { return openedByWaiterId; }
+    public void setOpenedByWaiterId(Integer id) { openedByWaiterId = id; }
+
     // Token único para el código QR físico de la mesa y bandera de habilitación de autopedido
     // (la unicidad se valida en el flujo de asignación de tokens)
     @Column(name = "qr_token", length = 64)
@@ -65,7 +71,10 @@ public class Mesa {
     public void setCapacidad(Integer capacidad) { this.capacidad = capacidad; }
 
     public String getEstado() { return estado; }
-    public void setEstado(String estado) { this.estado = estado; }
+    public void setEstado(String estado) {
+        this.estado = estado;
+        if ("LIBRE".equals(estado)) openedByWaiterId = null;
+    }
 
     public String getQrToken() { return qrToken; }
     public void setQrToken(String qrToken) { this.qrToken = qrToken; }

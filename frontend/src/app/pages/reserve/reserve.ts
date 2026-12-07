@@ -1,6 +1,7 @@
 import { EditableNumber } from '../../directives/editable-number';
 import { CommonModule } from '@angular/common';
-import { Component, inject, OnInit, signal } from '@angular/core';
+import { Component, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { Subscription } from 'rxjs';
 import { FormsModule } from '@angular/forms';
 import { extraerErrorApi } from '../../models/api-error';
 import {
@@ -17,7 +18,7 @@ import { TemaService } from '../../services/tema.service';
   templateUrl: './reserve.html',
   styleUrl: './reserve.css',
 })
-export class Reserve implements OnInit {
+export class Reserve implements OnInit, OnDestroy {
   private service = inject(ReservationDoorService);
   protected tema = inject(TemaService);
 
@@ -34,6 +35,9 @@ export class Reserve implements OnInit {
   ]);
 
   tables = signal<AvailableTable[]>([]);
+  private availabilityRequest?: Subscription;
+  availabilityError = signal(false);
+  qrError = signal(false);
   loadingTables = signal<boolean>(false);
   submitting = signal<boolean>(false);
   errorMsg = signal<string | null>(null);
@@ -53,18 +57,26 @@ export class Reserve implements OnInit {
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
   }
 
+  ngOnDestroy(): void {
+    this.availabilityRequest?.unsubscribe();
+  }
+
   loadAvailability(): void {
+    this.availabilityRequest?.unsubscribe();
+    this.tables.set([]);
+    this.selectedMesaId.set(null);
+    this.availabilityError.set(false);
     this.loadingTables.set(true);
-    this.service.getAvailability(this.reservationDateTime()).subscribe({
+    this.availabilityRequest = this.service.getAvailability(this.reservationDateTime()).subscribe({
       next: (res) => {
         this.tables.set(res.tables);
-        const sel = this.selectedMesaId();
-        if (sel && !res.tables.some((t) => t.id === sel && t.available)) {
-          this.selectedMesaId.set(null);
-        }
+
         this.loadingTables.set(false);
       },
-      error: () => this.loadingTables.set(false),
+      error: () => {
+        this.loadingTables.set(false);
+        this.availabilityError.set(true);
+      },
     });
   }
 
@@ -76,6 +88,9 @@ export class Reserve implements OnInit {
   onPartySizeChange(raw: number): void {
     const count = Math.max(1, Math.min(20, Number(raw) || 1));
     this.partySize.set(count);
+    if (!this.tables().some(t => t.id === this.selectedMesaId() && t.capacity >= count)) {
+      this.selectedMesaId.set(null);
+    }
     this.guests.update((list) => {
       const next = [...list];
       while (next.length < count) {
@@ -86,9 +101,10 @@ export class Reserve implements OnInit {
   }
 
   syncHostName(name: string): void {
+    const anterior = this.contactName();
     this.contactName.set(name);
     this.guests.update((list) =>
-      list.map((g, idx) => (idx === 0 && !g.guestName ? { ...g, guestName: name, isHost: true } : g))
+      list.map((g, idx) => (idx === 0 && (!g.guestName || g.guestName === anterior) ? { ...g, guestName: name, isHost: true } : g))
     );
   }
 
@@ -137,7 +153,9 @@ export class Reserve implements OnInit {
           try {
             const QRCode = (await import('qrcode')).default;
             this.passQrDataUrl.set(await QRCode.toDataURL(res.qrToken, { width: 260, margin: 2 }));
-          } catch {}
+          } catch {
+            this.qrError.set(true);
+          }
         },
         error: (err) => {
           this.submitting.set(false);
@@ -151,6 +169,7 @@ export class Reserve implements OnInit {
   }
 
   newReservation(): void {
+    this.qrError.set(false);
     this.createdPass.set(null);
     this.passQrDataUrl.set(null);
     this.errorMsg.set(null);
