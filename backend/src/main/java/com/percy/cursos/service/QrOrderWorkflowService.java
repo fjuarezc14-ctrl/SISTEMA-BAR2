@@ -235,6 +235,15 @@ public class QrOrderWorkflowService {
         Pedido pedido = qr.getPedido();
         pedido.setEstado("ANULADO");
         for (DetallePedido d : pedido.getDetalles()) {
+            if ("HOLD".equalsIgnoreCase(d.getEstadoPreparacion())) {
+                Producto producto = productoRepository.findByIdForUpdate(d.getProducto().getId())
+                        .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado"));
+                producto.setStockActual(producto.getStockActual() + d.getCantidad());
+                if (producto.getStockActual() > 0) {
+                    producto.setDisponible(true);
+                }
+                productoRepository.save(producto);
+            }
             d.setEstadoPreparacion("ANULADO");
             detallePedidoRepository.save(d);
         }
@@ -288,18 +297,8 @@ public class QrOrderWorkflowService {
     private void releaseOrderToKds(Pedido pedido) {
         LocalDateTime now = LocalDateTime.now();
         for (DetallePedido dp : pedido.getDetalles()) {
-            Producto producto = productoRepository.findById(dp.getProducto().getId())
-                    .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado"));
-            if (!Boolean.TRUE.equals(producto.getDisponible()) || producto.getStockActual() == null || producto.getStockActual() < dp.getCantidad()) {
-                throw new ConflictException("Stock insuficiente para despachar " + producto.getNombre());
-            }
-            producto.setStockActual(producto.getStockActual() - dp.getCantidad());
-            if (producto.getStockActual() == 0) {
-                producto.setDisponible(false);
-            }
-            productoRepository.save(producto);
-
-            // El KDS recibe el ítem pendiente y ofrece despacho directo según su producto.
+            // El stock ya fue reservado al crear la orden en PublicKioskService;
+            // aquí solo se libera el ítem al KDS para su preparación.
             dp.setEstadoPreparacion("PENDIENTE");
             dp.setFechaHoraEnvio(now);
             detallePedidoRepository.save(dp);

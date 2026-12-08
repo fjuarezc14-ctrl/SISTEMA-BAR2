@@ -277,6 +277,98 @@ class ReservationsAndDoorIntegrationTest {
                 .andExpect(status().isOk());
     }
 
+    @Test
+    @DisplayName("3. Puerta bloquea escaneo de evento futuro, check-in anticipado y reserva sin mesa disponible")
+    void futureEventScanAndEarlyReservationCheckInAndNoTableCapacityRejected() throws Exception {
+        // 1. Evento UPCOMING dentro de 5 días -> emitir entrada -> escanear hoy debe dar 409 Conflict
+        String futureEventBody = mvc.perform(post("/api/v1/events")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"name\":\"Evento Futuro " + UUID.randomUUID().toString().substring(0, 4) + "\","
+                                + "\"eventDate\":\"" + LocalDate.now().plusDays(5) + "\","
+                                + "\"startTime\":\"21:00:00\",\"maxCapacity\":50,"
+                                + "\"tiers\":[{\"name\":\"VIP\",\"price\":40.00,\"totalQuota\":20}]}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode futureEvent = mapper.readTree(futureEventBody);
+        int tierId = futureEvent.get("tiers").get(0).get("id").asInt();
+
+        String hostCaja = mvc.perform(get("/api/v1/caja/hay-turno-abierto")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andReturn().getResponse().getContentAsString();
+        if (!mapper.readTree(hostCaja).get("abierto").asBoolean()) {
+            mvc.perform(post("/api/v1/caja/abrir")
+                            .header("Authorization", "Bearer " + hostToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"fondoInicial\":50.00}"))
+                    .andExpect(status().isCreated());
+        }
+
+        String issuedBody = mvc.perform(post("/api/v1/door/tickets/issue")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tierId\":" + tierId + ",\"quantity\":1,\"attendeeName\":\"Pedro\",\"attendeeDni\":\"12345678\",\"paymentMethod\":\"EFECTIVO\",\"cashReceived\":50.00,\"admitImmediately\":false}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String futureQr = mapper.readTree(issuedBody).get(0).get("qrToken").asText();
+
+        mvc.perform(post("/api/v1/door/tickets/scan")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"tokenOrCode\":\"" + futureQr + "\"}"))
+                .andExpect(status().isConflict());
+
+        // 2. Reserva para dentro de 3 días -> check-in hoy debe dar 409 Conflict
+        Mesa mesa = mesaRepository.save(new Mesa("RES-FUT-" + UUID.randomUUID().toString().substring(0, 5), 4, "LIBRE"));
+        LocalDateTime futureResDt = LocalDateTime.now().plusDays(3).withSecond(0).withNano(0);
+        String futureResBody = mvc.perform(post("/api/v1/public/reservations")
+                        .with(r -> { r.setRemoteAddr("10.0.0.31"); return r; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contactName\":\"Carlos\",\"contactPhone\":\"999111222\","
+                                + "\"reservationDateTime\":\"" + futureResDt + "\",\"partySize\":1,"
+                                + "\"mesaId\":" + mesa.getId() + ","
+                                + "\"guests\":[{\"guestName\":\"Carlos\",\"documentNumber\":\"11112222\",\"isHost\":true}]}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode futureRes = mapper.readTree(futureResBody);
+        int resId = futureRes.get("id").asInt();
+        int guestId = futureRes.get("guests").get(0).get("id").asInt();
+
+        mvc.perform(post("/api/v1/door/reservations/" + resId + "/guests/" + guestId + "/check-in")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isConflict());
+
+        // 3. Reserva con "Cualquier mesa disponible" (mesaId=null) sin capacidad real -> 409 Conflict
+        mvc.perform(post("/api/v1/public/reservations")
+                        .with(r -> { r.setRemoteAddr("10.0.0.32"); return r; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contactName\":\"Grupo Grande\",\"contactPhone\":\"999333444\","
+                                + "\"reservationDateTime\":\"" + futureResDt + "\",\"partySize\":2,"
+                                + "\"mesaId\":null,"
+                                + "\"guests\":[{\"guestName\":\"Ana\",\"documentNumber\":\"22223333\",\"isHost\":true},"
+                                + "{\"guestName\":\"Beto\",\"documentNumber\":\"44445555\",\"isHost\":false}]}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.mesaId").isNumber());
+
+        mvc.perform(post("/api/v1/public/reservations")
+                        .with(r -> { r.setRemoteAddr("10.0.0.33"); return r; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contactName\":\"Sin Mesa\",\"contactPhone\":\"999333555\","
+                                + "\"reservationDateTime\":\"" + futureResDt + "\",\"partySize\":20,"
+                                + "\"mesaId\":null,"
+                                + "\"guests\":" + buildGuestsJson(20) + "}"))
+                .andExpect(status().isConflict());
+    }
+
+    private String buildGuestsJson(int count) {
+        StringBuilder sb = new StringBuilder("[");
+        for (int i = 0; i < count; i++) {
+            if (i > 0) sb.append(",");
+            sb.append("{\"guestName\":\"Invitado ").append(i).append("\",\"isHost\":").append(i == 0).append("}");
+        }
+        return sb.append("]").toString();
+    }
+
     private String login(String user, String pass) throws Exception {
         String res = mvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)

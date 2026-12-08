@@ -166,7 +166,7 @@ public class PublicKioskService {
                     return tableSessionRepository.save(created);
                 });
 
-        // 2. Construir el Pedido y validar stock disponible (sin descontar hasta confirmar pago)
+        // 2. Construir el Pedido y reservar el stock inmediatamente (se devuelve si la orden es rechazada)
         // Si la sesión aún no tiene mozo asignado, se usa un usuario del sistema temporalmente
         // para respetar la restricción NOT NULL de pedidos.usuario_id en bases existentes
         Usuario orderOwner = session.getAssignedWaiter() != null
@@ -186,15 +186,20 @@ public class PublicKioskService {
                 ? "AWAITING_PAYMENT_VERIFY"
                 : "AWAITING_CASH_COLLECTION");
 
-        var requestedQuantities = new java.util.HashMap<Integer, Long>();
         for (PublicKioskOrderRequest.CartItem item : req.items()) {
-            long totalUnits = requestedQuantities.merge(item.productId(), item.quantity().longValue(), Long::sum);
-            Producto producto = productoRepository.findById(item.productId())
+            Producto producto = productoRepository.findByIdForUpdate(item.productId())
                     .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado: " + item.productId()));
-            if (!Boolean.TRUE.equals(producto.getDisponible()) || producto.getStockActual() == null || producto.getStockActual() < totalUnits) {
+            if (!Boolean.TRUE.equals(producto.getDisponible()) || producto.getStockActual() == null
+                    || producto.getStockActual() < item.quantity()) {
                 throw new ConflictException("Stock insuficiente para " + producto.getNombre()
                         + " (disponible: " + (producto.getStockActual() != null ? producto.getStockActual() : 0) + ")");
             }
+            producto.setStockActual(producto.getStockActual() - item.quantity());
+            if (producto.getStockActual() == 0) {
+                producto.setDisponible(false);
+            }
+            productoRepository.save(producto);
+
             String cleanNotes = truncate(InputSanitizer.cleanText(item.notes()), 150);
             DetallePedido detalle = new DetallePedido(producto, item.quantity(), producto.getPrecioVenta(), cleanNotes);
             // HOLD evita que el KDS prepare tragos antes de verificar el voucher o cobrar el efectivo
@@ -228,6 +233,10 @@ public class PublicKioskService {
         BigDecimal cashAmount = req.cashAmount() != null ? req.cashAmount() : BigDecimal.ZERO;
 
         if (mode == QrPaymentMode.DIGITAL) {
+            if (req.digitalAmount() != null && req.digitalAmount().compareTo(total) != 0) {
+                throw new ConflictException("El precio de uno o más productos cambió (total actual: S/ "
+                        + total + "). Actualiza la carta antes de confirmar tu pago.");
+            }
             digitalAmount = total;
             cashAmount = BigDecimal.ZERO;
             validateDigitalPart(req, receiptFile, payment);

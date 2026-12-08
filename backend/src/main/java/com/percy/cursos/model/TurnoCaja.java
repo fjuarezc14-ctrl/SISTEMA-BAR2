@@ -174,6 +174,18 @@ public class TurnoCaja {
     public BigDecimal getTotalEfectivoSistema() { return totalEfectivoSistema; }
     public void setTotalEfectivoSistema(BigDecimal totalEfectivoSistema) { this.totalEfectivoSistema = totalEfectivoSistema; }
 
+    /**
+     * Efectivo esperado en cajón: fondo inicial + ventas en efectivo + movimientos de sencillo con mozos.
+     * Devuelve null cuando totalEfectivoSistema está oculto (arqueo ciego para no administradores).
+     */
+    public BigDecimal getEfectivoEsperado() {
+        if (totalEfectivoSistema == null) {
+            return null;
+        }
+        BigDecimal fondo = fondoInicial != null ? fondoInicial : BigDecimal.ZERO;
+        return fondo.add(totalEfectivoSistema).add(getWaiterCashAdjustment());
+    }
+
     public BigDecimal getTotalYapeSistema() { return totalYapeSistema; }
     public void setTotalYapeSistema(BigDecimal totalYapeSistema) { this.totalYapeSistema = totalYapeSistema; }
 

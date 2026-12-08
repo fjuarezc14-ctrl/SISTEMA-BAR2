@@ -39,7 +39,8 @@ class OperationalRulesTest {
     @Test
     void manualTableOpeningIsOwnedEvenBeforeTheFirstOrder() {
         var tables = mock(MesaRepository.class);
-        var service = new MesaService(tables, mock(PedidoRepository.class), mock(TableSessionRepository.class), null);
+        var service = new MesaService(tables, mock(PedidoRepository.class),
+                mock(DetallePedidoRepository.class), mock(TableSessionRepository.class), null);
         Mesa table = new Mesa();
         table.setId(1);
         table.setEstado("LIBRE");
@@ -212,5 +213,141 @@ class OperationalRulesTest {
         when(registers.findById(3)).thenReturn(Optional.of(register));
         var service = new TurnoCajaService(null, null, registers, null, null);
         assertThrows(AccessDeniedException.class, () -> service.openingChecklist(3, user(5, "ROLE_HOST")));
+    }
+
+    @Test
+    void voidingDeliveredSaleDoesNotRestockDeliveredCocktailAndDoesNotReduceUsedTicketAttendance() {
+        var ventas = mock(VentaRepository.class);
+        var pedidos = mock(PedidoRepository.class);
+        var pedidoService = mock(PedidoService.class);
+        var turnoService = mock(TurnoCajaService.class);
+        var productos = mock(ProductoRepository.class);
+        var anulaciones = mock(AnulacionRepository.class);
+        var tickets = mock(IssuedTicketRepository.class);
+        var tiers = mock(TicketTierRepository.class);
+        var events = mock(BarEventRepository.class);
+        var qrPayments = mock(QrOrderPaymentRepository.class);
+
+        var service = new VentaService(ventas, pedidos, pedidoService, null, turnoService,
+                null, productos, anulaciones, tickets, tiers, events, qrPayments, null, null);
+
+        var admin = user(1, "ROLE_ADMIN");
+        var turno = new TurnoCaja();
+        turno.setEstado("ABIERTO");
+
+        var producto = new Producto();
+        producto.setId(10);
+        producto.setStockActual(0);
+        producto.setDisponible(false);
+
+        var detallePedido = new DetallePedido(producto, 1, new BigDecimal("25.00"), null);
+        detallePedido.setEstadoPreparacion("ENTREGADO");
+        var pedido = new Pedido();
+        pedido.setId(50);
+        pedido.addDetalle(detallePedido);
+
+        var venta = new Venta();
+        venta.setId(100);
+        venta.setEstado("EMITIDA");
+        venta.setTotalVenta(new BigDecimal("25.00"));
+        venta.setPedido(pedido);
+        venta.addDetalle(new DetalleVenta(producto, 1, new BigDecimal("25.00")));
+        venta.addPago(new Pago(turno, "EFECTIVO", new BigDecimal("25.00"), new BigDecimal("25.00"), BigDecimal.ZERO, null));
+
+        var event = new BarEvent();
+        event.setCurrentAttendance(1);
+        var tier = new TicketTier("General", new BigDecimal("25.00"), 50);
+        tier.setSoldCount(1);
+        event.addTier(tier);
+        var usedTicket = new IssuedTicket();
+        usedTicket.setStatus(IssuedTicketStatus.USED);
+        usedTicket.setTier(tier);
+
+        when(pedidoService.validarPinAdmin("1234", "admin")).thenReturn(admin);
+        when(pedidoService.usuarioSolicitante("admin")).thenReturn(admin);
+        when(ventas.findById(100)).thenReturn(Optional.of(venta));
+        when(tickets.findByVentaId(100)).thenReturn(List.of(usedTicket));
+        when(qrPayments.findByPedidoId(50)).thenReturn(Optional.empty());
+        when(ventas.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        var req = new AnularItemRequest();
+        req.setPinAdmin("1234");
+        req.setMotivo("Cortesía por demora");
+
+        Venta voided = service.anularVenta(100, req, "admin");
+
+        assertEquals("ANULADA", voided.getEstado());
+        assertEquals(0, producto.getStockActual());
+        assertFalse(producto.getDisponible());
+        assertEquals("ENTREGADO", detallePedido.getEstadoPreparacion());
+        assertEquals(IssuedTicketStatus.CANCELLED, usedTicket.getStatus());
+        assertEquals(1, event.getCurrentAttendance());
+        assertEquals(1, tier.getSoldCount());
+    }
+
+    @Test
+    void yesterdayConsolidatedSummaryExcludesOpenShiftsFromTodayAndFuturePayments() {
+        var registers = mock(CashRegisterRepository.class);
+        var shifts = mock(TurnoCajaRepository.class);
+        var pagos = mock(PagoRepository.class);
+        var waiterShifts = mock(WaiterShiftRepository.class);
+        var handovers = mock(WaiterHandoverRepository.class);
+
+        var register = new CashRegister("CAJA-01", "Caja Principal", "Salón", false);
+        register.setId(1);
+        register.setActive(true);
+        when(registers.findAllByOrderByCodeAsc()).thenReturn(List.of(register));
+
+        java.time.LocalDate yesterday = java.time.LocalDate.now().minusDays(1);
+        var yesterdayShift = new TurnoCaja();
+        yesterdayShift.setId(10);
+        yesterdayShift.setCashRegister(register);
+        yesterdayShift.setUsuario(user(1, "ROLE_CAJERO"));
+        yesterdayShift.setFechaApertura(yesterday.atTime(20, 0));
+        yesterdayShift.setFondoInicial(new BigDecimal("100.00"));
+        yesterdayShift.setEstado("ABIERTO");
+
+        when(shifts.findForConsolidatedSummary(
+                yesterday.atStartOfDay(),
+                yesterday.plusDays(1).atStartOfDay(),
+                false)).thenReturn(List.of(yesterdayShift));
+
+        var yesterdaySale = new Venta();
+        yesterdaySale.setId(101);
+        yesterdaySale.setFechaHoraEmision(yesterday.atTime(22, 30));
+        var yesterdayPayment = new Pago(yesterdayShift, "EFECTIVO", new BigDecimal("300.00"),
+                new BigDecimal("300.00"), BigDecimal.ZERO, null);
+        yesterdayPayment.setVenta(yesterdaySale);
+
+        var todaySale = new Venta();
+        todaySale.setId(102);
+        todaySale.setFechaHoraEmision(java.time.LocalDate.now().atTime(0, 30));
+        var todayPayment = new Pago(yesterdayShift, "EFECTIVO", new BigDecimal("80.00"),
+                new BigDecimal("80.00"), BigDecimal.ZERO, null);
+        todayPayment.setVenta(todaySale);
+
+        when(pagos.findValidByShiftIds(List.of(10))).thenReturn(List.of(yesterdayPayment, todayPayment));
+        when(waiterShifts.findByStatuses(any())).thenReturn(List.of());
+        when(handovers.findReceivedBetween(any(), any(), any())).thenReturn(List.of());
+
+        var service = new ConsolidatedSummaryService(registers, shifts, pagos, waiterShifts, handovers);
+        var summary = service.build(yesterday, yesterday);
+
+        assertEquals(0, new BigDecimal("300.00").compareTo(summary.grandTotal()));
+        assertEquals(1, summary.salesCount());
+        verify(shifts).findForConsolidatedSummary(yesterday.atStartOfDay(), yesterday.plusDays(1).atStartOfDay(), false);
+    }
+
+    @Test
+    void shiftExpectedCashIncludesWaiterAdjustmentAndRespectsBlindCount() {
+        var shift = new TurnoCaja();
+        shift.setFondoInicial(new BigDecimal("100.00"));
+        shift.setTotalEfectivoSistema(new BigDecimal("50.00"));
+        shift.adjustWaiterCash(new BigDecimal("-30.00"));
+
+        assertEquals(0, new BigDecimal("120.00").compareTo(shift.getEfectivoEsperado()));
+
+        shift.setTotalEfectivoSistema(null);
+        assertNull(shift.getEfectivoEsperado());
     }
 }

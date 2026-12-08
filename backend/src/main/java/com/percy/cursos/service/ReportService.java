@@ -214,7 +214,7 @@ public class ReportService {
                         key -> new Ranking(category == null ? "Sin categoría" : category.getNombre())).add(detail);
             }
         }
-        return new Content(List.of("La utilidad es estimada con el costo referencial actual. Se omiten de la utilidad los ítems sin costo registrado.",
+        return new Content(List.of("La utilidad usa el costo registrado al momento de vender (o el costo referencial actual en ventas antiguas). Se omiten los ítems sin costo.",
                         "El ranking incluye productos de carta. Las entradas también se cuentan en el total y en las ventas por hora."),
                 List.of(metric("Ventas", Format.MONEY, sum(sales, Venta::getTotalVenta)),
                         metric("Comprobantes", Format.NUMBER, sales.size()),
@@ -445,7 +445,9 @@ public class ReportService {
         private void add(DetalleVenta detail) {
             quantity += detail.getCantidad();
             revenue = revenue.add(detail.getSubtotal());
-            BigDecimal cost = detail.getProducto().getCostoReferencial();
+            BigDecimal cost = detail.getCostoUnitario() != null
+                    ? detail.getCostoUnitario()
+                    : detail.getProducto().getCostoReferencial();
             if (cost == null) {
                 unitsWithoutCost += detail.getCantidad();
             } else {

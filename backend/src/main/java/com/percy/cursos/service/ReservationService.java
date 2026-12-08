@@ -41,6 +41,7 @@ public class ReservationService {
 
     private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
     private static final long OVERLAP_MINUTES = 120L;
+    private static final long EARLY_CHECKIN_HOURS = 4L;
 
     private final ReservationRepository reservationRepository;
     private final MesaRepository mesaRepository;
@@ -98,6 +99,8 @@ public class ReservationService {
         String contactPhone = cleanRequired(req.contactPhone(), "El teléfono de contacto es obligatorio", 25);
 
         Mesa mesa = null;
+        LocalDateTime from = req.reservationDateTime().minusMinutes(OVERLAP_MINUTES);
+        LocalDateTime to = req.reservationDateTime().plusMinutes(OVERLAP_MINUTES);
         if (req.mesaId() != null) {
             mesaRepository.lockForReservation(req.mesaId());
             mesa = mesaRepository.findById(req.mesaId())
@@ -105,11 +108,26 @@ public class ReservationService {
             if (mesa.getCapacidad() == null || mesa.getCapacidad() < req.partySize()) {
                 throw new ConflictException("La mesa no tiene capacidad para todo el grupo");
             }
-            LocalDateTime from = req.reservationDateTime().minusMinutes(OVERLAP_MINUTES);
-            LocalDateTime to = req.reservationDateTime().plusMinutes(OVERLAP_MINUTES);
             if (!reservationRepository.findOverlappingForTable(mesa.getId(), from, to).isEmpty()) {
                 throw new ConflictException("La " + mesa.getNumeroMesa()
                         + " ya tiene una reserva confirmada cerca de ese horario");
+            }
+        } else {
+            // "Cualquier mesa disponible": asigna una mesa real con capacidad y sin solapamiento
+            List<Mesa> candidates = mesaRepository.findAllByOrderByNumeroMesaAsc().stream()
+                    .filter(m -> m.getCapacidad() != null && m.getCapacidad() >= req.partySize())
+                    .sorted(java.util.Comparator.comparingInt(Mesa::getCapacidad))
+                    .toList();
+            for (Mesa candidate : candidates) {
+                mesaRepository.lockForReservation(candidate.getId());
+                if (reservationRepository.findOverlappingForTable(candidate.getId(), from, to).isEmpty()) {
+                    mesa = candidate;
+                    break;
+                }
+            }
+            if (mesa == null) {
+                throw new ConflictException("No hay mesas disponibles para " + req.partySize()
+                        + " personas en ese horario. Prueba otro horario.");
             }
         }
 
@@ -186,7 +204,12 @@ public class ReservationService {
         }
 
         boolean wasFirstCheckIn = reservation.getGuests().stream().noneMatch(ReservationGuest::isCheckedIn);
-        if (wasFirstCheckIn && isGracePeriodOver(reservation, LocalDateTime.now())) {
+        LocalDateTime now = LocalDateTime.now();
+        if (wasFirstCheckIn && now.isBefore(reservation.getReservationDateTime().minusHours(EARLY_CHECKIN_HOURS))) {
+            throw new ConflictException("Aún es muy pronto para hacer check-in de esta reserva ("
+                    + reservation.getReservationDateTime().toLocalDate() + ")");
+        }
+        if (wasFirstCheckIn && isGracePeriodOver(reservation, now)) {
             throw new ConflictException("Ya pasó el tiempo de tolerancia de la reserva");
         }
 

@@ -1,6 +1,7 @@
 package com.percy.cursos.service;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -269,6 +270,10 @@ public class EventAndTicketService {
         }
         if (event.getStatus() != BarEventStatus.ACTIVE && event.getStatus() != BarEventStatus.UPCOMING) {
             throw new ConflictException("El evento '" + event.getName() + "' no está activo para ingresos");
+        }
+        if (event.getEventDate() != null && event.getEventDate().isAfter(LocalDate.now())) {
+            throw new ConflictException("Esta entrada corresponde al evento '" + event.getName()
+                    + "' del " + event.getEventDate() + " y aún no está habilitada para ingreso");
         }
         if (event.getCurrentAttendance() >= event.getMaxCapacity()) {
             throw new ConflictException("Aforo máximo alcanzado (" + event.getCurrentAttendance()

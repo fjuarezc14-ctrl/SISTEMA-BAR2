@@ -53,6 +53,7 @@ export interface TurnoCaja {
   fondoInicial: number;
   // null para roles distintos de Admin mientras el turno está abierto (arqueo ciego)
   totalEfectivoSistema: number | null;
+  efectivoEsperado?: number | null;
   totalYapeSistema: number | null;
   totalTarjetaSistema: number | null;
   conteoEfectivoCiego?: number;

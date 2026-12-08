@@ -1,7 +1,9 @@
 package com.percy.cursos.integration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
@@ -364,8 +366,8 @@ class KioskQrAndTableSessionIntegrationTest {
                         .content("{\"pinAdmin\":\"1111\",\"motivo\":\"Intento cancelar QR por POS\"}"))
                 .andExpect(status().isConflict());
 
-        // El stock no debe haberse inflado ni descontado por los intentos bloqueados
-        assertEquals(initialStock, productoRepository.findById(producto.getId()).orElseThrow().getStockActual());
+        // El stock quedó reservado por las 2 órdenes QR (initialStock - 2) y no se altera por intentos bloqueados
+        assertEquals(initialStock - 2, productoRepository.findById(producto.getId()).orElseThrow().getStockActual());
 
         // Tampoco se puede mover un ítem HOLD en el KDS
         String qrOrder1Detail = mvc.perform(get("/api/v1/pedidos/" + qrOrder1Id)
@@ -430,6 +432,75 @@ class KioskQrAndTableSessionIntegrationTest {
                             .contentType(MediaType.APPLICATION_JSON)
                             .content("{\"reason\":\"Cierre de prueba\"}"))
                     .andExpect(status().isOk());
+        }
+    }
+
+    @Test
+    @DisplayName("6. Kiosco QR reserva la última unidad al pedir y rechaza monto digital desactualizado")
+    void qrOrderReservesLastUnitAndRejectsStaleDigitalAmount() throws Exception {
+        Mesa mesa = createFreeTestTable("QR-LAST-" + UUID.randomUUID().toString().substring(0, 5));
+        Producto producto = productoRepository.findByDisponibleTrue().stream().findFirst().orElseThrow();
+        int originalStock = producto.getStockActual();
+        boolean originalAvailable = Boolean.TRUE.equals(producto.getDisponible());
+        java.math.BigDecimal originalPrice = producto.getPrecioVenta();
+
+        try {
+            producto.setStockActual(1);
+            producto.setDisponible(true);
+            producto.setPrecioVenta(new java.math.BigDecimal("20.00"));
+            productoRepository.saveAndFlush(producto);
+
+            MockMultipartFile receipt = new MockMultipartFile(
+                    "receipt", "yape.png", "image/png", PNG_BYTES);
+
+            // 1. Cliente vio S/ 15 pero el precio subió a S/ 20 -> 409 Conflict sin reservar stock
+            String staleOrderJson = "{\"items\":[{\"productId\":" + producto.getId() + ",\"quantity\":1}],"
+                    + "\"paymentMode\":\"DIGITAL\",\"digitalChannel\":\"YAPE\",\"digitalAmount\":15.00,"
+                    + "\"payerName\":\"Cliente\",\"operationCode\":\"OP-STALE-1\"}";
+            mvc.perform(multipart("/api/v1/public/kiosk/" + mesa.getQrToken() + "/orders")
+                            .file(new MockMultipartFile("order", "", "application/json", staleOrderJson.getBytes()))
+                            .file(receipt))
+                    .andExpect(status().isConflict());
+            assertEquals(1, productoRepository.findById(producto.getId()).orElseThrow().getStockActual());
+
+            // 2. Cliente envía con el monto vigente S/ 20 -> 201 Created y reserva la última unidad (stock=0)
+            String validOrderJson = "{\"items\":[{\"productId\":" + producto.getId() + ",\"quantity\":1}],"
+                    + "\"paymentMode\":\"DIGITAL\",\"digitalChannel\":\"YAPE\",\"digitalAmount\":20.00,"
+                    + "\"payerName\":\"Cliente\",\"operationCode\":\"OP-LAST-1\"}";
+            String createdBody = mvc.perform(multipart("/api/v1/public/kiosk/" + mesa.getQrToken() + "/orders")
+                            .file(new MockMultipartFile("order", "", "application/json", validOrderJson.getBytes()))
+                            .file(receipt))
+                    .andExpect(status().isCreated())
+                    .andReturn().getResponse().getContentAsString();
+
+            Producto afterReserve = productoRepository.findById(producto.getId()).orElseThrow();
+            assertEquals(0, afterReserve.getStockActual());
+            assertFalse(Boolean.TRUE.equals(afterReserve.getDisponible()));
+
+            // 3. Un segundo pedido por el mismo producto ya no encuentra stock -> 409 Conflict
+            String secondOrderJson = "{\"items\":[{\"productId\":" + producto.getId() + ",\"quantity\":1}],"
+                    + "\"paymentMode\":\"CASH\"}";
+            mvc.perform(multipart("/api/v1/public/kiosk/" + mesa.getQrToken() + "/orders")
+                            .file(new MockMultipartFile("order", "", "application/json", secondOrderJson.getBytes())))
+                    .andExpect(status().isConflict());
+
+            // 4. Al rechazar la orden QR, se devuelve el stock reservado
+            int qrPaymentId = findQrPaymentId(mapper.readTree(createdBody).get("orderId").asInt());
+            mvc.perform(post("/api/v1/qr-orders/" + qrPaymentId + "/reject")
+                            .header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"reason\":\"Voucher inválido\"}"))
+                    .andExpect(status().isOk());
+
+            Producto afterReject = productoRepository.findById(producto.getId()).orElseThrow();
+            assertEquals(1, afterReject.getStockActual());
+            assertTrue(Boolean.TRUE.equals(afterReject.getDisponible()));
+        } finally {
+            Producto fresh = productoRepository.findById(producto.getId()).orElseThrow();
+            fresh.setStockActual(originalStock);
+            fresh.setDisponible(originalAvailable);
+            fresh.setPrecioVenta(originalPrice);
+            productoRepository.saveAndFlush(fresh);
         }
     }
 

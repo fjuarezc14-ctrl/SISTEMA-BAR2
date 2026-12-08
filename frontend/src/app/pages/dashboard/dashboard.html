@@ -299,7 +299,7 @@
               @if (verFinanzas() && t.totalEfectivoSistema != null) {
               <div>
                 <span class="label-turno">Efectivo en Caja:</span>
-                <strong>S/ {{ (t.fondoInicial + t.totalEfectivoSistema).toFixed(2) }}</strong>
+                <strong>S/ {{ (t.efectivoEsperado ?? (t.fondoInicial + t.totalEfectivoSistema)).toFixed(2) }}</strong>
               </div>
               }
             </div>

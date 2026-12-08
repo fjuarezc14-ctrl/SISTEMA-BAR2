@@ -14,6 +14,9 @@ public class AnularItemRequest {
     @Pattern(regexp = "^[0-9]{4}$", message = "El PIN debe tener 4 dígitos")
     private String pinAdmin;
 
+    private boolean reponerStockEntregado = false;
+    private boolean registrarSalidaAforo = false;
+
     public AnularItemRequest() {}
 
     public String getMotivo() { return motivo; }
@@ -21,4 +24,10 @@ public class AnularItemRequest {
 
     public String getPinAdmin() { return pinAdmin; }
     public void setPinAdmin(String pinAdmin) { this.pinAdmin = pinAdmin; }
+
+    public boolean isReponerStockEntregado() { return reponerStockEntregado; }
+    public void setReponerStockEntregado(boolean reponerStockEntregado) { this.reponerStockEntregado = reponerStockEntregado; }
+
+    public boolean isRegistrarSalidaAforo() { return registrarSalidaAforo; }
+    public void setRegistrarSalidaAforo(boolean registrarSalidaAforo) { this.registrarSalidaAforo = registrarSalidaAforo; }
 }

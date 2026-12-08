@@ -131,6 +131,12 @@ public class TableSessionService {
                         || order.getStatus() == QrPaymentStatus.PENDING_WAITER_CASH)
                 .forEach(order -> order.getPedido().setUsuario(newWaiter));
 
+        // Transferir también la comanda POS activa de la mesa para que el nuevo mozo pueda cobrarla
+        pedidoRepository.findActivoPorMesa(saved.getMesa().getId()).ifPresent(activeOrder -> {
+            activeOrder.setUsuario(newWaiter);
+            pedidoRepository.save(activeOrder);
+        });
+
         log.info("event=table_session_reassigned sessionId={} table={} newWaiter={} by={}",
                 saved.getId(), saved.getMesa().getNumeroMesa(), newWaiter.getUsername(), operator.getUsername());
         return toResponse(saved);

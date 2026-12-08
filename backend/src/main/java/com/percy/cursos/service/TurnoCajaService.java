@@ -336,8 +336,7 @@ public class TurnoCajaService {
         turno.setConteoEfectivoCiego(req.getConteoEfectivoCiego());
 
         // El arqueo incluye el fondo, las ventas en efectivo y los movimientos de sencillo y rendición.
-        BigDecimal efectivoEsperado = turno.getFondoInicial().add(turno.getTotalEfectivoSistema())
-                .add(turno.getWaiterCashAdjustment());
+        BigDecimal efectivoEsperado = turno.getEfectivoEsperado();
 
         // Diferencia = Conteo Físico Real - Efectivo Esperado por el Sistema
         BigDecimal diferencia = req.getConteoEfectivoCiego().subtract(efectivoEsperado);

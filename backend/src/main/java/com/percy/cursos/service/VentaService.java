@@ -363,18 +363,11 @@ public class VentaService {
             turnoCajaService.revertirVentaEnTurno(turnoVenta, pago.getMetodoPago(), pago.getMontoPagado());
         }
 
-        // 2. Devolver el stock vendido
-        for (DetalleVenta dv : venta.getDetalles()) {
-            Producto producto = dv.getProducto();
-            producto.setStockActual(producto.getStockActual() + dv.getCantidad());
-            if (producto.getStockActual() > 0) {
-                producto.setDisponible(true);
-            }
-            productoRepository.save(producto);
-        }
+        // 2. Devolver el stock solo de lo que no salió físicamente (o de todo si el admin confirma devolución física)
+        Pedido pedido = venta.getPedido();
+        reponerStockAlAnular(venta, pedido, req.isReponerStockEntregado());
 
         // 3. La comanda deja de estar pagada; lo que no se entregó sale de la pantalla de barra/cocina
-        Pedido pedido = venta.getPedido();
         if (pedido != null) {
             for (DetallePedido dp : pedido.getDetalles()) {
                 if (!"ENTREGADO".equalsIgnoreCase(dp.getEstadoPreparacion())) {
@@ -393,18 +386,21 @@ public class VentaService {
             });
         }
 
-        // 3b. Si la venta correspondía a entradas QR de puerta, se anulan los tickets y se revierte cupo/aforo
+        // 3b. Si la venta correspondía a entradas QR de puerta, se anulan los tickets.
+        // Si la entrada ya había sido escaneada (USED), el cliente ya ingresó al local:
+        // no se libera cupo ni se descuenta aforo salvo que se registre explícitamente su salida.
         List<IssuedTicket> linkedTickets = issuedTicketRepository.findByVentaId(venta.getId());
         for (IssuedTicket ticket : linkedTickets) {
             if (ticket.getStatus() == IssuedTicketStatus.CANCELLED) {
                 continue;
             }
             boolean wasUsed = ticket.getStatus() == IssuedTicketStatus.USED;
+            boolean liberarCupoYAforo = !wasUsed || req.isRegistrarSalidaAforo();
             ticket.setStatus(IssuedTicketStatus.CANCELLED);
             issuedTicketRepository.save(ticket);
 
             TicketTier tier = ticket.getTier();
-            if (tier != null) {
+            if (tier != null && liberarCupoYAforo) {
                 int currentSold = tier.getSoldCount() != null ? tier.getSoldCount() : 0;
                 tier.setSoldCount(Math.max(0, currentSold - 1));
                 ticketTierRepository.save(tier);
@@ -430,6 +426,36 @@ public class VentaService {
         venta.setFechaHoraAnulacion(LocalDateTime.now());
         venta.setAnuladaPor(admin);
         return ventaRepository.save(venta);
+    }
+
+    private void reponerStockAlAnular(Venta venta, Pedido pedido, boolean reponerEntregados) {
+        if (pedido != null) {
+            for (DetallePedido dp : pedido.getDetalles()) {
+                String estado = dp.getEstadoPreparacion();
+                if ("ANULADO".equalsIgnoreCase(estado)) {
+                    continue;
+                }
+                if ("ENTREGADO".equalsIgnoreCase(estado) && !reponerEntregados) {
+                    continue;
+                }
+                reponerStockProducto(dp.getProducto(), dp.getCantidad());
+            }
+            return;
+        }
+        for (DetalleVenta dv : venta.getDetalles()) {
+            reponerStockProducto(dv.getProducto(), dv.getCantidad());
+        }
+    }
+
+    private void reponerStockProducto(Producto producto, int cantidad) {
+        if (producto == null || cantidad <= 0) {
+            return;
+        }
+        producto.setStockActual(producto.getStockActual() + cantidad);
+        if (producto.getStockActual() > 0) {
+            producto.setDisponible(true);
+        }
+        productoRepository.save(producto);
     }
 
     // Turno único (y abierto) en que se registraron todos los pagos de la venta; 409 en otro caso

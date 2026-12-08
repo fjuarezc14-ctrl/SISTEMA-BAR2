@@ -26,6 +26,7 @@ export interface AnularVentaRequest {
 
 export interface Venta {
   id: number;
+  cashShiftId?: number | null;
   pedido?: Pedido;
   serieComprobante: string;
   numeroComprobante: string;

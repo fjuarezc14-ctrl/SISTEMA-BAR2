@@ -14,6 +14,7 @@ import com.percy.cursos.model.Mesa;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.model.Pedido;
 import com.percy.cursos.model.TableSessionStatus;
+import com.percy.cursos.repository.DetallePedidoRepository;
 import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.PedidoRepository;
 import com.percy.cursos.repository.QrOrderPaymentRepository;
@@ -25,16 +26,19 @@ public class MesaService {
 
     private final MesaRepository mesaRepository;
     private final PedidoRepository pedidoRepository;
+    private final DetallePedidoRepository detallePedidoRepository;
     private final TableSessionRepository tableSessionRepository;
     private final QrOrderPaymentRepository qrOrderPaymentRepository;
 
     public MesaService(
             MesaRepository mesaRepository,
             PedidoRepository pedidoRepository,
+            DetallePedidoRepository detallePedidoRepository,
             TableSessionRepository tableSessionRepository,
             QrOrderPaymentRepository qrOrderPaymentRepository) {
         this.mesaRepository = mesaRepository;
         this.pedidoRepository = pedidoRepository;
+        this.detallePedidoRepository = detallePedidoRepository;
         this.tableSessionRepository = tableSessionRepository;
         this.qrOrderPaymentRepository = qrOrderPaymentRepository;
     }
@@ -164,21 +168,25 @@ public class MesaService {
         return mesaRepository.save(mesa);
     }
 
-    // Liberación interna tras el cobro de una comanda POS (mantiene la mesa ocupada si hay pagos QR pendientes)
+    // Liberación interna tras el cobro de una comanda POS (mantiene la mesa ocupada si hay QR o entregas KDS pendientes)
     public Mesa liberarMesaForzado(Integer id, Usuario operator) {
         Mesa mesa = obtenerPorId(id);
+        boolean kdsPendiente = detallePedidoRepository.existsPendingPreparationByMesaId(id);
         var currentSession = tableSessionRepository.findCurrentByMesaId(id);
         if (currentSession.isPresent()) {
             var session = currentSession.get();
             boolean otraSesion = "ROLE_MESERO".equals(operator.getRol())
                     && (session.getAssignedWaiter() == null || !operator.getId().equals(session.getAssignedWaiter().getId()));
-            if (otraSesion || qrOrderPaymentRepository.hasPendingSettlementInSession(session.getId())) {
+            if (otraSesion || kdsPendiente || qrOrderPaymentRepository.hasPendingSettlementInSession(session.getId())) {
                 mesa.setEstado("OCUPADA");
                 return mesaRepository.save(mesa);
             }
             session.setStatus(TableSessionStatus.CLOSED);
             session.setClosedAt(LocalDateTime.now());
             tableSessionRepository.save(session);
+        } else if (kdsPendiente) {
+            mesa.setEstado("OCUPADA");
+            return mesaRepository.save(mesa);
         }
         mesa.setEstado("LIBRE");
         return mesaRepository.save(mesa);
@@ -270,6 +278,11 @@ public class MesaService {
         }
         pedidoOrigen.getDetalles().clear();
         pedidoOrigen.recalcularTotal();
+
+        int comensalesOrigen = pedidoOrigen.getNumeroComensales() != null ? pedidoOrigen.getNumeroComensales() : 0;
+        int comensalesDestino = pedidoDestino.getNumeroComensales() != null ? pedidoDestino.getNumeroComensales() : 0;
+        pedidoDestino.setNumeroComensales(comensalesDestino + comensalesOrigen);
+        PedidoService.sincronizarEstadoPedido(pedidoDestino);
 
         pedidoOrigen.setEstado("ANULADO");
         pedidoRepository.save(pedidoOrigen);

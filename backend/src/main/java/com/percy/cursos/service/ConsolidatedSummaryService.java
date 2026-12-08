@@ -67,8 +67,11 @@ public class ConsolidatedSummaryService {
         LocalDate end = to != null ? to : start;
         validateRange(start, end);
 
-        List<TurnoCaja> shifts = turnoCajaRepository.findOpenOrOpenedBetween(start.atStartOfDay(), end.plusDays(1).atStartOfDay());
-        Map<Integer, ShiftAggregate> aggregates = aggregatePayments(shifts);
+        LocalDateTime fromDt = start.atStartOfDay();
+        LocalDateTime toDt = end.plusDays(1).atStartOfDay();
+        boolean includeOpen = !end.isBefore(LocalDate.now());
+        List<TurnoCaja> shifts = turnoCajaRepository.findForConsolidatedSummary(fromDt, toDt, includeOpen);
+        Map<Integer, ShiftAggregate> aggregates = aggregatePayments(shifts, fromDt, toDt);
 
         List<RegisterSummary> registerSummaries = new ArrayList<>();
         PaymentTotals grandTotals = new PaymentTotals();
@@ -122,8 +125,8 @@ public class ConsolidatedSummaryService {
         }
     }
 
-    // Agrupa los pagos válidos por turno en una sola consulta
-    private Map<Integer, ShiftAggregate> aggregatePayments(List<TurnoCaja> shifts) {
+    // Agrupa los pagos válidos por turno dentro de la ventana temporal consultada
+    private Map<Integer, ShiftAggregate> aggregatePayments(List<TurnoCaja> shifts, LocalDateTime fromDt, LocalDateTime toDt) {
         Map<Integer, ShiftAggregate> result = new HashMap<>();
         shifts.forEach(t -> result.put(t.getId(), new ShiftAggregate()));
         if (shifts.isEmpty()) {
@@ -131,6 +134,10 @@ public class ConsolidatedSummaryService {
         }
         List<Integer> ids = shifts.stream().map(TurnoCaja::getId).toList();
         for (Pago pago : pagoRepository.findValidByShiftIds(ids)) {
+            LocalDateTime emittedAt = pago.getVenta() != null ? pago.getVenta().getFechaHoraEmision() : null;
+            if (emittedAt != null && (emittedAt.isBefore(fromDt) || !emittedAt.isBefore(toDt))) {
+                continue;
+            }
             ShiftAggregate agg = result.get(pago.getTurnoCaja().getId());
             agg.totals.add(pago.getMetodoPago(), pago.getMontoPagado());
             agg.saleIds.add(pago.getVenta().getId());

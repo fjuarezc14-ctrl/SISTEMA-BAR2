@@ -31,9 +31,15 @@ public interface TurnoCajaRepository extends JpaRepository<TurnoCaja, Integer> {
     @Query("SELECT t FROM TurnoCaja t WHERE t.estado = 'ABIERTO' ORDER BY t.fechaApertura DESC")
     List<TurnoCaja> findAllOpen();
 
-    // Turnos del consolidado: los aún abiertos y los abiertos dentro del rango [from, to)
-    @Query("SELECT t FROM TurnoCaja t WHERE t.estado = 'ABIERTO' OR (t.fechaApertura >= :from AND t.fechaApertura < :to) ORDER BY t.fechaApertura DESC")
-    List<TurnoCaja> findOpenOrOpenedBetween(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
+    // Turnos del consolidado: abiertos dentro de [from, to) y, solo cuando el rango incluye hoy,
+    // los que siguen abiertos habiendo iniciado antes de :to (evita contaminar reportes históricos como "Ayer")
+    @Query("SELECT t FROM TurnoCaja t WHERE (t.fechaApertura >= :from AND t.fechaApertura < :to) "
+            + "OR (:includeOpen = true AND t.estado = 'ABIERTO' AND t.fechaApertura < :to) "
+            + "ORDER BY t.fechaApertura DESC")
+    List<TurnoCaja> findForConsolidatedSummary(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to,
+            @Param("includeOpen") boolean includeOpen);
 
     Optional<TurnoCaja> findFirstByCashRegisterIdAndEstadoAndFechaCierreIsNotNullOrderByFechaCierreDescIdDesc(
             Integer cashRegisterId, String estado);

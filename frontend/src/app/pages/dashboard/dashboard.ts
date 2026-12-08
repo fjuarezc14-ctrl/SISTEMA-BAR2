@@ -44,12 +44,14 @@ export class Dashboard implements OnInit {
   // Cifras de dinero del turno solo para el Administrador (el cajero hace arqueo ciego)
   verFinanzas = computed(() => this.auth.esAdmin());
 
-  // Ventas del turno actual (excluye anuladas y ventas de turnos anteriores)
+  // Ventas del turno actual (excluye anuladas y ventas de otras cajas/turnos)
   ventas = computed(() => {
     const t = this.turno();
     if (!t) return [] as Venta[];
     return this.todasLasVentas().filter(
-      (v) => v.estado !== 'ANULADA' && (v.fechaHoraEmision ?? '') >= t.fechaApertura
+      (v) =>
+        v.estado !== 'ANULADA' &&
+        (v.cashShiftId != null ? v.cashShiftId === t.id : (v.fechaHoraEmision ?? '') >= t.fechaApertura)
     );
   });
 

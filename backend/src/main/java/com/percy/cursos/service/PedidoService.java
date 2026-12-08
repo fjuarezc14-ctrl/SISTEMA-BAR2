@@ -183,7 +183,7 @@ public class PedidoService {
 
     // Deriva el estado de la comanda del avance de sus ítems (no toca comandas PAGADO/ANULADO ni QR retenidas):
     // todos ENTREGADO -> ENTREGADO; todos LISTO/ENTREGADO -> LISTO; alguno avanzado -> EN_PREPARACION; si no -> PENDIENTE
-    private void sincronizarEstadoPedido(Pedido pedido) {
+    public static void sincronizarEstadoPedido(Pedido pedido) {
         if (pedido == null
                 || "PAGADO".equalsIgnoreCase(pedido.getEstado())
                 || "ANULADO".equalsIgnoreCase(pedido.getEstado())
