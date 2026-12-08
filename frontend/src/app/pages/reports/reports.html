@@ -4,14 +4,16 @@
       <h2>Reportes gerenciales</h2>
       <p class="modulo-subtitulo">Ventas, cierres de caja, rendimiento y auditoría exportable</p>
     </div>
-    <div class="report-actions">
-      <button type="button" class="btn-secundario" [disabled]="!report() || exporting() !== null" (click)="download('xlsx')">
-        {{ exporting() === 'xlsx' ? 'Preparando Excel…' : 'Exportar Excel (.xlsx)' }}
-      </button>
-      <button type="button" class="btn-secundario" [disabled]="!report() || exporting() !== null" (click)="download('pdf')">
-        {{ exporting() === 'pdf' ? 'Preparando PDF…' : 'Exportar PDF' }}
-      </button>
-    </div>
+    @if (type() !== 'cash-audit') {
+      <div class="report-actions">
+        <button type="button" class="btn-secundario" [disabled]="!report() || exporting() !== null" (click)="download('xlsx')">
+          {{ exporting() === 'xlsx' ? 'Preparando Excel…' : '📊 Exportar Excel' }}
+        </button>
+        <button type="button" class="btn-secundario" [disabled]="!report() || exporting() !== null" (click)="download('pdf')">
+          {{ exporting() === 'pdf' ? 'Preparando PDF…' : '📄 Exportar PDF' }}
+        </button>
+      </div>
+    }
   </header>
 
   <nav class="report-tabs tabs-segmentadas" aria-label="Reportes gerenciales">
@@ -21,92 +23,129 @@
     }
   </nav>
 
-  <form class="report-filters" (ngSubmit)="load()">
-    <div class="report-presets" role="group" aria-label="Atajos de fechas">
-      @for (item of presets; track item.id) {
-        <button type="button" class="btn-secundario btn-sm" [class.selected]="preset() === item.id"
-          [attr.aria-pressed]="preset() === item.id" (click)="applyPreset(item.id)">{{ item.label }}</button>
-      }
-    </div>
-    <div class="report-fields">
-      <label for="report-from">Desde
-        <input id="report-from" name="from" type="datetime-local" required
-          [ngModel]="from()" (ngModelChange)="from.set($event); preset.set('custom')" />
-      </label>
-      <label for="report-to">Hasta
-        <input id="report-to" name="to" type="datetime-local" required
-          [ngModel]="to()" (ngModelChange)="to.set($event); preset.set('custom')" />
-      </label>
-      <label for="report-cash-register">Caja
-        <select id="report-cash-register" name="cashRegister" [ngModel]="registerId()" (ngModelChange)="registerId.set($event)">
-          <option [ngValue]="null">Todas las cajas</option>
-          @for (register of registers(); track register.id) {
-            <option [ngValue]="register.id">{{ register.code }} · {{ register.name }}</option>
+  @if (type() === 'cash-audit') {
+    <app-cash-audit-panel id="cash-audit" [registers]="registers()" />
+  } @else {
+    <form class="report-filters" (ngSubmit)="load()">
+      <div class="report-toolbar">
+        <div class="report-presets" role="group" aria-label="Atajos de fechas">
+          @for (item of presets; track item.id) {
+            <button type="button" class="preset-chip" [class.selected]="preset() === item.id"
+              [attr.aria-pressed]="preset() === item.id" (click)="applyPreset(item.id)">{{ item.label }}</button>
           }
-        </select>
-      </label>
-      <button type="submit" class="btn btn-primario" [disabled]="loading()">Aplicar filtros</button>
-    </div>
-    @if (preset() === 'last-night') {
-      <small>Turno anoche: de ayer a las 18:00 hasta hoy a las 06:00, hora de Lima.</small>
-    }
-  </form>
+        </div>
 
-  @if (loading()) {
-    <p role="status">Cargando reporte…</p>
-  } @else if (error(); as message) {
-    <p class="report-error" role="alert">{{ message }}</p>
-  } @else if (report(); as result) {
-    <header>
-      <h2>{{ result.title }}</h2>
-      <p class="report-period">{{ result.from | date:'dd/MM/yyyy HH:mm' }} a {{ result.to | date:'dd/MM/yyyy HH:mm' }} · {{ result.cashRegister }}</p>
-    </header>
-    <dl class="report-metrics">
-      @for (metric of result.metrics; track metric.column.label) {
-        <div>
-          <dt>{{ metric.column.label }}</dt>
-          <dd>{{ format(metric.value, metric.column.format) }}</dd>
+        <div class="report-register-wrap">
+          <label class="visually-hidden" for="report-cash-register">Caja</label>
+          <select id="report-cash-register" name="cashRegister" [ngModel]="registerId()" (ngModelChange)="onRegisterChange($event)">
+            <option [ngValue]="null">Todas las cajas</option>
+            @for (register of registers(); track register.id) {
+              <option [ngValue]="register.id">{{ register.code }} · {{ register.name }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      @if (preset() === 'custom') {
+        <div class="report-fields">
+          <label for="report-from">Desde
+            <input id="report-from" name="from" type="datetime-local" required
+              [ngModel]="from()" (ngModelChange)="from.set($event)" />
+          </label>
+          <label for="report-to">Hasta
+            <input id="report-to" name="to" type="datetime-local" required
+              [ngModel]="to()" (ngModelChange)="to.set($event)" />
+          </label>
+          <button type="submit" class="btn btn-primario" [disabled]="loading()">Aplicar filtros</button>
+        </div>
+      } @else if (report(); as result) {
+        <div class="period-bar">
+          <span class="period-pill">
+            📅 {{ result.from | date:'dd/MM/yyyy HH:mm' }} → {{ result.to | date:'dd/MM/yyyy HH:mm' }} · {{ result.cashRegister }}
+          </span>
+          @if (preset() === 'last-night') {
+            <small class="period-hint">Turno anoche: 18:00 de ayer a 06:00 de hoy (Lima)</small>
+          }
         </div>
       }
-    </dl>
-    @for (note of result.notes; track note) {
-      <p class="report-note">{{ note }}</p>
-    }
-    @for (section of result.sections; track section.title) {
-      <section class="report-section">
-        <h3>{{ section.title }}</h3>
-        @if (section.rows.length) {
-          <div class="tabla-scroll" tabindex="0" role="region" [attr.aria-label]="section.title">
-            <table [attr.aria-label]="section.title">
-              <thead>
-                <tr>
-                  @for (column of section.columns; track column.label) {
-                    <th scope="col" [class.numeric]="column.format !== 'TEXT'">{{ column.label }}</th>
-                  }
-                </tr>
-              </thead>
-              <tbody>
-                @for (row of section.rows; track $index) {
+    </form>
+
+    @if (loading()) {
+      <div class="report-state" role="status">
+        <span class="state-icon" aria-hidden="true">⏳</span>
+        <p>Cargando reporte…</p>
+      </div>
+    } @else if (error(); as message) {
+      <div class="report-state report-state-error" role="alert">
+        <span class="state-icon" aria-hidden="true">⚠️</span>
+        <p>{{ message }}</p>
+      </div>
+    } @else if (report(); as result) {
+      @if (result.metrics.length) {
+        <dl class="report-metrics">
+          @for (metric of result.metrics; track metric.column.label) {
+            <div
+              class="kpi-card"
+              [class.kpi-money]="metric.column.format === 'MONEY' && !isNegative(metric.value)"
+              [class.kpi-percent]="metric.column.format === 'PERCENT'"
+              [class.kpi-negative]="isNegative(metric.value)">
+              <dt>{{ metric.column.label }}</dt>
+              <dd>{{ format(metric.value, metric.column.format) }}</dd>
+            </div>
+          }
+        </dl>
+      }
+
+      @if (result.notes.length) {
+        <div class="report-notes-box">
+          @for (note of result.notes; track note) {
+            <p class="report-note">ℹ️ {{ note }}</p>
+          }
+        </div>
+      }
+
+      @for (section of result.sections; track section.title) {
+        <section class="report-section">
+          <header class="section-head">
+            <h3>{{ section.title }}</h3>
+            <span class="section-count">{{ section.rows.length }} {{ section.rows.length === 1 ? 'registro' : 'registros' }}</span>
+          </header>
+          @if (section.rows.length) {
+            <div class="tabla-scroll" tabindex="0" role="region" [attr.aria-label]="section.title">
+              <table [attr.aria-label]="section.title">
+                <thead>
                   <tr>
-                    @for (column of section.columns; track column.label; let index = $index) {
-                      <td [class.numeric]="column.format !== 'TEXT'">{{ format(row[index], column.format) }}</td>
+                    @for (column of section.columns; track column.label) {
+                      <th scope="col" [class.numeric]="column.format !== 'TEXT'">{{ column.label }}</th>
                     }
                   </tr>
-                }
-              </tbody>
-            </table>
-          </div>
-        } @else {
-          <p class="report-note">Sin registros para este rango.</p>
-        }
-      </section>
+                </thead>
+                <tbody>
+                  @for (row of section.rows; track $index; let rIdx = $index) {
+                    <tr>
+                      @for (column of section.columns; track column.label; let cIdx = $index) {
+                        @let pct = barPercent(section, rIdx, cIdx);
+                        <td [class.numeric]="column.format !== 'TEXT'" [class.cell-negative]="isNegative(row[cIdx])">
+                          <span class="cell-val">{{ format(row[cIdx], column.format) }}</span>
+                          @if (pct !== null) {
+                            <div class="cell-bar-track" aria-hidden="true">
+                              <div class="cell-bar-fill" [style.width.%]="pct"></div>
+                            </div>
+                          }
+                        </td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else {
+            <div class="report-empty-inline">
+              <p>Sin registros para este rango.</p>
+            </div>
+          }
+        </section>
+      }
     }
-  }
-  <button type="button" class="btn-secundario" aria-controls="cash-audit"
-      [attr.aria-expanded]="showCashAudit()" (click)="showCashAudit.set(!showCashAudit())">
-    Bitácora de caja
-  </button>
-  @if (showCashAudit()) {
-    <app-cash-audit-panel id="cash-audit" [registers]="registers()" />
   }
 </section>

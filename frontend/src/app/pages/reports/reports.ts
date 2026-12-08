@@ -12,6 +12,7 @@ import { NotificacionService } from '../../services/notificacion.service';
 import { ReportService } from '../../services/report.service';
 
 type Preset = 'today' | 'last-night' | 'last-week' | 'month' | 'custom';
+type ReportTab = ReportKind | 'cash-audit';
 
 @Component({
   selector: 'app-reports',
@@ -27,13 +28,14 @@ export class Reports implements OnInit {
   private request?: Subscription;
   private appliedFilter?: ReportFilter;
 
-  readonly tabs: ReadonlyArray<{ id: ReportKind; label: string }> = [
+  readonly tabs: ReadonlyArray<{ id: ReportTab; label: string }> = [
     { id: 'cash', label: 'Multicaja' },
     { id: 'waiter-cash', label: 'Efectivo por mozo' },
     { id: 'sales', label: 'Ventas y carta' },
     { id: 'staff', label: 'Personal' },
     { id: 'admissions', label: 'Reservas y aforo' },
     { id: 'inventory', label: 'Inventario' },
+    { id: 'cash-audit', label: 'Bitácora de caja' },
   ];
 
   readonly presets: ReadonlyArray<{ id: Preset; label: string }> = [
@@ -44,8 +46,7 @@ export class Reports implements OnInit {
     { id: 'custom', label: 'Rango personalizado' },
   ];
 
-  readonly type = signal<ReportKind>('cash');
-  readonly showCashAudit = signal(false);
+  readonly type = signal<ReportTab>('cash');
   readonly preset = signal<Preset>('today');
   readonly from = signal('');
   readonly to = signal('');
@@ -71,10 +72,19 @@ export class Reports implements OnInit {
     this.applyPreset('today');
   }
 
-  selectTab(type: ReportKind): void {
-    if (this.type() === type) return;
-    this.type.set(type);
-    this.load();
+  selectTab(tab: ReportTab): void {
+    if (this.type() === tab) return;
+    this.type.set(tab);
+    if (tab !== 'cash-audit') {
+      this.load();
+    }
+  }
+
+  onRegisterChange(registerId: number | null): void {
+    this.registerId.set(registerId);
+    if (this.type() !== 'cash-audit' && this.preset() !== 'custom') {
+      this.load();
+    }
   }
 
   applyPreset(preset: Preset): void {
@@ -95,6 +105,8 @@ export class Reports implements OnInit {
   }
 
   load(): void {
+    const active = this.type();
+    if (active === 'cash-audit') return;
     this.request?.unsubscribe();
     this.appliedFilter = undefined;
     this.report.set(null);
@@ -105,7 +117,7 @@ export class Reports implements OnInit {
       return;
     }
     this.loading.set(true);
-    this.request = this.api.load(this.type(), filter).pipe(
+    this.request = this.api.load(active, filter).pipe(
       takeUntilDestroyed(this.destroyRef),
       finalize(() => this.loading.set(false)),
     ).subscribe({
@@ -119,8 +131,8 @@ export class Reports implements OnInit {
 
   download(format: 'xlsx' | 'pdf'): void {
     const filter = this.appliedFilter;
-    if (!filter || this.exporting()) return;
     const type = this.type();
+    if (!filter || this.exporting() || type === 'cash-audit') return;
     this.exporting.set(format);
     this.api.download(type, format, filter).pipe(
       takeUntilDestroyed(this.destroyRef),
@@ -142,6 +154,25 @@ export class Reports implements OnInit {
     if (value == null) return '—';
     if (typeof value !== 'number' || format === 'TEXT') return String(value);
     return this.numberFormatters[format].format(format === 'PERCENT' ? value / 100 : value);
+  }
+
+  isNegative(value: ReportCell): boolean {
+    return typeof value === 'number' && value < 0;
+  }
+
+  barPercent(section: ReportData['sections'][number], rowIndex: number, colIndex: number): number | null {
+    if (section.rows.length < 2) return null;
+    const firstMoneyCol = section.columns.findIndex((c) => c.format === 'MONEY');
+    if (firstMoneyCol !== colIndex) return null;
+    const current = section.rows[rowIndex]?.[colIndex];
+    if (typeof current !== 'number' || current <= 0) return null;
+    let max = 0;
+    for (const row of section.rows) {
+      const val = row[colIndex];
+      if (typeof val === 'number' && val > max) max = val;
+    }
+    if (max <= 0) return null;
+    return Math.max(4, Math.min(100, Math.round((current / max) * 100)));
   }
 
   private todayInLima(): string {
