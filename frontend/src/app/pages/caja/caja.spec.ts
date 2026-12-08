@@ -61,7 +61,7 @@ describe('Caja por rol', () => {
       const page: HTMLElement = fixture.nativeElement;
       expect(!!page.querySelector('.selector-modo-pos')).toBe(canCharge);
       expect(!!page.querySelector('.caja-fisica')).toBe(showPhysical);
-      expect(!!page.querySelector('.caja-cabecera a')).toBe(role !== 'CAJERO');
+      expect(!!page.querySelector('.caja-bloqueada-banner a')).toBe(role === 'MESERO' && !personalOpen);
       if (showPhysical) {
         expect(page.querySelector('.caja-fisica button')?.textContent).toContain(physicalOpen ? 'Cerrar' : 'Abrir');
       }

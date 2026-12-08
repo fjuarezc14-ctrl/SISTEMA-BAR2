@@ -1,11 +1,9 @@
 import { EditableNumber } from '../../directives/editable-number';
 import { Component, computed, inject, OnInit, signal } from '@angular/core';
 import { ConfirmacionPin, ModalPinAdmin } from '../../components/modal-pin-admin/modal-pin-admin';
-import { WaiterShiftBanner } from '../../components/waiter-shift-banner/waiter-shift-banner';
-import { QrOrdersPanel } from '../../components/qr-orders-panel/qr-orders-panel';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { extraerErrorApi } from '../../models/api-error';
 import { Categoria } from '../../models/categoria.model';
 import { DetallePedido, ItemPedidoRequest } from '../../models/detalle-pedido.model';
@@ -27,7 +25,7 @@ interface ItemCarrito {
 
 @Component({
   selector: 'app-comandas',
-  imports: [EditableNumber, CommonModule, FormsModule, ModalPinAdmin, QrOrdersPanel, WaiterShiftBanner],
+  imports: [EditableNumber, CommonModule, FormsModule, RouterLink, ModalPinAdmin],
   templateUrl: './comandas.html',
   styleUrl: './comandas.css',
 })
@@ -335,10 +333,5 @@ export class Comandas implements OnInit {
       case 'ENTREGADO': return 'Entregado';
       default: return estado;
     }
-  }
-
-  // Ir a la pantalla de Barra KDS para ver tickets
-  irAKds(): void {
-    this.router.navigate(['/barra']);
   }
 }

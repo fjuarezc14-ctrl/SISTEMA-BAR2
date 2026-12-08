@@ -500,3 +500,16 @@
   .zona-destino, .zona-modo, .item-fila, .item-acciones, .ticket-cabecera { flex-wrap: wrap; }
   .ticket-tarjeta, .tarjeta-producto { padding: var(--card-padding); }
 }
+
+.acciones-comanda-previa {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.acciones-comanda-previa > * {
+  flex: 1;
+  text-align: center;
+  text-decoration: none;
+}

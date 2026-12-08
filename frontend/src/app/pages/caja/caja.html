@@ -13,10 +13,6 @@
         }
       </p>
     </div>
-
-    @if (auth.esAdmin() || auth.esMesero()) {
-      <a class="btn btn-secundario" routerLink="/caja/mi-turno">Mi turno</a>
-    }
   </div>
 
   @if (auth.esAdmin() || auth.esCajero()) {
@@ -210,6 +206,32 @@
       <div class="panel-precuenta">
         <h3>1. Seleccionar Cuenta para Cobro</h3>
 
+        @if (mesasConCuentaPos().length > 0 || ventasRapidas().length > 0) {
+          <div class="cuentas-rapidas-chips" role="group" aria-label="Cuentas abiertas">
+            @for (m of mesasConCuentaPos(); track m.id) {
+              <button
+                type="button"
+                class="chip-cuenta"
+                [class.pidiendo-cuenta]="m.estado === 'PIDIENDO_CUENTA'"
+                [class.activo]="seleccion() === 'M:' + m.id"
+                (click)="seleccionar('M:' + m.id)">
+                <span>{{ m.numeroMesa }}</span>
+                <span class="chip-cuenta-monto">S/ {{ totalComandaDeMesa(m.id).toFixed(2) }}</span>
+              </button>
+            }
+            @for (vr of ventasRapidas(); track vr.id) {
+              <button
+                type="button"
+                class="chip-cuenta"
+                [class.activo]="seleccion() === 'V:' + vr.id"
+                (click)="seleccionar('V:' + vr.id)">
+                <span>⚡ #{{ vr.id }}</span>
+                <span class="chip-cuenta-monto">S/ {{ vr.totalAcumulado.toFixed(2) }}</span>
+              </button>
+            }
+          </div>
+        }
+
         <div class="campo-mesa-select">
           <label for="selectMesaCobro">Cuenta a liquidar (mesa o venta rápida):</label>
           <select
@@ -235,6 +257,11 @@
             <div class="precuenta-header">
               <span>Comanda #{{ pc.id }}{{ pc.referenciaCliente ? ' · ' + pc.referenciaCliente : '' }}</span>
               <span>Comensales: {{ pc.numeroComensales }}</span>
+              @if (pc.mesa; as mesaPc) {
+                <a class="btn-agregar-item-pos" routerLink="/caja/pedidos" [queryParams]="{ mesaId: mesaPc.id }">
+                  + Agregar ítem
+                </a>
+              }
             </div>
 
             @if (itemsEnColaCobro().length > 0) {

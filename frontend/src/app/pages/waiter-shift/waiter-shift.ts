@@ -28,6 +28,7 @@ export class WaiterShiftPage implements OnInit {
   ];
   readonly denominations = signal<Record<string, number>>({});
   readonly counted = computed(() => countCash(this.denominations()));
+  readonly expectedCash = computed(() => (this.view()?.shift?.openingFloat ?? 0) + (this.view()?.sales.byMethod['EFECTIVO'] ?? 0));
   private readonly emptySales = { count: 0, total: 0, byMethod: {}, mixedTotal: 0 };
 
   ngOnInit(): void {

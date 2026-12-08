@@ -519,3 +519,64 @@
 @media (max-width: 639.98px) {
   .metodos-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+.cuentas-rapidas-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+}
+
+.chip-cuenta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.75rem;
+  border-radius: var(--radio-full);
+  border: 1px solid var(--color-borde);
+  background: var(--bg-destacado);
+  color: var(--texto-principal);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+
+.chip-cuenta:hover {
+  background: var(--bg-hover);
+}
+
+.chip-cuenta.pidiendo-cuenta {
+  border-color: var(--color-aviso);
+  background: var(--color-aviso-suave);
+}
+
+.chip-cuenta.activo {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--texto-sobre-ink);
+}
+
+.chip-cuenta-monto {
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  opacity: 0.88;
+}
+
+.btn-agregar-item-pos {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--radio-full);
+  background: var(--color-primario-suave);
+  border: 1px solid var(--color-primario-borde);
+  color: var(--color-primario);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.btn-agregar-item-pos:hover {
+  background: var(--color-primario);
+  color: var(--texto-blanco);
+}
