@@ -67,27 +67,7 @@
   background: var(--color-peligro);
 }
 
-.door-tabs {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.door-tabs button {
-  padding: 8px 14px;
-  border: 1px solid var(--color-borde);
-  background: var(--bg-superficie);
-  color: var(--texto-principal);
-  border-radius: var(--radio-sm);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.door-tabs button.activo {
-  background: var(--color-primario);
-  color: #fff;
-  border-color: var(--color-primario);
-}
+/* Pestañas de puerta: heredan .tabs-segmentadas desde styles.css */
 
 .door-card {
   background: var(--bg-superficie);

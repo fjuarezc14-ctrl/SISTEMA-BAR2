@@ -1,16 +1,5 @@
 /* Estados de ítem, pulso en vivo y pastillas del modo POS: compartidos en styles.css */
 .caja-contenedor { display: flex; flex-direction: column; gap: 1.5rem; }
-
-.caja-cabecera {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 1rem;
-}
-
-.caja-cabecera h2 { margin: 0; }
-.caja-subtitulo { color: var(--texto-secundario); margin: 0.25rem 0 0; font-size: 0.95rem; }
 .caja-estado-acciones { display: flex; align-items: center; flex-wrap: wrap; gap: .65rem; }
 
 .caja-fisica {
@@ -26,7 +15,7 @@
   box-shadow: var(--sombra-sm);
 }
 .caja-fisica h3 { margin: 0; }
-.caja-fisica button, .caja-cabecera a { min-block-size: 44px; }
+.caja-fisica button { min-block-size: 44px; }
 
 /* Tarjetas base del POS */
 .tarjeta-balance,
@@ -382,7 +371,7 @@
 .check-cierre input { margin-top: 0.2rem; }
 
 /* Pantallas medianas y pequeñas: una columna y modo POS a todo lo ancho */
-@media (max-width: 900px) {
+@media (max-width: 1023.98px) {
   .pos-layout { grid-template-columns: minmax(0, 1fr); }
   .selector-modo-pos { display: flex; width: 100%; }
   .modo-pos-btn { flex: 1; }
@@ -512,71 +501,9 @@
 
 @media (max-width: 639.98px) {
   .caja-estado-acciones, .selector-modo-pos, .radio-grupo { max-width: 100%; flex-wrap: wrap; }
-  .cliente-fila, .radio-grupo { grid-template-columns: minmax(0, 1fr); }
+  .cliente-fila, .radio-grupo, .metodos-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 319.98px) { .denominaciones-grid { grid-template-columns: minmax(0, 1fr); } }
-
-@media (max-width: 639.98px) {
-  .metodos-grid { grid-template-columns: minmax(0, 1fr); }
-}
-
-.cuentas-rapidas-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.45rem;
-  margin-bottom: 0.85rem;
-}
-
-.chip-cuenta {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.45rem;
-  padding: 0.42rem 0.75rem;
-  border-radius: var(--radio-full);
-  border: 1px solid var(--color-borde);
-  background: var(--bg-destacado);
-  color: var(--texto-principal);
-  font-size: 0.82rem;
-  font-weight: 700;
-  cursor: pointer;
-  transition: background 0.16s, border-color 0.16s, color 0.16s;
-}
-
-.chip-cuenta:hover {
-  background: var(--bg-hover);
-}
-
-.chip-cuenta.pidiendo-cuenta {
-  border-color: var(--color-aviso);
-  background: var(--color-aviso-suave);
-}
-
-.chip-cuenta.activo {
-  background: var(--color-ink);
-  border-color: var(--color-ink);
-  color: var(--texto-sobre-ink);
-}
-
-.chip-cuenta-monto {
-  font-family: var(--font-mono);
-  font-size: 0.78rem;
-  opacity: 0.88;
-}
-
-.btn-agregar-item-pos {
-  display: inline-flex;
-  align-items: center;
-  padding: 0.25rem 0.65rem;
-  border-radius: var(--radio-full);
-  background: var(--color-primario-suave);
-  border: 1px solid var(--color-primario-borde);
-  color: var(--color-primario);
-  font-size: 0.78rem;
-  font-weight: 700;
-  text-decoration: none;
-}
-
-.btn-agregar-item-pos:hover {
-  background: var(--color-primario);
-  color: var(--texto-blanco);
+@media (min-width: 1920px) {
+  .pos-layout { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1.75rem; }
 }

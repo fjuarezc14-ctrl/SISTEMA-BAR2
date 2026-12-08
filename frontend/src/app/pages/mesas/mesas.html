@@ -394,7 +394,7 @@
     <div class="modal-contenido" (click)="$event.stopPropagation()" style="text-align: center;">
       <h3>📱 QR Autopedido · {{ qm.numeroMesa }}</h3>
       @if (qrDataUrl(); as src) {
-        <img [src]="src" [alt]="'QR ' + qm.numeroMesa" style="width: 240px; height: 240px; margin: 12px auto; display: block; border-radius: 12px; background: #fff; padding: 8px;" />
+        <img class="qr-modal-img" [src]="src" [alt]="'QR ' + qm.numeroMesa" />
       }
       <p style="font-size: 0.8rem; word-break: break-all; opacity: 0.8;">{{ qrUrlTexto() }}</p>
       <div class="modal-botones" style="flex-wrap: wrap; justify-content: center;">

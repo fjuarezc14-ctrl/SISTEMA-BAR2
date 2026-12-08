@@ -1,6 +1,9 @@
 <section class="reports">
-  <header class="reports-heading">
-    <h1>Reportes gerenciales</h1>
+  <header class="reports-heading modulo-cabecera">
+    <div>
+      <h2>Reportes gerenciales</h2>
+      <p class="modulo-subtitulo">Ventas, cierres de caja, rendimiento y auditoría exportable</p>
+    </div>
     <div class="report-actions">
       <button type="button" class="btn-secundario" [disabled]="!report() || exporting() !== null" (click)="download('xlsx')">
         {{ exporting() === 'xlsx' ? 'Preparando Excel…' : 'Exportar Excel (.xlsx)' }}
@@ -11,9 +14,9 @@
     </div>
   </header>
 
-  <nav class="report-tabs" aria-label="Reportes gerenciales">
+  <nav class="report-tabs tabs-segmentadas" aria-label="Reportes gerenciales">
     @for (tab of tabs; track tab.id) {
-      <button type="button" class="btn-secundario" [class.selected]="type() === tab.id"
+      <button type="button" [class.selected]="type() === tab.id" [class.activo]="type() === tab.id"
         [attr.aria-pressed]="type() === tab.id" (click)="selectTab(tab.id)">{{ tab.label }}</button>
     }
   </nav>

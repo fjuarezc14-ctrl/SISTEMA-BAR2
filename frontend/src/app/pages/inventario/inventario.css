@@ -22,47 +22,9 @@
 
 .inventario-acciones button { min-block-size: 44px; }
 
-/* Pestañas: barra segmentada */
-.pestanas-inventario {
-  display: flex;
-  gap: 0.35rem;
-  background: var(--bg-superficie);
-  padding: 0.35rem;
-  border-radius: 14px;
-  border: 1px solid var(--color-borde-suave);
-  box-shadow: var(--sombra-sm);
-  flex-wrap: wrap;
-}
-
+/* Pestañas: hereda .tabs-segmentadas desde styles.css */
 .pestanas-inventario .tab-btn {
-  display: inline-flex;
-  align-items: center;
-  text-decoration: none;
-  padding: 0.55rem 1rem;
-  font-size: 0.9rem;
-  font-weight: 600;
-  background: transparent;
-  color: var(--texto-secundario);
-  border-radius: 10px;
-  box-shadow: none;
   white-space: normal;
-}
-
-.pestanas-inventario .tab-btn:hover {
-  background: var(--bg-destacado);
-  color: var(--texto-principal);
-}
-
-/* Pestaña activa (según la URL): cápsula carbón */
-.pestanas-inventario .tab-btn.activo {
-  background: var(--color-ink);
-  color: var(--texto-sobre-ink);
-  box-shadow: 0 4px 12px rgba(24, 24, 27, 0.15);
-}
-
-.pestanas-inventario .tab-btn:focus-visible {
-  outline: 2px solid var(--color-primario);
-  outline-offset: 2px;
 }
 
 /* Secciones de contenido */
@@ -140,7 +102,7 @@
   gap: 1rem;
 }
 
-@media (max-width: 480px) {
+@media (max-width: 639.98px) {
   .form-grid-2 { grid-template-columns: 1fr; }
 }
 

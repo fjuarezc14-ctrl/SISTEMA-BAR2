@@ -6,7 +6,7 @@
     </div>
   </div>
 
-  <nav class="settings-pestanas" aria-label="Secciones de Configuración">
+  <nav class="settings-pestanas tabs-segmentadas" aria-label="Secciones de Configuración">
     <a class="tab-btn" routerLink="/settings/cash-registers" routerLinkActive="activo"
        [attr.aria-current]="section() === 'cash-registers' ? 'page' : null">
       🗄️ Cajas ({{ activeRegisters() }} activas)

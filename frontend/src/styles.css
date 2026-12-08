@@ -81,6 +81,8 @@
   --color-violeta: #7c3aed;
   --color-violeta-texto: #6d28d9;
   --color-violeta-suave: #f5f3ff;
+  --color-teal: #0d9488;
+  --color-teal-hover: #0f766e;
 
   /* Layout: ancho del menú lateral y alto de la barra superior de celular */
   --ancho-sidebar: 15.5rem;
@@ -138,6 +140,8 @@
   --color-violeta: #a78bfa;
   --color-violeta-texto: #c4b5fd;
   --color-violeta-suave: rgba(139, 92, 246, 0.16);
+  --color-teal: #0d9488;
+  --color-teal-hover: #0f766e;
 
   --bg-app: #121110;
   --bg-superficie: #1c1a18;
@@ -1337,9 +1341,118 @@ p.error {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Cabecera y pestañas segmentadas compartidas entre módulos */
+.modulo-cabecera {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.modulo-cabecera h2 { margin: 0; }
+.modulo-subtitulo {
+  color: var(--texto-secundario);
+  margin: 0.25rem 0 0;
+  font-size: 0.95rem;
+}
+
+.tabs-segmentadas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  width: fit-content;
+  max-width: 100%;
+  padding: 0.35rem;
+  background: var(--bg-superficie);
+  border: 1px solid var(--color-borde-suave);
+  border-radius: 14px;
+  box-shadow: var(--sombra-sm);
+}
+
+.tabs-segmentadas :is(a, button) {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.55rem 1.1rem;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--texto-secundario);
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background 0.2s var(--ease-out-expo), color 0.2s;
+}
+
+.tabs-segmentadas :is(a, button):hover {
+  background: var(--bg-destacado);
+  color: var(--texto-principal);
+}
+
+.tabs-segmentadas :is(a.activo, button.activo, button.selected) {
+  background: var(--color-ink);
+  color: var(--texto-sobre-ink);
+  box-shadow: 0 4px 12px rgba(24, 24, 27, 0.15);
+}
+
+.tabs-segmentadas :is(a, button):focus-visible {
+  outline: 2px solid var(--color-primario);
+  outline-offset: 2px;
+}
+
+@media (max-width: 319.98px) {
+  .tabs-segmentadas { width: 100%; }
+  .tabs-segmentadas :is(a, button) { width: 100%; justify-content: center; }
+}
+
+/* Chips rápidos de cuentas y enlace compacto POS */
+.cuentas-rapidas-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-bottom: 0.85rem;
+}
+
+.chip-cuenta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.42rem 0.75rem;
+  border-radius: var(--radio-full);
+  border: 1px solid var(--color-borde);
+  background: var(--bg-destacado);
+  color: var(--texto-principal);
+  font-size: 0.82rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.16s, border-color 0.16s, color 0.16s;
+}
+
+.chip-cuenta:hover { background: var(--bg-hover); }
+.chip-cuenta.pidiendo-cuenta { border-color: var(--color-aviso); background: var(--color-aviso-suave); }
+.chip-cuenta.activo { background: var(--color-ink); border-color: var(--color-ink); color: var(--texto-sobre-ink); }
+.chip-cuenta-monto { font-family: var(--font-mono); font-size: 0.78rem; opacity: 0.88; }
+
+.btn-agregar-item-pos {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--radio-full);
+  background: var(--color-primario-suave);
+  border: 1px solid var(--color-primario-borde);
+  color: var(--color-primario);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.btn-agregar-item-pos:hover { background: var(--color-primario); color: var(--texto-blanco); }
+
 @media (pointer: coarse), (max-width: 767.98px) {
   input, select, textarea { font-size: max(16px, 1rem) !important; }
-  :where(button, a.btn, a.btn-secundario, .barra a, .caja-subnav a, [role="button"]) {
+  :where(button, a.btn, a.btn-secundario, .barra a, .caja-subnav a, .tabs-segmentadas :is(a, button), .alcance-btn, .btn-mini, .mobile-stage-tabs button, [role="button"]) {
     min-height: var(--touch-target);
     min-width: var(--touch-target);
   }

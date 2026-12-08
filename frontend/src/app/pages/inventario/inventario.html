@@ -14,7 +14,7 @@
   </div>
 
   <!-- Pestañas de Navegación del Inventario -->
-  <nav class="pestanas-inventario" aria-label="Secciones de Inventario">
+  <nav class="pestanas-inventario tabs-segmentadas" aria-label="Secciones de Inventario">
     <a class="tab-btn" routerLink="/inventario/stock" routerLinkActive="activo" [attr.aria-current]="pestana() === 'stock' ? 'page' : null">
       📦 Existencias y Carta ({{ productos().length }})
     </a>

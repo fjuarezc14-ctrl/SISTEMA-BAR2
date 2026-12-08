@@ -78,7 +78,7 @@
   padding: 0 0.4rem;
   border-radius: var(--radio-full);
   background: var(--color-peligro);
-  color: #ffffff;
+  color: var(--texto-blanco);
   font-size: 0.75rem;
   font-weight: 800;
   line-height: 22px;
@@ -208,7 +208,7 @@
 }
 
 .ticket-orden {
-  color: #ffffff;
+  color: var(--texto-blanco);
   font-size: 0.95rem;
   font-weight: 800;
   letter-spacing: -0.01em;
@@ -219,14 +219,14 @@
   font-size: 0.8rem;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  color: #1c1917;
-  background: #f5f5f4;
+  color: var(--texto-principal);
+  background: var(--bg-destacado);
   padding: 0.15rem 0.6rem;
   border-radius: var(--radio-full);
 }
 
 .ticket-espera.espera-critica {
-  color: #ffffff;
+  color: var(--texto-blanco);
   background: var(--color-peligro);
 }
 
@@ -297,7 +297,7 @@
   padding: 0.5rem 0.75rem;
   border-radius: 10px;
   font-size: 0.85rem;
-  border-left: 3px solid #f59e0b;
+  border-left: 3px solid var(--color-aviso);
 }
 
 .badge-pendiente {
@@ -335,13 +335,13 @@
 }
 
 .btn-despachar {
-  background: #0d9488;
+  background: var(--color-teal);
   color: var(--texto-blanco);
   box-shadow: 0 4px 10px -4px rgba(13, 148, 136, 0.45);
 }
 
 .btn-despachar:hover:not(:disabled) {
-  background: #0f766e;
+  background: var(--color-teal-hover);
 }
 
 .despachado-texto {

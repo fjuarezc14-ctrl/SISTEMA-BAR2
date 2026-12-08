@@ -527,3 +527,14 @@
 @media (min-width: 640px) and (max-width: 1023.98px) {
   .cuadricula-mesas { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
 }
+
+.qr-modal-img {
+  width: min(240px, 100%);
+  height: auto;
+  aspect-ratio: 1;
+  margin: 12px auto;
+  display: block;
+  border-radius: 12px;
+  background: #fff;
+  padding: 8px;
+}

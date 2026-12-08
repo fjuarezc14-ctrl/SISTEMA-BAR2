@@ -26,7 +26,7 @@
   background: var(--bg-superficie);
 }
 
-.report-tabs .selected, .report-presets .selected {
+.report-presets .selected {
   border-color: var(--color-primario);
   color: var(--color-primario-texto);
   background: var(--color-primario-suave);

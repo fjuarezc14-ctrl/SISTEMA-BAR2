@@ -18,7 +18,7 @@
     }
   </header>
 
-  <div class="door-tabs">
+  <div class="door-tabs tabs-segmentadas">
     <button type="button" [class.activo]="activeTab() === 'RESERVATIONS'" (click)="activeTab.set('RESERVATIONS')">
       📋 Check-in Reservas ({{ reservations().length }})
     </button>

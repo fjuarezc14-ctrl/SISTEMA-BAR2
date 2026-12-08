@@ -297,7 +297,7 @@
   background: var(--color-aviso-suave);
   color: var(--color-aviso-texto);
   padding: 0.6rem 0.8rem;
-  border-left: 3px solid #f59e0b;
+  border-left: 3px solid var(--color-aviso);
   border-radius: 12px;
   margin-bottom: 1rem;
   max-height: 34vh;
@@ -472,7 +472,7 @@
   transform: none;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1023.98px) {
   /* minmax(0, 1fr): el select no impone el ancho de su opción más larga */
   .mesa-selector-barra {
     grid-template-columns: minmax(0, 1fr) auto;
@@ -480,9 +480,6 @@
   .busqueda-grupo {
     grid-column: 1 / -1;
   }
-}
-
-@media (max-width: 900px) {
   .comandas-layout {
     grid-template-columns: minmax(0, 1fr);
   }
