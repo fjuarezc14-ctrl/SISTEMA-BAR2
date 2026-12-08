@@ -39,6 +39,14 @@ export class QrOperationsService {
     return this.http.get<QrOrderSummary[]>(`${this.ordersApi}/pending`);
   }
 
+  getOrder(qrPaymentId: number): Observable<QrOrderSummary> {
+    return this.http.get<QrOrderSummary>(`${this.ordersApi}/${qrPaymentId}`);
+  }
+
+  settleInPos(qrPaymentId: number, pagos: import('../models/pago.model').ItemPagoRequest[]): Observable<QrOrderSummary> {
+    return this.http.post<QrOrderSummary>(`${this.ordersApi}/${qrPaymentId}/settle-pos`, { pagos });
+  }
+
   verifyDigital(qrPaymentId: number): Observable<QrOrderSummary> {
     return this.http.post<QrOrderSummary>(`${this.ordersApi}/${qrPaymentId}/verify-digital`, {});
   }

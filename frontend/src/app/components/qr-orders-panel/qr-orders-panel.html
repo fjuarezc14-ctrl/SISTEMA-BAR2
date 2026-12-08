@@ -116,9 +116,13 @@
                 </button>
               }
               @if (o.paymentStatus === 'PENDING_WAITER_CASH' && canOperateCashOrder(o)) {
+                <button type="button" class="btn-primario btn-sm"
+                  [disabled]="busyId() === o.qrPaymentId || !cashCollectionEnabled()" (click)="abrirEnPos(o)">
+                  💳 Cobrar en POS
+                </button>
                 <button type="button" class="btn-exito btn-sm"
                   [disabled]="busyId() === o.qrPaymentId || !cashCollectionEnabled()" (click)="collectCash(o)">
-                  💵 Confirmar Cobro
+                  💵 Cobro Rápido
                 </button>
                 <button type="button" class="btn-peligro btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="openReject(o)">
                   ✕ Rechazar

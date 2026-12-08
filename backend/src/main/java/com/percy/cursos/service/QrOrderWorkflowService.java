@@ -125,6 +125,55 @@ public class QrOrderWorkflowService {
         return toSummary(saved);
     }
 
+    @Transactional(readOnly = true)
+    public QrOrderSummaryResponse getOrderSummary(Integer qrPaymentId, Usuario operator) {
+        QrOrderPayment qr = findQrPayment(qrPaymentId);
+        ensureOrderAccess(qr.getTableSession(), operator);
+        return toSummary(qr);
+    }
+
+    public record SettleQrPosRequest(List<ItemPagoRequest> pagos) {}
+
+    /**
+     * Cobra una orden QR directamente desde el POS con cualquier método o pago mixto,
+     * libera los ítems al KDS y emite el comprobante sin cerrar la sesión de la mesa.
+     */
+    public QrOrderSummaryResponse settleInPos(Integer qrPaymentId, SettleQrPosRequest req, Usuario operator) {
+        if (req == null || req.pagos() == null || req.pagos().isEmpty()) {
+            throw new BadRequestException("Debe registrar al menos un método de pago");
+        }
+        QrOrderPayment qr = findQrPayment(qrPaymentId);
+        if (qr.getStatus() != QrPaymentStatus.PENDING_WAITER_CASH
+                && qr.getStatus() != QrPaymentStatus.PENDING_DIGITAL_VERIFY) {
+            throw new ConflictException("Esta orden QR ya fue cobrada o rechazada");
+        }
+        ensureOrderAccess(qr.getTableSession(), operator);
+        TurnoCaja shift = waiterShifts.paymentShift(operator);
+        claimSessionIfUnassigned(qr.getTableSession(), operator);
+        releaseOrderToKds(qr.getPedido());
+        waiterShifts.linkPersonalPayment(qr, shift);
+
+        ventaService.recordQrOrderSale(qr.getPedido(), shift, operator, req.pagos());
+
+        LocalDateTime now = LocalDateTime.now();
+        qr.getPedido().setEstado("PAGADO");
+        pedidoRepository.save(qr.getPedido());
+
+        qr.setStatus(QrPaymentStatus.VERIFIED_AND_SETTLED);
+        qr.setCollectedBy(operator);
+        qr.setCollectedAt(now);
+        qr.setVerifiedBy(operator);
+        qr.setVerifiedAt(now);
+        qr.setSettledBy(operator);
+        qr.setSettledAt(now);
+        qr.setSettledTurnoCaja(shift);
+        QrOrderPayment saved = qrOrderPaymentRepository.save(qr);
+
+        log.info("event=qr_pos_settled qrPaymentId={} orderId={} operator={} shiftId={}",
+                saved.getId(), saved.getPedido().getId(), operator.getUsername(), shift.getId());
+        return toSummary(saved);
+    }
+
     /** Registra el cobro en mesa, libera el pedido y emite el comprobante en la misma transacción. */
     public QrOrderSummaryResponse collectCashInTable(Integer qrPaymentId, Usuario operator) {
         QrOrderPayment qr = findQrPayment(qrPaymentId);

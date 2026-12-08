@@ -24,6 +24,8 @@ import { NotificacionService } from '../../services/notificacion.service';
 import { PedidoService } from '../../services/pedido.service';
 import { ProductoService } from '../../services/producto.service';
 import { WaiterShiftService } from '../../services/waiter-shift.service';
+import { QrOperationsService } from '../../services/qr-operations.service';
+import { QrOrderSummary } from '../../models/kiosk.model';
 import { VentaService } from '../../services/venta.service';
 
 type MetodoCaja = 'EFECTIVO' | 'YAPE' | 'PLIN' | 'TARJETA' | 'MIXTO';
@@ -64,6 +66,7 @@ export class Caja implements OnInit, OnDestroy {
   private categoriaService = inject(CategoriaService);
   private notif = inject(NotificacionService);
   private route = inject(ActivatedRoute);
+  private qrOps = inject(QrOperationsService);
 
   // Estado del turno activo de caja
   turno = signal<TurnoCaja | null>(null);
@@ -104,6 +107,7 @@ export class Caja implements OnInit, OnDestroy {
 
   // Cuenta cargada para cobrar
   preCuenta = signal<Pedido | null>(null);
+  qrPaymentPendiente = signal<QrOrderSummary | null>(null);
   cargandoPreCuenta = signal<boolean>(false);
 
   // --- Venta directa en mostrador ---
@@ -341,8 +345,17 @@ export class Caja implements OnInit, OnDestroy {
     this.verificarTurnoCaja(this.route.snapshot.queryParamMap.get('openShift') === 'true');
     this.cargarCuentas();
 
-    // Si viene mesaId en queryParams, se selecciona cuando se confirme que la caja está abierta
+    // Si viene mesaId o qrPaymentId en queryParams, se selecciona en el POS
     this.route.queryParamMap.subscribe((params) => {
+      const qrPaymentParam = params.get('qrPaymentId');
+      if (qrPaymentParam) {
+        const qrId = parseInt(qrPaymentParam, 10);
+        if (!Number.isNaN(qrId)) {
+          this.modoPos.set('CUENTA');
+          this.cargarOrdenQrParaPos(qrId);
+          return;
+        }
+      }
       const mesaIdParam = params.get('mesaId');
       if (mesaIdParam) {
         this.modoPos.set('CUENTA');
@@ -769,7 +782,31 @@ export class Caja implements OnInit, OnDestroy {
           pagos: this.construirPagos(total),
         };
 
+    const qrActivo = !mostrador ? this.qrPaymentPendiente() : null;
     this.cobrando.set(true);
+    if (qrActivo) {
+      this.qrOps.settleInPos(qrActivo.qrPaymentId, req.pagos).subscribe({
+        next: (settled) => {
+          this.cobrando.set(false);
+          this.qrPaymentPendiente.set(null);
+          this.preCuenta.set(null);
+          this.seleccion.set(null);
+          this.referenciaYape.set('');
+          this.referenciaTarjeta.set('');
+          this.limpiarCliente();
+          this.notif.mostrar(`✓ Orden QR #${settled.orderId} (${settled.tableNumber}) cobrada y enviada a barra.`);
+          this.verificarTurnoCaja();
+          this.cargarCuentas();
+        },
+        error: (e) => {
+          this.cobrando.set(false);
+          const msg = extraerErrorApi(e, 'Error al cobrar la orden QR.');
+          if (msg) this.notif.mostrar(msg);
+        },
+      });
+      return;
+    }
+
     this.ventaService.cobrarCuenta(req).subscribe({
       next: (venta) => {
         this.cobrando.set(false);
@@ -827,6 +864,49 @@ export class Caja implements OnInit, OnDestroy {
       case 'ENTREGADO': return 'Entregado';
       default: return estado;
     }
+  }
+
+  private cargarOrdenQrParaPos(qrPaymentId: number): void {
+    this.cargandoPreCuenta.set(true);
+    this.qrOps.getOrder(qrPaymentId).subscribe({
+      next: (qr) => {
+        this.cargandoPreCuenta.set(false);
+        this.qrPaymentPendiente.set(qr);
+        const pedidoVirtual: Pedido = {
+          id: qr.orderId,
+          mesa: { id: qr.tableId, numeroMesa: qr.tableNumber, capacidad: 1, estado: 'OCUPADA' },
+          usuario: {
+            id: qr.assignedWaiterId ?? 0,
+            nombreCompleto: qr.assignedWaiterName ?? 'Kiosco QR',
+            username: qr.assignedWaiterUsername ?? 'kiosk',
+            rol: 'ROLE_MESERO',
+            activo: true,
+          },
+          numeroComensales: 1,
+          tipoPedido: 'MESA',
+          estado: qr.orderStatus,
+          totalAcumulado: qr.totalAmount,
+          fechaHoraApertura: qr.createdAt,
+          detalles: qr.items.map((it, idx) => ({
+            id: idx + 1,
+            producto: { id: idx + 1, nombre: it.productName, precioVenta: it.subtotal / Math.max(1, it.quantity) } as Producto,
+            cantidad: it.quantity,
+            precioUnitario: it.subtotal / Math.max(1, it.quantity),
+            subtotal: it.subtotal,
+            estadoPreparacion: it.preparationStatus,
+            fechaHoraEnvio: qr.createdAt,
+            notasPreparacion: it.notes ?? undefined,
+          })),
+        };
+        this.preCuenta.set(pedidoVirtual);
+        this.cambiarMetodo(this.metodoPago());
+      },
+      error: (e) => {
+        this.cargandoPreCuenta.set(false);
+        const msg = extraerErrorApi(e, 'No se pudo cargar la orden QR en el POS.');
+        if (msg) this.notif.mostrar(msg);
+      },
+    });
   }
 
   // Imprimir comprobante

@@ -28,4 +28,6 @@ public interface TableSessionRepository extends JpaRepository<TableSession, Inte
     List<TableSession> findByStatusInOrderByOpenedAtAsc(List<TableSessionStatus> statuses);
 
     List<TableSession> findByAssignedWaiterIdAndStatusOrderByOpenedAtDesc(Integer waiterId, TableSessionStatus status);
+
+    Optional<TableSession> findBySessionToken(String sessionToken);
 }

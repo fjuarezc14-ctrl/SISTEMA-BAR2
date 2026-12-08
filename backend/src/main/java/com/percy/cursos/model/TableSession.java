@@ -1,6 +1,7 @@
 package com.percy.cursos.model;
 
 import java.time.LocalDateTime;
+import java.util.UUID;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -53,6 +54,9 @@ public class TableSession {
     @Column(name = "closed_at")
     private LocalDateTime closedAt;
 
+    @Column(name = "session_token", length = 64, unique = true)
+    private String sessionToken;
+
     @Version
     private Long version;
 
@@ -64,6 +68,9 @@ public class TableSession {
         if (this.status == null) {
             this.status = TableSessionStatus.WAITING_WAITER;
         }
+        if (this.sessionToken == null || this.sessionToken.isBlank()) {
+            this.sessionToken = UUID.randomUUID().toString();
+        }
     }
 
     public TableSession() {}
@@ -73,6 +80,7 @@ public class TableSession {
         this.assignedWaiter = assignedWaiter;
         this.status = status != null ? status : TableSessionStatus.WAITING_WAITER;
         this.openedAt = LocalDateTime.now();
+        this.sessionToken = UUID.randomUUID().toString();
         if (assignedWaiter != null) {
             this.claimedAt = this.openedAt;
         }
@@ -102,6 +110,9 @@ public class TableSession {
 
     public LocalDateTime getClosedAt() { return closedAt; }
     public void setClosedAt(LocalDateTime closedAt) { this.closedAt = closedAt; }
+
+    public String getSessionToken() { return sessionToken; }
+    public void setSessionToken(String sessionToken) { this.sessionToken = sessionToken; }
 
     public Long getVersion() { return version; }
     public void setVersion(Long version) { this.version = version; }

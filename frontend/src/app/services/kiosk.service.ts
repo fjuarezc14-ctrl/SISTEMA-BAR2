@@ -16,6 +16,30 @@ export class KioskService {
   private http = inject(HttpClient);
   private api = `${environment.apiUrl}/v1/public/kiosk`;
 
+  enterTable(tableQrToken: string): Observable<{ sessionToken: string; tableNumber: string }> {
+    return this.http.post<{ sessionToken: string; tableNumber: string }>(
+      `${this.api}/entry/${encodeURIComponent(tableQrToken)}`,
+      {}
+    );
+  }
+
+  loadMenuBySession(sessionToken: string): Observable<PublicKioskMenu> {
+    return this.http.get<PublicKioskMenu>(`${this.api}/s/${encodeURIComponent(sessionToken)}`);
+  }
+
+  listOrdersBySession(sessionToken: string): Observable<PublicKioskOrder[]> {
+    return this.http.get<PublicKioskOrder[]>(`${this.api}/s/${encodeURIComponent(sessionToken)}/orders`);
+  }
+
+  placeOrderBySession(
+    sessionToken: string,
+    payload: PublicKioskOrderPayload
+  ): Observable<PublicKioskOrder> {
+    const form = new FormData();
+    form.append('order', new Blob([JSON.stringify(payload)], { type: 'application/json' }));
+    return this.http.post<PublicKioskOrder>(`${this.api}/s/${encodeURIComponent(sessionToken)}/orders`, form);
+  }
+
   loadMenu(qrToken: string): Observable<PublicKioskMenu> {
     return this.http.get<PublicKioskMenu>(`${this.api}/${encodeURIComponent(qrToken)}`);
   }

@@ -41,6 +41,23 @@ public class QrOrderController {
         return ResponseEntity.ok(workflowService.listPendingOrders(resolveUser(authentication)));
     }
 
+    @GetMapping("/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MESERO', 'CAJERO')")
+    public ResponseEntity<QrOrderSummaryResponse> getOne(
+            @PathVariable Integer id,
+            Authentication authentication) {
+        return ResponseEntity.ok(workflowService.getOrderSummary(id, resolveUser(authentication)));
+    }
+
+    @PostMapping("/{id}/settle-pos")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MESERO', 'CAJERO')")
+    public ResponseEntity<QrOrderSummaryResponse> settleInPos(
+            @PathVariable Integer id,
+            @RequestBody QrOrderWorkflowService.SettleQrPosRequest req,
+            Authentication authentication) {
+        return ResponseEntity.ok(workflowService.settleInPos(id, req, resolveUser(authentication)));
+    }
+
     @PostMapping("/{id}/verify-digital")
     @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'MESERO')")
     public ResponseEntity<QrOrderSummaryResponse> verifyDigital(

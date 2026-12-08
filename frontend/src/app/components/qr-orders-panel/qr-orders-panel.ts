@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, input, OnDestroy, OnInit, output, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { Router } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { extraerErrorApi } from '../../models/api-error';
 import { QrOrderSummary, TableSession, WaiterOption } from '../../models/kiosk.model';
@@ -24,6 +25,7 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   private qrOps = inject(QrOperationsService);
   private secureImage = inject(SecureImageService);
   private notif = inject(NotificacionService);
+  private router = inject(Router);
 
   sessions = signal<TableSession[]>([]);
   orders = signal<QrOrderSummary[]>([]);
@@ -187,6 +189,10 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
         this.showApiError(err, 'No se pudo confirmar el pago digital');
       },
     });
+  }
+
+  abrirEnPos(order: QrOrderSummary): void {
+    this.router.navigate(['/caja'], { queryParams: { qrPaymentId: order.qrPaymentId } });
   }
 
   collectCash(order: QrOrderSummary): void {

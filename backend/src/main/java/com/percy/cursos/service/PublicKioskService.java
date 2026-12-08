@@ -88,10 +88,44 @@ public class PublicKioskService {
         this.cashRegisterRepository = cashRegisterRepository;
     }
 
+    public record SessionEntry(String sessionToken, String tableNumber) {}
+
+    public SessionEntry enterTableByQrToken(String tableQrToken) {
+        if (tableQrToken == null || tableQrToken.isBlank()) {
+            throw new BadRequestException("Código QR de mesa inválido");
+        }
+        String cleanToken = tableQrToken.trim();
+        mesaRepository.lockForQrOrder(cleanToken);
+        Mesa mesa = findTableByQrToken(cleanToken);
+        if (!mesa.isQrEnabled()) {
+            throw new ConflictException("Los pedidos por QR están deshabilitados temporalmente para esta mesa");
+        }
+        TableSession session = tableSessionRepository.findCurrentByMesaId(mesa.getId())
+                .orElseGet(() -> {
+                    TableSession created = new TableSession(mesa, null, TableSessionStatus.WAITING_WAITER);
+                    return tableSessionRepository.save(created);
+                });
+        if (session.getSessionToken() == null || session.getSessionToken().isBlank()) {
+            session.setSessionToken(java.util.UUID.randomUUID().toString());
+            session = tableSessionRepository.save(session);
+        }
+        return new SessionEntry(session.getSessionToken(), mesa.getNumeroMesa());
+    }
+
+    @Transactional(readOnly = true)
+    public PublicKioskMenuResponse loadKioskMenuBySession(String sessionToken) {
+        TableSession session = findActiveSessionByToken(sessionToken);
+        return buildKioskMenuResponse(session.getMesa(), session);
+    }
+
     @Transactional(readOnly = true)
     public PublicKioskMenuResponse loadKioskMenu(String qrToken) {
         Mesa mesa = findTableByQrToken(qrToken);
         TableSession activeSession = tableSessionRepository.findCurrentByMesaId(mesa.getId()).orElse(null);
+        return buildKioskMenuResponse(mesa, activeSession);
+    }
+
+    private PublicKioskMenuResponse buildKioskMenuResponse(Mesa mesa, TableSession activeSession) {
 
         List<PublicKioskMenuResponse.CategoryItem> categories = categoriaRepository.findByActivoTrue().stream()
                 .map(c -> new PublicKioskMenuResponse.CategoryItem(c.getId(), c.getNombre(), c.getDescripcion(), c.getEstacion()))
@@ -126,6 +160,14 @@ public class PublicKioskService {
     }
 
     @Transactional(readOnly = true)
+    public List<PublicKioskOrderResponse> listOrdersBySession(String sessionToken) {
+        TableSession session = findActiveSessionByToken(sessionToken);
+        return qrOrderPaymentRepository.findByTableSessionIdOrderByCreatedAtDesc(session.getId()).stream()
+                .map(this::toPublicOrderResponse)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
     public List<PublicKioskOrderResponse> listCurrentSessionOrders(String qrToken) {
         Mesa mesa = findTableByQrToken(qrToken);
         TableSession activeSession = tableSessionRepository.findCurrentByMesaId(mesa.getId()).orElse(null);
@@ -135,6 +177,25 @@ public class PublicKioskService {
         return qrOrderPaymentRepository.findByTableSessionIdOrderByCreatedAtDesc(activeSession.getId()).stream()
                 .map(this::toPublicOrderResponse)
                 .toList();
+    }
+
+    public PublicKioskOrderResponse placeOrderBySession(
+            String sessionToken,
+            PublicKioskOrderRequest req,
+            MultipartFile receiptFile,
+            String clientIp) {
+        rateLimitService.checkAllowed(clientIp);
+        TableSession session = findActiveSessionByToken(sessionToken);
+        tableSessionRepository.lockForClaim(session.getId());
+        Mesa mesa = session.getMesa();
+        if (!mesa.isQrEnabled()) {
+            throw new ConflictException("Los pedidos por QR están deshabilitados temporalmente para esta mesa");
+        }
+        QrPaymentMode paymentMode = parsePaymentMode(req.paymentMode());
+        if (paymentMode != QrPaymentMode.CASH) {
+            cashRegisterRepository.lockForOperationCode(CashRegisterBootstrapService.DIGITAL_REGISTER_CODE);
+        }
+        return createOrderForMesaAndSession(mesa, session, req, receiptFile, paymentMode);
     }
 
     public PublicKioskOrderResponse placeOrder(
@@ -165,6 +226,20 @@ public class PublicKioskService {
                     mesaRepository.save(mesa);
                     return tableSessionRepository.save(created);
                 });
+
+        return createOrderForMesaAndSession(mesa, session, req, receiptFile, paymentMode);
+    }
+
+    private PublicKioskOrderResponse createOrderForMesaAndSession(
+            Mesa mesa,
+            TableSession session,
+            PublicKioskOrderRequest req,
+            MultipartFile receiptFile,
+            QrPaymentMode paymentMode) {
+        if (!"OCUPADA".equalsIgnoreCase(mesa.getEstado())) {
+            mesa.setEstado("OCUPADA");
+            mesaRepository.save(mesa);
+        }
 
         // 2. Construir el Pedido y reservar el stock inmediatamente (se devuelve si la orden es rechazada)
         // Si la sesión aún no tiene mozo asignado, se usa un usuario del sistema temporalmente
@@ -322,6 +397,20 @@ public class PublicKioskService {
         return usuarioRepository.findByUsername("admin")
                 .or(() -> usuarioRepository.findAll().stream().findFirst())
                 .orElseThrow(() -> new IllegalStateException("No existen usuarios registrados en el sistema"));
+    }
+
+    private TableSession findActiveSessionByToken(String sessionToken) {
+        if (sessionToken == null || sessionToken.isBlank()) {
+            throw new BadRequestException("Sesión de mesa inválida");
+        }
+        TableSession session = tableSessionRepository.findBySessionToken(sessionToken.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Sesión de mesa no encontrada"));
+        if (session.getStatus() == TableSessionStatus.CLOSED) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.GONE,
+                    "Esta sesión ya finalizó. Escanea el QR de tu mesa para iniciar una nueva atención.");
+        }
+        return session;
     }
 
     private Mesa findTableByQrToken(String qrToken) {

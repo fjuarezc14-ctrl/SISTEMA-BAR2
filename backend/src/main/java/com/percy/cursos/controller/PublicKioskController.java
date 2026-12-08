@@ -32,6 +32,32 @@ public class PublicKioskController {
         this.publicKioskService = publicKioskService;
     }
 
+    @PostMapping("/entry/{tableQrToken}")
+    public ResponseEntity<PublicKioskService.SessionEntry> enterTable(@PathVariable String tableQrToken) {
+        return ResponseEntity.ok(publicKioskService.enterTableByQrToken(tableQrToken));
+    }
+
+    @GetMapping("/s/{sessionToken}")
+    public ResponseEntity<PublicKioskMenuResponse> loadMenuBySession(@PathVariable String sessionToken) {
+        return ResponseEntity.ok(publicKioskService.loadKioskMenuBySession(sessionToken));
+    }
+
+    @GetMapping("/s/{sessionToken}/orders")
+    public ResponseEntity<List<PublicKioskOrderResponse>> listOrdersBySession(@PathVariable String sessionToken) {
+        return ResponseEntity.ok(publicKioskService.listOrdersBySession(sessionToken));
+    }
+
+    @PostMapping(value = "/s/{sessionToken}/orders", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<PublicKioskOrderResponse> placeOrderBySession(
+            @PathVariable String sessionToken,
+            @Valid @RequestPart("order") PublicKioskOrderRequest order,
+            @RequestPart(value = "receipt", required = false) MultipartFile receipt,
+            HttpServletRequest request) {
+        String clientIp = request.getRemoteAddr();
+        PublicKioskOrderResponse created = publicKioskService.placeOrderBySession(sessionToken, order, receipt, clientIp);
+        return ResponseEntity.status(HttpStatus.CREATED).body(created);
+    }
+
     @GetMapping("/{qrToken}")
     public ResponseEntity<PublicKioskMenuResponse> loadMenu(@PathVariable String qrToken) {
         return ResponseEntity.ok(publicKioskService.loadKioskMenu(qrToken));

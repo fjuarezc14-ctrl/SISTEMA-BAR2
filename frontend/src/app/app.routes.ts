@@ -29,6 +29,9 @@ export const routes: Routes = [
   },
   { path: 'login', component: Login },
   // Kiosco público de autopedido por QR en mesa (sin barra lateral ni autenticación)
+  // El QR impreso apunta a /m/:tableQrToken y redirige a la sesión temporal /kiosk/s/:sessionToken
+  { path: 'm/:tableQrToken', loadComponent: () => import('./pages/kiosk/kiosk').then((m) => m.Kiosk) },
+  { path: 'kiosk/s/:sessionToken', loadComponent: () => import('./pages/kiosk/kiosk').then((m) => m.Kiosk) },
   { path: 'kiosk/:qrToken', loadComponent: () => import('./pages/kiosk/kiosk').then((m) => m.Kiosk) },
   // Reservas 100% web con lista de invitados y pase QR (sin WhatsApp ni login)
   { path: 'reservar', loadComponent: () => import('./pages/reserve/reserve').then((m) => m.Reserve) },
