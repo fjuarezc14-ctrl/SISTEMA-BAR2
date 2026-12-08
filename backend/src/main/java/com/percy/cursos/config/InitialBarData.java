@@ -83,15 +83,16 @@ public class InitialBarData {
         boolean demoStaff = env.getProperty("app.seed.demo-staff", Boolean.class, true);
         boolean demoScenario = demoStaff && firstStaff && emptyRoom && emptyCatalog && emptySuppliers
                 && reservations.count() == 0 && events.count() == 0;
+        boolean demoExtras = demoScenario && env.getProperty("app.seed.demo-extras", Boolean.class, true);
 
         seedRoles();
         Usuario admin = firstStaff ? seedStaff(demoStaff) : null;
         List<Mesa> room = emptyRoom ? seedRoom() : List.of();
-        List<Proveedor> vendors = emptySuppliers ? seedSuppliers() : List.of();
+        List<Proveedor> vendors = (emptySuppliers && demoExtras) ? seedSuppliers() : List.of();
         if (emptyCatalog) {
-            seedCatalog(demoScenario, admin, vendors);
+            seedCatalog(demoExtras, admin, vendors);
         }
-        if (demoScenario) {
+        if (demoExtras) {
             seedDoor(now, admin, room);
         }
 
