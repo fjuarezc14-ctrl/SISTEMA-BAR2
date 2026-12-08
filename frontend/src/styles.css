@@ -57,6 +57,10 @@
   /* Tokens de tema (modo claro); el modo oscuro los redefine en :root[data-theme="dark"] */
   color-scheme: light;
   --texto-sobre-ink: #ffffff;
+  --bg-activo: #18181b;
+  --bg-activo-hover: #27272a;
+  --texto-activo: #ffffff;
+  --tinte-sobre-activo: rgba(255, 255, 255, 0.16);
   --bg-sutil: #faf9f7;
   --bg-hover: #ebe8e2;
   --bg-hover-fila: #fffaf8;
@@ -146,12 +150,16 @@
   --bg-app: #121110;
   --bg-superficie: #1c1a18;
   --bg-destacado: #282522;
-  --bg-sutil: #201e1b;
+  --bg-sutil: #171513;
   --bg-hover: #322e2a;
   --bg-hover-fila: rgba(255, 255, 255, 0.03);
   --bg-hero-fin: #2a1f1b;
+  --bg-activo: #e0482d;
+  --bg-activo-hover: #c5371e;
+  --texto-activo: #ffffff;
+  --tinte-sobre-activo: rgba(255, 255, 255, 0.2);
   --color-borde: #3d3935;
-  --color-borde-suave: #2f2b28;
+  --color-borde-suave: #35302c;
 
   --texto-principal: #f5f3ef;
   --texto-secundario: #bdb6ad;
@@ -343,16 +351,16 @@ td, .reloj-hora, .badge {
   transform: scale(1.1);
 }
 
-/* Enlace activo: cápsula carbón */
+/* Enlace activo: cápsula carbón (claro) / coral (oscuro) */
 .barra a.activo {
-  color: var(--texto-sobre-ink);
-  background: var(--color-ink);
+  color: var(--texto-activo);
+  background: var(--bg-activo);
   box-shadow: 0 4px 12px rgba(24, 24, 27, 0.18);
   font-weight: 700;
 }
 
 .barra a.activo .nav-icon {
-  background: var(--tinte-sobre-ink);
+  background: var(--tinte-sobre-activo);
 }
 
 /* El logo es solo marca (no navega a ningún lado) */
@@ -470,16 +478,16 @@ td, .reloj-hora, .badge {
 
 .btn-ingresar-nav {
   justify-content: center;
-  background: var(--color-ink) !important;
-  color: var(--texto-sobre-ink) !important;
+  background: var(--bg-activo) !important;
+  color: var(--texto-activo) !important;
   font-weight: 700 !important;
   padding: 0.6rem 1rem !important;
   box-shadow: var(--sombra-md) !important;
 }
 
 .btn-ingresar-nav:hover {
-  background: var(--color-ink-hover) !important;
-  color: var(--texto-sobre-ink) !important;
+  background: var(--bg-activo-hover) !important;
+  color: var(--texto-activo) !important;
 }
 
 /* Barra superior y fondo del cajón: solo existen en celular */
@@ -1392,8 +1400,8 @@ p.error {
 }
 
 .tabs-segmentadas :is(a.activo, button.activo, button.selected) {
-  background: var(--color-ink);
-  color: var(--texto-sobre-ink);
+  background: var(--bg-activo);
+  color: var(--texto-activo);
   box-shadow: 0 4px 12px rgba(24, 24, 27, 0.15);
 }
 
@@ -1432,7 +1440,7 @@ p.error {
 
 .chip-cuenta:hover { background: var(--bg-hover); }
 .chip-cuenta.pidiendo-cuenta { border-color: var(--color-aviso); background: var(--color-aviso-suave); }
-.chip-cuenta.activo { background: var(--color-ink); border-color: var(--color-ink); color: var(--texto-sobre-ink); }
+.chip-cuenta.activo { background: var(--bg-activo); border-color: var(--bg-activo); color: var(--texto-activo); }
 .chip-cuenta-monto { font-family: var(--font-mono); font-size: 0.78rem; opacity: 0.88; }
 
 .btn-agregar-item-pos {

@@ -168,7 +168,7 @@ export class Dashboard implements OnInit {
       productos: this.productoService.listarTodos().pipe(catchError(() => of([] as Producto[]))),
       stockBajo: this.productoService.obtenerProductosConStockBajo().pipe(catchError(() => of([] as Producto[]))),
       cola: this.pedidoService.obtenerColaBarraFifo().pipe(catchError(() => of([] as DetallePedido[]))),
-      turno: this.cajaService.obtenerTurnoActual().pipe(catchError(() => of(null))),
+      turno: this.cajaService.obtenerTurnoActualOpcional(true),
     }).subscribe((r) => {
       this.mesas.set(r.mesas);
       this.todasLasVentas.set(r.ventas);

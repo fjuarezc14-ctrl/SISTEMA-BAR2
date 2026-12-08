@@ -399,17 +399,17 @@ export class Caja implements OnInit, OnDestroy {
       });
       return;
     }
-    this.cajaService.obtenerTurnoActual().subscribe({
+    this.cajaService.obtenerTurnoActualOpcional(this.auth.esAdmin()).subscribe({
       next: (t) => {
-        this.turno.set(t.usuario?.username === this.auth.sesion()?.username ? t : null);
+        this.turno.set(t && t.usuario?.username === this.auth.sesion()?.username ? t : null);
         this.cargando.set(false);
         if (openShiftRequested && !this.physicalShiftOpen()) this.openShiftModal();
         this.selectPendingTable();
       },
-      error: error => {
+      error: () => {
         this.turno.set(null);
         this.cargando.set(false);
-        if (openShiftRequested && error?.status === 404) this.openShiftModal();
+        if (openShiftRequested) this.openShiftModal();
         this.selectPendingTable();
       },
     });

@@ -214,7 +214,7 @@
 .tarjeta-producto:hover .btn-agregar,
 .btn-agregar:hover:not(:disabled) {
   background: var(--color-primario);
-  color: #ffffff;
+  color: var(--texto-blanco);
   box-shadow: none;
   transform: none;
 }

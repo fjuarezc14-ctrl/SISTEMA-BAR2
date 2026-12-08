@@ -46,6 +46,7 @@ describe('Caja por rol', () => {
           } },
           { provide: CajaService, useValue: {
             obtenerTurnoActual: () => physicalOpen ? of(physicalShift) : throwError(() => ({ status: 404 })),
+            obtenerTurnoActualOpcional: () => of(physicalOpen ? physicalShift : null),
           } },
           { provide: WaiterShiftService, useValue: {
             current: () => of({ shift: personalOpen ? { status: 'OPEN' } : null }),

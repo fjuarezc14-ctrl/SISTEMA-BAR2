@@ -62,8 +62,8 @@
 }
 
 .alcance-btn.activo {
-  background: var(--color-ink);
-  color: var(--texto-sobre-ink);
+  background: var(--bg-activo);
+  color: var(--texto-activo);
   box-shadow: 0 2px 8px rgba(24, 24, 27, 0.14);
 }
 
@@ -140,8 +140,8 @@
 }
 
 .mobile-stage-tabs button.activo {
-  background: var(--color-ink);
-  color: var(--texto-sobre-ink);
+  background: var(--bg-activo);
+  color: var(--texto-activo);
 }
 
 .kanban-grid {
@@ -152,7 +152,7 @@
 }
 
 .kanban-col {
-  background: var(--bg-destacado);
+  background: var(--bg-sutil);
   border: 1px solid var(--color-borde-suave);
   border-radius: var(--radio-md);
   overflow: hidden;
@@ -162,7 +162,7 @@
 }
 
 .col-cobrar { border-top: 3px solid var(--color-aviso); }
-.col-barra { border-top: 3px solid var(--color-ink); }
+.col-barra { border-top: 3px solid var(--color-info); }
 .col-listos { border-top: 3px solid var(--color-exito); }
 .col-entregar { border-top: 3px solid var(--color-primario); }
 
@@ -344,8 +344,8 @@
   transition: background 0.16s, opacity 0.16s;
 }
 
-.btn-primario { background: var(--color-ink); color: var(--texto-sobre-ink); flex: 1; }
-.btn-primario:hover { background: var(--color-ink-hover); }
+.btn-primario { background: var(--bg-activo); color: var(--texto-activo); flex: 1; }
+.btn-primario:hover { background: var(--bg-activo-hover); }
 
 .btn-cobrar { background: var(--color-aviso); color: var(--texto-blanco); flex: 1; }
 .btn-cobrar:hover { background: var(--color-aviso-hover); }

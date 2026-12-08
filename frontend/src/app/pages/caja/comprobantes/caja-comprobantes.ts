@@ -114,7 +114,7 @@ export class CajaComprobantes implements OnInit {
     this.cargando.set(true);
     forkJoin({
       ventas: this.ventaService.listarTodas(),
-      turno: this.cajaService.obtenerTurnoActual().pipe(catchError(() => of(null))),
+      turno: this.cajaService.obtenerTurnoActualOpcional(true),
     }).subscribe({
       next: ({ ventas, turno }) => {
         this.ventas.set([...ventas].sort((a, b) => b.id - a.id));

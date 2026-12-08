@@ -1,6 +1,6 @@
 import { HttpClient } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
+import { catchError, Observable, of, switchMap } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { TurnoCaja, AperturaCajaRequest, CierreCajaRequest, EstadoTurnoOperador, OpeningChecklist, ResumenPendientesCaja } from '../models/turno-caja.model';
 
@@ -14,6 +14,18 @@ export class CajaService {
   // 1. Obtener la sesión de caja activa actual
   obtenerTurnoActual(): Observable<TurnoCaja> {
     return this.http.get<TurnoCaja>(`${this.api}/turno-actual`);
+  }
+
+  // 1b. Consulta primero hayTurnoAbierto() para evitar 404 en consola cuando no hay caja abierta
+  obtenerTurnoActualOpcional(paraAdmin = false): Observable<TurnoCaja | null> {
+    return this.hayTurnoAbierto().pipe(
+      switchMap((estado) =>
+        estado.abierto || (paraAdmin && estado.anyShiftOpen)
+          ? this.obtenerTurnoActual().pipe(catchError(() => of(null)))
+          : of(null)
+      ),
+      catchError(() => of(null))
+    );
   }
 
   // 2. ¿El operador tiene turno propio abierto? y ¿alguna caja del local está operando?
