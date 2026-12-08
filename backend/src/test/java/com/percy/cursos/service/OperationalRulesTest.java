@@ -26,7 +26,7 @@ class OperationalRulesTest {
     void waiterCannotCloseAnotherWaitersSessionOrAnUnclaimedSession() {
         var sessions = mock(TableSessionRepository.class);
         var payments = mock(QrOrderPaymentRepository.class);
-        var service = new TableSessionService(sessions, payments, null, null, null);
+        var service = new TableSessionService(sessions, payments, null, null, null, null);
         var session = new TableSession();
         var waiter = user(2, "ROLE_MESERO");
         when(sessions.findById(8)).thenReturn(Optional.of(session));
@@ -34,6 +34,74 @@ class OperationalRulesTest {
         session.setAssignedWaiter(user(3, "ROLE_MESERO"));
         assertThrows(AccessDeniedException.class, () -> service.closeSession(8, waiter));
         verifyNoInteractions(payments);
+    }
+
+    @Test
+    void sharedScanOccupiesAndEmptyUnclaimedSessionCanBeReleased() {
+        var tables = mock(MesaRepository.class);
+        var sessions = mock(TableSessionRepository.class);
+        var payments = mock(QrOrderPaymentRepository.class);
+        var details = mock(DetallePedidoRepository.class);
+        var table = new Mesa();
+        table.setId(1);
+        table.setEstado("LIBRE");
+        table.setQrEnabled(true);
+        when(tables.findByQrToken("qr")).thenReturn(Optional.of(table));
+        when(tables.findById(1)).thenReturn(Optional.of(table));
+        when(sessions.save(any(TableSession.class))).thenAnswer(call -> {
+            TableSession session = call.getArgument(0);
+            session.setId(2);
+            when(sessions.findCurrentByMesaId(1)).thenReturn(Optional.of(session));
+            return session;
+        });
+        var kiosk = new PublicKioskService(tables, null, null, sessions, null, payments, null, null, null, null, null);
+        var entry = kiosk.enterTableByQrToken("qr");
+        assertNotNull(entry.sessionToken());
+        assertEquals("OCUPADA", table.getEstado());
+        assertEquals(entry.sessionToken(), kiosk.enterTableByQrToken("qr").sessionToken());
+        var service = new MesaService(tables, mock(PedidoRepository.class), details, sessions, payments);
+        var waiter = user(4, "ROLE_MESERO");
+        var session = sessions.findCurrentByMesaId(1).orElseThrow();
+        when(details.existsUndeliveredByMesaId(1)).thenReturn(true);
+        assertThrows(ConflictException.class, () -> service.liberarMesa(1, waiter));
+        service.liberarMesaForzado(1, waiter);
+        assertEquals(TableSessionStatus.WAITING_WAITER, session.getStatus());
+        when(details.existsUndeliveredByMesaId(1)).thenReturn(false);
+        service.liberarMesa(1, waiter);
+        assertEquals(TableSessionStatus.CLOSED, session.getStatus());
+        assertEquals("LIBRE", table.getEstado());
+    }
+
+    @Test
+    void batchDispatchValidatesAllRoundsBeforeChangingEither() {
+        var details = mock(DetallePedidoRepository.class);
+        var service = new PedidoService(null, details, mock(MesaRepository.class), null, null, null, null, null, null);
+        var owner = user(1, "ROLE_MESERO");
+        var other = user(2, "ROLE_MESERO");
+        var first = new DetallePedido(new Producto(), 1, BigDecimal.TEN, null);
+        var second = new DetallePedido(new Producto(), 1, BigDecimal.TEN, null);
+        for (var item : List.of(first, second)) {
+            var order = new Pedido();
+            order.setEstado("PAGADO");
+            order.setUsuario(owner);
+            order.addDetalle(item);
+            item.setEstadoPreparacion("LISTO");
+        }
+        when(details.findPorMesaYEstado(1, "LISTO")).thenReturn(List.of(first, second));
+        second.getPedido().setUsuario(other);
+        assertThrows(AccessDeniedException.class, () -> service.recogerListosPorMesa(1, owner));
+        assertEquals("LISTO", first.getEstadoPreparacion());
+        second.getPedido().setUsuario(owner);
+        service.recogerListosPorMesa(1, owner);
+        assertEquals("RECOGIDO", first.getEstadoPreparacion());
+        assertEquals("RECOGIDO", second.getEstadoPreparacion());
+        when(details.findPorMesaYEstado(1, "RECOGIDO")).thenReturn(List.of(first, second));
+        assertThrows(AccessDeniedException.class, () -> service.entregarRecogidosPorMesa(1, other));
+        service.entregarRecogidosPorMesa(1, owner);
+        for (var item : List.of(first, second)) {
+            assertEquals("ENTREGADO", item.getEstadoPreparacion());
+            assertEquals("PAGADO", item.getPedido().getEstado());
+        }
     }
 
     @Test

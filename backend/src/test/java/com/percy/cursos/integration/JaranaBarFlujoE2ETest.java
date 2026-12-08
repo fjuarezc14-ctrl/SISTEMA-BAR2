@@ -297,11 +297,16 @@ class JaranaBarFlujoE2ETest {
                 .andExpect(jsonPath("$.serieComprobante").value("B001"))
                 .andExpect(jsonPath("$.pagos[0].vueltoEntregado").value(10.00));
 
-        // Verificar que la mesa se liberó automáticamente a LIBRE
-        mvc.perform(get("/api/v1/mesas/" + mesaId)
-                .header("Authorization", "Bearer " + tokenMesero))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.estado").value("LIBRE"));
+        // El cobro conserva la mesa ocupada hasta la entrega del último ítem.
+        mvc.perform(get("/api/v1/mesas/" + mesaId).header("Authorization", "Bearer " + tokenMesero))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("OCUPADA"));
+        mvc.perform(patch("/api/v1/pedidos/detalles/" + detalleId + "/recoger")
+                        .header("Authorization", "Bearer " + tokenMesero))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.estadoPreparacion").value("RECOGIDO"));
+        mvc.perform(patch("/api/v1/pedidos/mesa/" + mesaId + "/entregar-recogidos")
+                        .header("Authorization", "Bearer " + tokenMesero)).andExpect(status().isOk());
+        mvc.perform(post("/api/v1/mesas/" + mesaId + "/liberar").header("Authorization", "Bearer " + tokenMesero))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("LIBRE"));
 
         // I. Cajero cierra turno con Arqueo Ciego
         // Fondo inicial: 100.00 + Cobrado en efectivo: 40.00 = Total esperado: 140.00

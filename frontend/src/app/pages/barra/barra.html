@@ -51,7 +51,7 @@
     </div>
     <div class="tarjeta-kds kds-listos">
       <span class="num-kds">{{ listos() }}</span>
-      <span class="txt-kds">Listos por entregar (Verde)</span>
+      <span class="txt-kds">Listos para recoger (Verde)</span>
     </div>
   </div>
 
@@ -83,7 +83,7 @@
       class="filtro-btn"
       [class.activo]="filtro() === 'LISTO'"
       (click)="filtro.set('LISTO')">
-      Listos por entregar ({{ listos() }})
+      Listos para recoger ({{ listos() }})
     </button>
   </div>
 
@@ -148,7 +148,7 @@
               <div class="despachado-texto">En cola (solo lectura)</div>
             } @else if (item.estadoPreparacion === 'PENDIENTE' && isDirectDispatch(item)) {
               <button type="button" class="btn btn-kds-accion btn-exito" (click)="entregar(item)"
-                [disabled]="procesandoIds().has(item.id)">✓ Despachar</button>
+                [disabled]="procesandoIds().has(item.id)">{{ item.mesaId != null ? 'Recoger' : 'Despachar' }}</button>
             } @else if (item.estadoPreparacion === 'PENDIENTE') {
               <button type="button" class="btn btn-kds-accion btn-aviso" (click)="avanzarEstado(item)" [disabled]="procesandoIds().has(item.id)">
                 ▶ Iniciar Preparación
@@ -159,7 +159,7 @@
               </button>
             } @else if (item.estadoPreparacion === 'LISTO') {
               <button type="button" class="btn btn-kds-accion btn-despachar" (click)="entregar(item)" [disabled]="procesandoIds().has(item.id)">
-                {{ procesandoIds().has(item.id) ? 'Registrando entrega...' : '✓ Despachar / Entregar' }}
+                {{ procesandoIds().has(item.id) ? 'Registrando...' : (item.mesaId != null ? 'Recoger' : 'Entregar') }}
               </button>
             }
           </div>

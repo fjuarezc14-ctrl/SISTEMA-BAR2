@@ -89,7 +89,7 @@ export class Barra implements OnInit, OnDestroy {
     if (cola.length === 0) return 'Sin pedidos en cola';
     const enEspera = cola.filter((i) => i.estadoPreparacion !== 'LISTO');
     if (enEspera.length === 0) {
-      return `${cola.length} ${cola.length === 1 ? 'listo' : 'listos'} por entregar`;
+      return `${cola.length} ${cola.length === 1 ? 'listo' : 'listos'} para recoger`;
     }
     const maxMin = Math.max(...enEspera.map((i) => this.calcularMinutosEspera(i.fechaHoraEnvio)));
     return `${cola.length} en cola · el más antiguo espera ${maxMin} min`;
@@ -194,11 +194,14 @@ export class Barra implements OnInit, OnDestroy {
     const directoPendiente = this.isDirectDispatch(item) && item.estadoPreparacion === 'PENDIENTE';
     if (this.procesandoIds().has(item.id) || (!directoPendiente && item.estadoPreparacion !== 'LISTO')) return;
     this.marcarProcesando(item.id, true);
-    this.pedidoService.marcarEntregado(item.id).subscribe({
+    const despacho = item.mesaId != null
+      ? this.pedidoService.marcarRecogido(item.id)
+      : this.pedidoService.marcarEntregado(item.id);
+    despacho.subscribe({
       next: () => {
         this.marcarProcesando(item.id, false);
         this.items.update((lista) => lista.filter((i) => i.id !== item.id));
-        this.notif.mostrar(`✓ ${item.producto.nombre} entregado al cliente/mesero.`);
+        this.notif.mostrar(`✓ ${item.producto.nombre} ${item.mesaId != null ? 'recogido para la mesa' : 'entregado en mostrador'}.`);
       },
       error: (e) => {
         this.marcarProcesando(item.id, false);

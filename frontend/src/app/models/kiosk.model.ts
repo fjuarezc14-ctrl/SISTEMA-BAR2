@@ -77,6 +77,7 @@ export interface TableSession {
   claimedAt: string | null;
   waitingMinutes: number;
   pendingQrOrdersCount: number;
+  hasOpenPosOrder?: boolean;
 }
 
 export interface WaiterOption {

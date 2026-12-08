@@ -1,0 +1,239 @@
+<div class="servicio-contenedor">
+  <app-waiter-shift-banner />
+
+  <header class="servicio-cabecera">
+    <div>
+      <h2>Tablero de Servicio</h2>
+      <p class="servicio-subtitulo">
+        Flujo en vivo: Tomar mesa → Cobrar en POS → Recoger en barra → Entregar en mesa
+      </p>
+    </div>
+
+    <div class="servicio-controles">
+      <div class="filtro-alcance" role="group" aria-label="Alcance del tablero">
+        <button
+          type="button"
+          class="alcance-btn"
+          [class.activo]="soloMisMesas()"
+          (click)="soloMisMesas.set(true)">
+          Mis mesas
+        </button>
+        <button
+          type="button"
+          class="alcance-btn"
+          [class.activo]="!soloMisMesas()"
+          (click)="soloMisMesas.set(false)">
+          Todo el salón
+        </button>
+      </div>
+      <button type="button" class="btn-refrescar" (click)="cargarTablero()" [disabled]="cargando()">
+        🔄 Actualizar
+      </button>
+    </div>
+  </header>
+
+  <section class="kanban-grid">
+    <!-- Columna 1: Por Tomar / Cobrar -->
+    <article class="kanban-col col-cobrar">
+      <header class="col-header">
+        <span>1. Por Tomar / Cobrar</span>
+        <span class="col-badge">{{ totalPorTomarCobrar() }}</span>
+      </header>
+      <div class="col-body">
+        @if (totalPorTomarCobrar() === 0) {
+          <p class="col-vacia">Sin mesas ni cobros QR pendientes</p>
+        }
+
+        @for (s of sesionesSinMesero(); track s.id) {
+          <div class="card-kanban card-espera">
+            <div class="card-top">
+              <strong>{{ s.tableNumber }}</strong>
+              <span class="tag tag-espera">QR escaneado</span>
+            </div>
+            <p class="card-meta">Esperando mesero · {{ s.waitingMinutes }} min</p>
+            <div class="card-acciones">
+              <button
+                type="button"
+                class="btn-primario"
+                [disabled]="estaProcesando('claim-' + s.id)"
+                (click)="tomarMesa(s)">
+                Tomar mesa
+              </button>
+              <button
+                type="button"
+                class="btn-fantasma"
+                [disabled]="estaProcesando('free-' + s.tableId)"
+                (click)="liberarMesa(s.tableId, s.tableNumber)">
+                Liberar vacía
+              </button>
+            </div>
+          </div>
+        }
+
+        @for (q of ordenesPorCobrar(); track q.qrPaymentId) {
+          <div class="card-kanban card-cobro">
+            <div class="card-top">
+              <strong>{{ q.tableNumber }}</strong>
+              <span class="tag tag-cobro">S/ {{ q.totalAmount | number:'1.2-2' }}</span>
+            </div>
+            @if (q.assignedWaiterName) {
+              <p class="card-mesero">👤 {{ q.assignedWaiterName }}</p>
+            }
+            <ul class="card-items">
+              @for (it of q.items; track $index) {
+                <li>{{ it.quantity }}× {{ it.productName }}</li>
+              }
+            </ul>
+            <div class="card-acciones">
+              <button type="button" class="btn-cobrar" (click)="cobrarEnPos(q)">
+                💵 Cobrar en POS
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    </article>
+
+    <!-- Columna 2: En Barra / Cocina -->
+    <article class="kanban-col col-barra">
+      <header class="col-header">
+        <span>2. En Barra / Cocina</span>
+        <span class="col-badge">{{ totalEnBarra() }}</span>
+      </header>
+      <div class="col-body">
+        @if (gruposEnBarra().length === 0) {
+          <p class="col-vacia">Nada preparándose en barra</p>
+        }
+        @for (g of gruposEnBarra(); track g.mesaId) {
+          <div class="card-kanban">
+            <div class="card-top">
+              <strong>{{ g.mesaNumero }}</strong>
+              <span class="tag tag-tiempo">⏱ {{ g.maxMinutos }} min</span>
+            </div>
+            @if (g.waiterName) {
+              <p class="card-mesero">👤 {{ g.waiterName }}</p>
+            }
+            <ul class="card-items">
+              @for (it of g.items; track it.id) {
+                <li>
+                  <span>{{ it.cantidad }}× {{ it.producto.nombre }}</span>
+                  <span class="mini-estado">{{ it.estadoPreparacion === 'EN_PREPARACION' ? 'Preparando' : 'En cola' }}</span>
+                </li>
+              }
+            </ul>
+          </div>
+        }
+      </div>
+    </article>
+
+    <!-- Columna 3: Listos para Recoger -->
+    <article class="kanban-col col-listos listos">
+      <header class="col-header">
+        <span>3. Listos en Barra</span>
+        <span class="col-badge badge-verde">{{ totalListos() }}</span>
+      </header>
+      <div class="col-body">
+        @if (gruposListos().length === 0) {
+          <p class="col-vacia">Sin pedidos listos para recoger</p>
+        }
+        @for (g of gruposListos(); track g.mesaId) {
+          <article class="card-kanban card-listo">
+            <div class="card-top">
+              <strong>{{ g.mesaNumero }}</strong>
+              <span class="tag tag-listo">LISTO · {{ g.maxMinutos }} min</span>
+            </div>
+            @if (g.waiterName) {
+              <p class="card-mesero">👤 {{ g.waiterName }}</p>
+            }
+            <ul class="card-items">
+              @for (it of g.items; track it.id) {
+                <li>
+                  <span>{{ it.cantidad }}× {{ it.producto.nombre }}</span>
+                  @if (puedeOperar(g.waiterUsername ?? g.waiterName)) {
+                    <button
+                      type="button"
+                      class="btn-mini"
+                      [disabled]="estaProcesando('pick-item-' + it.id)"
+                      (click)="recogerItem(it)">
+                      Recoger
+                    </button>
+                  }
+                </li>
+              }
+            </ul>
+            @if (puedeOperar(g.waiterUsername ?? g.waiterName)) {
+              <div class="card-acciones">
+                <button
+                  type="button"
+                  class="btn-recoger"
+                  [disabled]="estaProcesando('pick-mesa-' + g.mesaId)"
+                  (click)="recogerTodoMesa(g)">
+                  Recoger todo
+                </button>
+              </div>
+            }
+          </article>
+        }
+      </div>
+    </article>
+
+    <!-- Columna 4: Por Entregar en Mesa / Liberar -->
+    <article class="kanban-col col-entregar entrega">
+      <header class="col-header">
+        <span>4. Por Entregar / Mesa</span>
+        <span class="col-badge badge-azul">{{ totalPorEntregar() }}</span>
+      </header>
+      <div class="col-body">
+        @if (gruposRecogidos().length === 0 && sesionesParaLiberar().length === 0) {
+          <p class="col-vacia">Sin entregas pendientes</p>
+        }
+        @for (g of gruposRecogidos(); track g.mesaId) {
+          <div class="card-kanban card-recogido">
+            <div class="card-top">
+              <strong>{{ g.mesaNumero }}</strong>
+              <span class="tag tag-recogido">En mano</span>
+            </div>
+            @if (g.waiterName) {
+              <p class="card-mesero">👤 {{ g.waiterName }}</p>
+            }
+            <ul class="card-items">
+              @for (it of g.items; track it.id) {
+                <li>{{ it.cantidad }}× {{ it.producto.nombre }}</li>
+              }
+            </ul>
+            <div class="card-acciones">
+              <button
+                type="button"
+                class="btn-entregar"
+                [disabled]="estaProcesando('deliver-mesa-' + g.mesaId)"
+                (click)="entregarTodoMesa(g)">
+                Entregado en mesa
+              </button>
+            </div>
+          </div>
+        }
+
+        @for (s of sesionesParaLiberar(); track s.id) {
+          <div class="card-kanban card-liberar">
+            <div class="card-top">
+              <strong>{{ s.tableNumber }}</strong>
+              <span class="tag tag-ok">Todo entregado</span>
+            </div>
+            @if (s.assignedWaiterName) {
+              <p class="card-mesero">👤 {{ s.assignedWaiterName }}</p>
+            }
+            <div class="card-acciones">
+              <button
+                type="button"
+                class="btn-fantasma"
+                [disabled]="estaProcesando('free-' + s.tableId)"
+                (click)="liberarMesa(s.tableId, s.tableNumber)">
+                Liberar mesa
+              </button>
+            </div>
+          </div>
+        }
+      </div>
+    </article>
+  </section>
+</div>

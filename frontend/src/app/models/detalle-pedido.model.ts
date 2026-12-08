@@ -1,6 +1,13 @@
 import { Producto } from './producto.model';
 
-export type EstadoPreparacion = 'PENDIENTE' | 'EN_PREPARACION' | 'LISTO' | 'ENTREGADO' | 'ANULADO';
+export type EstadoPreparacion =
+  | 'HOLD'
+  | 'PENDIENTE'
+  | 'EN_PREPARACION'
+  | 'LISTO'
+  | 'RECOGIDO'
+  | 'ENTREGADO'
+  | 'ANULADO';
 
 export interface ItemPedidoRequest {
   productoId: number;
@@ -27,10 +34,14 @@ export interface DetallePedido {
   notasPreparacion?: string;
   estadoPreparacion: EstadoPreparacion | string;
   fechaHoraEnvio: string;
-  // Origen del ticket (expuesto por el backend para el KDS de barra)
+  // Origen del ticket (expuesto por el backend para el KDS de barra y tablero de servicio)
   pedidoId?: number | null;
   tipoPedido?: string | null;
+  mesaId?: number | null;
   mesaNumero?: string | null;
+  tableSessionId?: number | null;
+  waiterId?: number | null;
+  waiterName?: string | null;
   // Estado de la comanda padre (PAGADO en ventas directas de mostrador)
   pedidoEstado?: string | null;
   referenciaCliente?: string | null;

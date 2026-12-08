@@ -53,7 +53,7 @@ public class DetallePedido {
     private String notasPreparacion;
 
     @Column(name = "estado_preparacion", nullable = false, length = 20)
-    private String estadoPreparacion = "PENDIENTE"; // PENDIENTE, EN_PREPARACION, LISTO, ENTREGADO, ANULADO
+    private String estadoPreparacion = "PENDIENTE"; // HOLD, PENDIENTE, EN_PREPARACION, LISTO, RECOGIDO, ENTREGADO, ANULADO
 
     @Column(name = "fecha_hora_envio", nullable = false)
     private LocalDateTime fechaHoraEnvio;
@@ -91,10 +91,20 @@ public class DetallePedido {
 
     // Datos de origen expuestos en JSON para el KDS de barra (el Pedido padre se omite por @JsonBackReference)
     public Integer getPedidoId() { return pedido != null ? pedido.getId() : null; }
-    public String getTipoPedido() { return pedido != null ? pedido.getTipoPedido() : null; }
-    public String getMesaNumero() {
-        return (pedido != null && pedido.getMesa() != null) ? pedido.getMesa().getNumeroMesa() : null;
+    public Integer getMesaId() { return pedido != null && pedido.getMesa() != null ? pedido.getMesa().getId() : null; }
+    public Integer getTableSessionId() {
+        return pedido != null && pedido.getTableSession() != null ? pedido.getTableSession().getId() : null;
     }
+    private Usuario waiter() {
+        if (pedido == null) return null;
+        TableSession session = pedido.getTableSession();
+        return session != null && session.getAssignedWaiter() != null ? session.getAssignedWaiter() : pedido.getUsuario();
+    }
+    public Integer getWaiterId() { return waiter() == null ? null : waiter().getId(); }
+    public String getWaiterName() { return waiter() == null ? null : waiter().getNombreCompleto(); }
+    public String getWaiterUsername() { return waiter() == null ? null : waiter().getUsername(); }
+    public String getTipoPedido() { return pedido != null ? pedido.getTipoPedido() : null; }
+
     // Estado de la comanda padre (ej. PAGADO en ventas directas de mostrador) para el badge del KDS
     public String getPedidoEstado() { return pedido != null ? pedido.getEstado() : null; }
     public String getReferenciaCliente() { return pedido != null ? pedido.getReferenciaCliente() : null; }

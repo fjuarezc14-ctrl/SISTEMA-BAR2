@@ -103,6 +103,21 @@ class KioskQrAndTableSessionIntegrationTest {
     }
 
     @Test
+    void scansShareAnOccupiedTableUntilAWaiterReleasesIt() throws Exception {
+        Mesa mesa = createFreeTestTable("QR-" + UUID.randomUUID().toString().substring(0, 6));
+        String entry = "/api/v1/public/kiosk/entry/" + mesa.getQrToken();
+        String response = mvc.perform(post(entry)).andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String token = mapper.readTree(response).get("sessionToken").asText();
+        assertFalse(token.isBlank());
+        mvc.perform(post(entry)).andExpect(status().isOk()).andExpect(jsonPath("$.sessionToken").value(token));
+        assertEquals("OCUPADA", mesaRepository.findById(mesa.getId()).orElseThrow().getEstado());
+        mvc.perform(post("/api/v1/mesas/" + mesa.getId() + "/liberar").header("Authorization", "Bearer " + waiter2Token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.estado").value("LIBRE"));
+        mvc.perform(get("/api/v1/public/kiosk/s/" + token)).andExpect(status().isGone());
+    }
+
+    @Test
     @DisplayName("1. Kiosco QR: pago digital con captura, bloqueo de código repetido y reclamo atómico de mozo")
     void digitalOrderClaimAndDuplicateOperationBlock() throws Exception {
         Mesa mesa = createFreeTestTable("QR-T1-" + UUID.randomUUID().toString().substring(0, 6));
@@ -259,6 +274,35 @@ class KioskQrAndTableSessionIntegrationTest {
         mvc.perform(post("/api/v1/table-sessions/" + sessionId + "/close")
                         .header("Authorization", "Bearer " + waiter1Token))
                 .andExpect(status().isForbidden());
+        String item = "/api/v1/pedidos/detalles/" + heldItemId;
+        String table = "/api/v1/pedidos/mesa/" + mesa.getId();
+        String release = "/api/v1/mesas/" + mesa.getId() + "/liberar";
+        for (String state : List.of("EN_PREPARACION", "LISTO")) {
+            mvc.perform(patch(item + "/estado").header("Authorization", "Bearer " + adminToken)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(mapper.writeValueAsString(java.util.Map.of("estadoPreparacion", state))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.estadoPreparacion").value(state));
+        }
+        mvc.perform(post(release).header("Authorization", "Bearer " + waiter2Token)).andExpect(status().isConflict());
+        mvc.perform(patch(item + "/recoger").header("Authorization", "Bearer " + waiter1Token)).andExpect(status().isForbidden());
+        mvc.perform(patch(table + "/recoger-listos").header("Authorization", "Bearer " + waiter2Token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].estadoPreparacion").value("RECOGIDO"));
+        mvc.perform(patch(item + "/recoger").header("Authorization", "Bearer " + waiter2Token)).andExpect(status().isOk());
+        mvc.perform(get("/api/v1/pedidos/barra/fifo").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[*].id", Matchers.not(Matchers.hasItem(heldItemId))));
+        mvc.perform(get("/api/v1/pedidos/servicio/cola").header("Authorization", "Bearer " + waiter2Token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[*].id", Matchers.hasItem(heldItemId)));
+        mvc.perform(post(release).header("Authorization", "Bearer " + waiter2Token)).andExpect(status().isConflict());
+        mvc.perform(post("/api/v1/table-sessions/" + sessionId + "/close").header("Authorization", "Bearer " + waiter2Token))
+                .andExpect(status().isConflict());
+        mvc.perform(patch(table + "/entregar-recogidos").header("Authorization", "Bearer " + waiter1Token))
+                .andExpect(status().isForbidden());
+        mvc.perform(patch(table + "/entregar-recogidos").header("Authorization", "Bearer " + waiter2Token))
+                .andExpect(status().isOk()).andExpect(jsonPath("$[0].estadoPreparacion").value("ENTREGADO"));
+        for (String queue : List.of("barra/fifo", "servicio/cola")) {
+            mvc.perform(get("/api/v1/pedidos/" + queue).header("Authorization", "Bearer " + adminToken))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$[*].id", Matchers.not(Matchers.hasItem(heldItemId))));
+        }
         mvc.perform(post("/api/v1/table-sessions/" + sessionId + "/close")
                         .header("Authorization", "Bearer " + waiter2Token))
                 .andExpect(status().isOk())

@@ -33,7 +33,7 @@ export class AuthService {
       case 'ROLE_ADMIN':
         return '/dashboard';
       case 'ROLE_MESERO':
-        return '/mesas';
+        return '/servicio';
       case 'ROLE_BARTENDER':
         return '/barra';
       case 'ROLE_CAJERO':
@@ -48,9 +48,13 @@ export class AuthService {
   // Espejo de los guards de app.routes.ts: evita mandar a un returnUrl que el rol no puede abrir
   puedeAccederARuta(url: string): boolean {
     const base = url.split('?')[0].split('#')[0];
-    if (['/mi-turno', '/mi-turno/', '/mozo/turno', '/mozo/turno/'].includes(base)) return this.esMesero() || this.esAdmin();
+    if (['/mi-turno', '/mi-turno/', '/mozo/turno', '/mozo/turno/', '/caja/mi-turno', '/caja/mi-turno/'].includes(base)) {
+      return this.esMesero() || this.esAdmin();
+    }
     if (this.esAdmin()) return true;
-    if (base.startsWith('/mesas') || base.startsWith('/comandas')) return this.esMesero() || this.esCajero();
+    if (base === '/servicio' || base === '/servicio/' || base.startsWith('/mesas') || base.startsWith('/comandas') || base.startsWith('/caja/pedidos')) {
+      return this.esMesero() || this.esCajero();
+    }
     if (base.startsWith('/barra')) return this.esBartender();
     if (base.startsWith('/puerta')) return this.esHost() || this.esCajero();
     // El Consolidado Multicaja es exclusivo del Administrador (ya resuelto arriba)

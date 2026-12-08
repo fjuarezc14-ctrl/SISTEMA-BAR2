@@ -199,7 +199,7 @@ export class Dashboard implements OnInit {
   }
 
   irAComanda(): void {
-    this.router.navigate(['/comandas']);
+    this.router.navigate(['/caja/pedidos']);
   }
 
   irABarra(): void {

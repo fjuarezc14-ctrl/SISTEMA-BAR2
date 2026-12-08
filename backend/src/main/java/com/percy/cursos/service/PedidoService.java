@@ -117,6 +117,7 @@ public class PedidoService {
                 pedido.setNumeroComensales(req.getNumeroComensales() != null ? req.getNumeroComensales() : 1);
                 pedido.setFechaHoraApertura(LocalDateTime.now());
 
+                if ("ROLE_MESERO".equals(usuario.getRol())) mesa.setOpenedByWaiterId(usuario.getId());
                 mesa.setEstado("OCUPADA");
                 mesaRepository.save(mesa);
             } else if ("PIDIENDO_CUENTA".equalsIgnoreCase(mesa.getEstado())) {
@@ -173,9 +174,9 @@ public class PedidoService {
         return pedidoRepository.save(pedido);
     }
 
-    private static final Set<String> ESTADOS_PREPARACION = Set.of("PENDIENTE", "EN_PREPARACION", "LISTO", "ENTREGADO");
-    private static final Set<String> LISTO_O_ENTREGADO = Set.of("LISTO", "ENTREGADO");
-    private static final Set<String> AVANZADOS = Set.of("EN_PREPARACION", "LISTO", "ENTREGADO");
+    private static final Set<String> ESTADOS_PREPARACION = Set.of("PENDIENTE", "EN_PREPARACION", "LISTO", "RECOGIDO", "ENTREGADO");
+    private static final Set<String> LISTO_O_ENTREGADO = Set.of("LISTO", "RECOGIDO", "ENTREGADO");
+    private static final Set<String> AVANZADOS = Set.of("EN_PREPARACION", "LISTO", "RECOGIDO", "ENTREGADO");
 
     private String limpiarTexto(String texto) {
         return (texto != null && !texto.isBlank()) ? texto.trim() : null;
@@ -244,7 +245,31 @@ public class PedidoService {
         return guardado;
     }
 
-    // Despacho de un ítem: LISTO -> ENTREGADO (sale de la cola activa del KDS). Idempotente si ya estaba ENTREGADO.
+    // Despacho de un ítem en barra: LISTO -> RECOGIDO (sale de la pantalla de Barra KDS y pasa a "Por entregar en mesa")
+    public DetallePedido marcarRecogido(Integer detalleId, Usuario operator) {
+        DetallePedido detalle = detallePedidoRepository.findById(detalleId)
+                .orElseThrow(() -> new ResourceNotFoundException("Ítem de pedido no encontrado"));
+        WaiterOwnership.requireOrder(operator, detalle.getPedido());
+        if ("RECOGIDO".equals(detalle.getEstadoPreparacion()) || "ENTREGADO".equals(detalle.getEstadoPreparacion())) {
+            return detalle;
+        }
+        validarNoAnulado(detalle);
+        boolean despachoDirecto = "PENDIENTE".equals(detalle.getEstadoPreparacion()) && !detalle.getRequiresPreparation();
+        if (!despachoDirecto && !"LISTO".equals(detalle.getEstadoPreparacion())) {
+            throw new ConflictException("Solo se pueden recoger ítems que ya estén marcados como LISTO en barra/cocina");
+        }
+        detalle.setEstadoPreparacion("RECOGIDO");
+        DetallePedido guardado = detallePedidoRepository.save(detalle);
+
+        Pedido padre = detalle.getPedido();
+        if (padre != null) {
+            sincronizarEstadoPedido(padre);
+            pedidoRepository.save(padre);
+        }
+        return guardado;
+    }
+
+    // Despacho de un ítem al cliente: RECOGIDO o LISTO -> ENTREGADO (sale de la cola activa). Idempotente si ya estaba ENTREGADO.
     public DetallePedido marcarEntregado(Integer detalleId, Usuario operator) {
         DetallePedido detalle = detallePedidoRepository.findById(detalleId)
                 .orElseThrow(() -> new ResourceNotFoundException("Ítem de pedido no encontrado"));
@@ -258,8 +283,8 @@ public class PedidoService {
         }
         validarNoAnulado(detalle);
         boolean despachoDirecto = "PENDIENTE".equals(detalle.getEstadoPreparacion()) && !detalle.getRequiresPreparation();
-        if (!despachoDirecto && !"LISTO".equals(detalle.getEstadoPreparacion())) {
-            throw new ConflictException("Solo se pueden entregar ítems que ya estén marcados como LISTO en barra/cocina");
+        if (!despachoDirecto && !"LISTO".equals(detalle.getEstadoPreparacion()) && !"RECOGIDO".equals(detalle.getEstadoPreparacion())) {
+            throw new ConflictException("Solo se pueden entregar ítems que estén LISTO o RECOGIDO");
         }
         detalle.setEstadoPreparacion("ENTREGADO");
         DetallePedido guardado = detallePedidoRepository.save(detalle);
@@ -272,7 +297,7 @@ public class PedidoService {
         return guardado;
     }
 
-    // Entrega en bloque de todos los ítems LISTO de una comanda
+    // Entrega en bloque de todos los ítems LISTO o RECOGIDO de una comanda
     public Pedido entregarTodosListos(Integer pedidoId, Usuario operator) {
         Pedido pedido = obtenerPorId(pedidoId);
         WaiterOwnership.requireOrder(operator, pedido);
@@ -281,16 +306,54 @@ public class PedidoService {
         }
         int entregados = 0;
         for (DetallePedido d : pedido.getDetalles()) {
-            if ("LISTO".equals(d.getEstadoPreparacion())) {
+            if ("LISTO".equals(d.getEstadoPreparacion()) || "RECOGIDO".equals(d.getEstadoPreparacion())) {
                 d.setEstadoPreparacion("ENTREGADO");
                 entregados++;
             }
         }
         if (entregados == 0) {
-            throw new ConflictException("No hay ítems listos pendientes de entrega en esta comanda");
+            throw new ConflictException("No hay ítems listos o recogidos pendientes de entrega en esta comanda");
         }
         sincronizarEstadoPedido(pedido);
         return pedidoRepository.save(pedido);
+    }
+
+    @Transactional(readOnly = true)
+    public List<DetallePedido> listarColaServicioMesas() {
+        return detallePedidoRepository.findColaServicioMesas();
+    }
+
+    public List<DetallePedido> recogerListosPorMesa(Integer mesaId, Usuario operator) {
+        List<DetallePedido> listos = detallePedidoRepository.findPorMesaYEstado(mesaId, "LISTO");
+        if (listos.isEmpty()) {
+            throw new ConflictException("No hay ítems listos para recoger en esta mesa");
+        }
+        for (DetallePedido d : listos) {
+            WaiterOwnership.requireOrder(operator, d.getPedido());
+        }
+        for (DetallePedido d : listos) {
+            d.setEstadoPreparacion("RECOGIDO");
+        }
+        return detallePedidoRepository.saveAll(listos);
+    }
+
+    public List<DetallePedido> entregarRecogidosPorMesa(Integer mesaId, Usuario operator) {
+        List<DetallePedido> recogidos = detallePedidoRepository.findPorMesaYEstado(mesaId, "RECOGIDO");
+        if (recogidos.isEmpty()) {
+            throw new ConflictException("No hay ítems recogidos pendientes de entrega en esta mesa");
+        }
+        for (DetallePedido d : recogidos) {
+            WaiterOwnership.requireOrder(operator, d.getPedido());
+        }
+        for (DetallePedido d : recogidos) {
+            d.setEstadoPreparacion("ENTREGADO");
+            Pedido padre = d.getPedido();
+            if (padre != null && pedidoRepository != null) {
+                sincronizarEstadoPedido(padre);
+                pedidoRepository.save(padre);
+            }
+        }
+        return detallePedidoRepository.saveAll(recogidos);
     }
 
     // Comandas activas (sin pagar ni anular) de todas las mesas en una sola consulta (evita N+1 desde /mesas)

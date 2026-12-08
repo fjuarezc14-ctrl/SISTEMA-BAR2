@@ -8,10 +8,10 @@ import { WaiterShiftService } from '../../services/waiter-shift.service';
   template: `
     @if (hasOpenShift() === false) {
       <p class="notice">Abre tu turno para cobrar efectivo de órdenes QR.
-        <a routerLink="/mi-turno">Ir a mi turno</a>
+        <a routerLink="/caja/mi-turno">Ir a mi turno</a>
       </p>
     } @else {
-      <p><a routerLink="/mi-turno">Mi turno de mozo</a></p>
+      <p><a routerLink="/caja/mi-turno">Mi turno de mozo</a></p>
     }
   `,
   styles: `

@@ -15,7 +15,7 @@
     </div>
 
     @if (auth.esAdmin() || auth.esMesero()) {
-      <a class="btn btn-secundario" routerLink="/mi-turno">Mi turno</a>
+      <a class="btn btn-secundario" routerLink="/caja/mi-turno">Mi turno</a>
     }
   </div>
 
@@ -121,7 +121,7 @@
         <p role="status">Consultando tu turno…</p>
       } @else if (auth.esMesero()) {
         <h3>Abre tu turno personal para cobrar</h3>
-        <a class="btn btn-exito" routerLink="/mi-turno">Abrir mi turno</a>
+        <a class="btn btn-exito" routerLink="/caja/mi-turno">Abrir mi turno</a>
       } @else {
         <h3>El cobro en el punto de venta requiere un turno de caja abierto</h3>
       }

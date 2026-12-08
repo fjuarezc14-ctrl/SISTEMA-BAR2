@@ -45,22 +45,19 @@
           <span class="nav-icon" aria-hidden="true">▤</span><span class="nav-texto">Reportes</span>
         </a>
       }
+      @if (auth.esAdmin() || auth.esMesero()) {
+        <a routerLink="/servicio" routerLinkActive="activo" title="Tablero">
+          <span class="nav-icon" aria-hidden="true">▦</span><span class="nav-texto">Tablero</span>
+        </a>
+      }
       @if (auth.esAdmin() || auth.esMesero() || auth.esCajero()) {
         <a routerLink="/mesas" routerLinkActive="activo" title="Mesas">
           <span class="nav-icon">🪑</span><span class="nav-texto">Mesas</span>
-        </a>
-        <a routerLink="/comandas" routerLinkActive="activo" title="Pedidos">
-          <span class="nav-icon">📝</span><span class="nav-texto">Pedidos</span>
         </a>
       }
       @if (auth.esAdmin() || auth.esBartender()) {
         <a routerLink="/barra" routerLinkActive="activo" title="Barra">
           <span class="nav-icon">🍸</span><span class="nav-texto">Barra</span>
-        </a>
-      }
-      @if (auth.esAdmin() || auth.esMesero()) {
-        <a routerLink="/mi-turno" routerLinkActive="activo" title="Mi turno">
-          <span class="nav-icon" aria-hidden="true">◷</span><span class="nav-texto">Mi turno</span>
         </a>
       }
       @if (auth.esAdmin() || auth.esCajero() || auth.esMesero()) {

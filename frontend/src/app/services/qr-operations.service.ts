@@ -14,6 +14,10 @@ export class QrOperationsService {
   private sessionsApi = `${environment.apiUrl}/v1/table-sessions`;
   private ordersApi = `${environment.apiUrl}/v1/qr-orders`;
 
+  listSessions(): Observable<TableSession[]> {
+    return this.listActiveSessions();
+  }
+
   listActiveSessions(): Observable<TableSession[]> {
     return this.http.get<TableSession[]>(`${this.sessionsApi}/active`);
   }

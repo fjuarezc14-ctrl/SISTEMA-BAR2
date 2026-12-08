@@ -1,0 +1,275 @@
+import { CommonModule } from '@angular/common';
+import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { Router } from '@angular/router';
+import { catchError, forkJoin, of } from 'rxjs';
+import { WaiterShiftBanner } from '../../components/waiter-shift-banner/waiter-shift-banner';
+import { extraerErrorApi } from '../../models/api-error';
+import { DetallePedido } from '../../models/detalle-pedido.model';
+import { QrOrderSummary, TableSession } from '../../models/kiosk.model';
+import { Mesa } from '../../models/mesa.model';
+import { AuthService } from '../../services/auth.service';
+import { MesaService } from '../../services/mesa.service';
+import { NotificacionService } from '../../services/notificacion.service';
+import { PedidoService } from '../../services/pedido.service';
+import { QrOperationsService } from '../../services/qr-operations.service';
+
+interface GrupoMesaItems {
+  mesaId: number;
+  mesaNumero: string;
+  waiterId: number | null;
+  waiterName: string | null;
+  waiterUsername?: string | null;
+  items: DetallePedido[];
+  maxMinutos: number;
+}
+
+@Component({
+  selector: 'app-servicio',
+  imports: [CommonModule, WaiterShiftBanner],
+  templateUrl: './servicio.html',
+  styleUrl: './servicio.css',
+})
+export class Servicio implements OnInit, OnDestroy {
+  protected auth = inject(AuthService);
+  private mesaService = inject(MesaService);
+  private pedidoService = inject(PedidoService);
+  private qrOps = inject(QrOperationsService);
+  private notif = inject(NotificacionService);
+  private router = inject(Router);
+
+  mesas = signal<Mesa[]>([]);
+  sesiones = signal<TableSession[]>([]);
+  ordenesQr = signal<QrOrderSummary[]>([]);
+  colaServicio = signal<DetallePedido[]>([]);
+  cargando = signal<boolean>(false);
+  procesando = signal<Set<string>>(new Set());
+  soloMisMesas = signal<boolean>(true);
+  horaActual = signal<number>(Date.now());
+
+  private intervaloVivo: ReturnType<typeof setInterval> | null = null;
+  private intervaloHora: ReturnType<typeof setInterval> | null = null;
+  private sincronizando = false;
+
+  ngOnInit(): void {
+    this.soloMisMesas.set(this.auth.esMesero());
+    this.cargarTablero();
+    this.intervaloVivo = setInterval(() => this.cargarTablero(true), 7000);
+    this.intervaloHora = setInterval(() => this.horaActual.set(Date.now()), 30000);
+  }
+
+  ngOnDestroy(): void {
+    if (this.intervaloVivo) clearInterval(this.intervaloVivo);
+    if (this.intervaloHora) clearInterval(this.intervaloHora);
+  }
+
+  cargarTablero(silencioso = false): void {
+    if (this.sincronizando) return;
+    this.sincronizando = true;
+    if (!silencioso) this.cargando.set(true);
+
+    forkJoin({
+      mesas: this.mesaService.listarTodas().pipe(catchError(() => of([] as Mesa[]))),
+      sesiones: this.qrOps.listSessions().pipe(catchError(() => of([] as TableSession[]))),
+      ordenesQr: this.qrOps.listPendingOrders().pipe(catchError(() => of([] as QrOrderSummary[]))),
+      cola: this.pedidoService.obtenerColaServicioMesas().pipe(catchError(() => of([] as DetallePedido[]))),
+    }).subscribe({
+      next: ({ mesas, sesiones, ordenesQr, cola }) => {
+        this.mesas.set(mesas);
+        this.sesiones.set(sesiones);
+        this.ordenesQr.set(ordenesQr);
+        this.colaServicio.set(cola);
+        this.cargando.set(false);
+        this.sincronizando = false;
+      },
+      error: () => {
+        this.cargando.set(false);
+        this.sincronizando = false;
+      },
+    });
+  }
+
+  private miNombre = computed(() => this.auth.sesion()?.username ?? null);
+
+  puedeOperar(waiter: string | null | undefined): boolean {
+    if (this.auth.esAdmin()) return true;
+    const myName = this.miNombre();
+    return myName != null && waiter === myName;
+  }
+
+  private perteneceAMi(waiterName: string | null | undefined): boolean {
+    if (!this.soloMisMesas()) return true;
+    const myName = this.miNombre();
+    return myName != null && waiterName === myName;
+  }
+
+  // Columna 1A: Sesiones esperando mesero (sin asignar)
+  sesionesSinMesero = computed(() =>
+    this.sesiones().filter((s) => s.status === 'WAITING_WAITER' && s.assignedWaiterId == null)
+  );
+
+  // Columna 1B: Órdenes QR pendientes de cobro en POS
+  ordenesPorCobrar = computed(() =>
+    this.ordenesQr().filter(
+      (q) =>
+        q.paymentStatus === 'PENDING_WAITER_CASH' &&
+        (q.assignedWaiterId == null || this.perteneceAMi((q as any).assignedWaiterUsername ?? q.assignedWaiterName))
+    )
+  );
+
+  // Agrupador por mesa para columnas 2, 3 y 4
+  private agruparPorEstado(estado: string | string[]): GrupoMesaItems[] {
+    const estados = Array.isArray(estado) ? estado : [estado];
+    const map = new Map<number, GrupoMesaItems>();
+    for (const item of this.colaServicio()) {
+      if (!estados.includes(item.estadoPreparacion)) continue;
+      if (!this.perteneceAMi((item as any).waiterUsername ?? item.waiterName)) continue;
+      const mesaId = item.mesaId;
+      if (mesaId == null) continue;
+      let grupo = map.get(mesaId);
+      if (!grupo) {
+        grupo = {
+          mesaId,
+          mesaNumero: item.mesaNumero ?? `Mesa #${mesaId}`,
+          waiterId: item.waiterId ?? null,
+          waiterName: item.waiterName ?? null,
+          waiterUsername: (item as any).waiterUsername ?? null,
+          items: [],
+          maxMinutos: 0,
+        };
+        map.set(mesaId, grupo);
+      }
+      grupo.items.push(item);
+      const mins = this.calcularMinutos(item.fechaHoraEnvio);
+      if (mins > grupo.maxMinutos) grupo.maxMinutos = mins;
+    }
+    return Array.from(map.values()).sort((a, b) => b.maxMinutos - a.maxMinutos);
+  }
+
+  gruposEnBarra = computed(() => this.agruparPorEstado(['PENDIENTE', 'EN_PREPARACION']));
+  gruposListos = computed(() => this.agruparPorEstado('LISTO'));
+  gruposRecogidos = computed(() => this.agruparPorEstado('RECOGIDO'));
+
+  // Mesas activas asignadas al mesero que ya no tienen ítems pendientes ni pagos pendientes (listas para liberar)
+  sesionesParaLiberar = computed(() => {
+    const mesasConCola = new Set(this.colaServicio().map((d) => d.mesaId).filter((id): id is number => id != null));
+    const mesasConQrPendiente = new Set(this.ordenesQr().map((q) => q.tableId));
+    return this.sesiones().filter(
+      (s) =>
+        s.status === 'ACTIVE' &&
+        this.perteneceAMi((s as any).assignedWaiterUsername ?? s.assignedWaiterName) &&
+        !mesasConCola.has(s.tableId) &&
+        !mesasConQrPendiente.has(s.tableId)
+    );
+  });
+
+  totalPorTomarCobrar = computed(() => this.sesionesSinMesero().length + this.ordenesPorCobrar().length);
+  totalEnBarra = computed(() => this.gruposEnBarra().reduce((acc, g) => acc + g.items.length, 0));
+  totalListos = computed(() => this.gruposListos().reduce((acc, g) => acc + g.items.length, 0));
+  totalPorEntregar = computed(() => this.gruposRecogidos().reduce((acc, g) => acc + g.items.length, 0));
+
+  estaProcesando(key: string): boolean {
+    return this.procesando().has(key);
+  }
+
+  private setProcesando(key: string, activo: boolean): void {
+    const next = new Set(this.procesando());
+    if (activo) next.add(key);
+    else next.delete(key);
+    this.procesando.set(next);
+  }
+
+  tomarMesa(session: TableSession): void {
+    const key = `claim-${session.id}`;
+    if (this.estaProcesando(key)) return;
+    this.setProcesando(key, true);
+    this.qrOps.claimSession(session.id).subscribe({
+      next: () => {
+        this.setProcesando(key, false);
+        this.notif.mostrar(`${session.tableNumber} asignada a tu turno`);
+        this.cargarTablero(true);
+      },
+      error: (err) => {
+        this.setProcesando(key, false);
+        this.notif.mostrar((extraerErrorApi(err, 'No se pudo tomar la mesa') ?? 'No se pudo tomar la mesa'));
+        this.cargarTablero(true);
+      },
+    });
+  }
+
+  cobrarEnPos(orden: QrOrderSummary): void {
+    this.router.navigate(['/caja'], { queryParams: { qrPaymentId: orden.qrPaymentId } });
+  }
+
+  recogerTodoMesa(grupo: GrupoMesaItems): void {
+    const key = `pick-mesa-${grupo.mesaId}`;
+    if (this.estaProcesando(key)) return;
+    this.setProcesando(key, true);
+    this.pedidoService.recogerListosDeMesa(grupo.mesaId).subscribe({
+      next: () => {
+        this.setProcesando(key, false);
+        this.notif.mostrar(`Pedido de ${grupo.mesaNumero} recogido de barra`);
+        this.cargarTablero(true);
+      },
+      error: (err) => {
+        this.setProcesando(key, false);
+        this.notif.mostrar((extraerErrorApi(err, 'No se pudo recoger el pedido') ?? 'No se pudo recoger el pedido'));
+      },
+    });
+  }
+
+  recogerItem(item: DetallePedido): void {
+    const key = `pick-item-${item.id}`;
+    if (this.estaProcesando(key)) return;
+    this.setProcesando(key, true);
+    this.pedidoService.marcarRecogido(item.id).subscribe({
+      next: () => {
+        this.setProcesando(key, false);
+        this.cargarTablero(true);
+      },
+      error: (err) => {
+        this.setProcesando(key, false);
+        this.notif.mostrar((extraerErrorApi(err, 'No se pudo recoger el ítem') ?? 'No se pudo recoger el ítem'));
+      },
+    });
+  }
+
+  entregarTodoMesa(grupo: GrupoMesaItems): void {
+    const key = `deliver-mesa-${grupo.mesaId}`;
+    if (this.estaProcesando(key)) return;
+    this.setProcesando(key, true);
+    this.pedidoService.entregarRecogidosDeMesa(grupo.mesaId).subscribe({
+      next: () => {
+        this.setProcesando(key, false);
+        this.notif.mostrar(`Pedido entregado en ${grupo.mesaNumero}`);
+        this.cargarTablero(true);
+      },
+      error: (err) => {
+        this.setProcesando(key, false);
+        this.notif.mostrar((extraerErrorApi(err, 'No se pudo marcar como entregado') ?? 'No se pudo marcar como entregado'));
+      },
+    });
+  }
+
+  liberarMesa(mesaId: number, mesaNumero: string): void {
+    const key = `free-${mesaId}`;
+    if (this.estaProcesando(key)) return;
+    this.setProcesando(key, true);
+    this.mesaService.liberarMesa(mesaId).subscribe({
+      next: () => {
+        this.setProcesando(key, false);
+        this.notif.mostrar(`${mesaNumero} liberada`);
+        this.cargarTablero(true);
+      },
+      error: (err) => {
+        this.setProcesando(key, false);
+        this.notif.mostrar((extraerErrorApi(err, 'No se pudo liberar la mesa') ?? 'No se pudo liberar la mesa'));
+      },
+    });
+  }
+
+  calcularMinutos(fechaIso: string): number {
+    const t = new Date(fechaIso).getTime();
+    if (Number.isNaN(t)) return 0;
+    return Math.max(0, Math.floor((this.horaActual() - t) / 60000));
+  }
+}

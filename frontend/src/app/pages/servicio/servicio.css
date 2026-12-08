@@ -1,0 +1,240 @@
+.servicio-contenedor {
+  padding: 1rem 1.25rem 2rem;
+  max-width: 1440px;
+  margin: 0 auto;
+}
+
+.servicio-cabecera {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 1rem;
+}
+
+.servicio-cabecera h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.servicio-subtitulo {
+  margin: 0.2rem 0 0;
+  font-size: 0.85rem;
+  opacity: 0.75;
+}
+
+.servicio-controles {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.filtro-alcance {
+  display: inline-flex;
+  border: 1px solid var(--borde-suave, rgba(148, 163, 184, 0.3));
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.alcance-btn {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  padding: 0.45rem 0.8rem;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.alcance-btn.activo {
+  background: #2563eb;
+  color: #fff;
+  font-weight: 600;
+}
+
+.btn-refrescar {
+  border: 1px solid var(--borde-suave, rgba(148, 163, 184, 0.35));
+  background: transparent;
+  color: inherit;
+  border-radius: 8px;
+  padding: 0.45rem 0.8rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.kanban-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.9rem;
+  align-items: start;
+}
+
+.kanban-col {
+  background: var(--fondo-tarjeta, rgba(15, 23, 42, 0.04));
+  border: 1px solid var(--borde-suave, rgba(148, 163, 184, 0.22));
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.col-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.75rem 0.9rem;
+  font-weight: 700;
+  font-size: 0.92rem;
+  border-bottom: 1px solid var(--borde-suave, rgba(148, 163, 184, 0.2));
+}
+
+.col-badge {
+  background: rgba(148, 163, 184, 0.22);
+  border-radius: 999px;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.78rem;
+}
+
+.badge-verde {
+  background: rgba(16, 185, 129, 0.2);
+  color: #10b981;
+}
+
+.badge-azul {
+  background: rgba(59, 130, 246, 0.2);
+  color: #3b82f6;
+}
+
+.col-body {
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.col-vacia {
+  margin: 0.5rem 0;
+  text-align: center;
+  font-size: 0.84rem;
+  opacity: 0.65;
+}
+
+.card-kanban {
+  background: var(--fondo-panel, #ffffff);
+  border: 1px solid var(--borde-suave, rgba(148, 163, 184, 0.25));
+  border-radius: 10px;
+  padding: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.card-listo {
+  border-left: 4px solid #10b981;
+}
+
+.card-recogido {
+  border-left: 4px solid #3b82f6;
+}
+
+.card-cobro {
+  border-left: 4px solid #f59e0b;
+}
+
+.card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.card-mesero,
+.card-meta {
+  margin: 0;
+  font-size: 0.8rem;
+  opacity: 0.8;
+}
+
+.card-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+}
+
+.card-items li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.tag {
+  font-size: 0.74rem;
+  padding: 0.15rem 0.45rem;
+  border-radius: 6px;
+  font-weight: 600;
+}
+
+.tag-espera { background: rgba(245, 158, 11, 0.18); color: #d97706; }
+.tag-cobro { background: rgba(245, 158, 11, 0.22); color: #b45309; }
+.tag-tiempo { background: rgba(148, 163, 184, 0.2); }
+.tag-listo { background: rgba(16, 185, 129, 0.18); color: #059669; }
+.tag-recogido { background: rgba(59, 130, 246, 0.18); color: #2563eb; }
+.tag-ok { background: rgba(16, 185, 129, 0.14); color: #059669; }
+
+.mini-estado {
+  font-size: 0.74rem;
+  opacity: 0.7;
+}
+
+.card-acciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45rem;
+  margin-top: 0.2rem;
+}
+
+.btn-primario,
+.btn-cobrar,
+.btn-recoger,
+.btn-entregar,
+.btn-fantasma,
+.btn-mini {
+  border: 0;
+  border-radius: 7px;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-primario { background: #2563eb; color: #fff; flex: 1; }
+.btn-cobrar { background: #d97706; color: #fff; flex: 1; }
+.btn-recoger { background: #10b981; color: #fff; flex: 1; }
+.btn-entregar { background: #2563eb; color: #fff; flex: 1; }
+.btn-fantasma {
+  background: transparent;
+  color: inherit;
+  border: 1px solid var(--borde-suave, rgba(148, 163, 184, 0.35));
+  flex: 1;
+}
+.btn-mini {
+  background: rgba(16, 185, 129, 0.16);
+  color: #059669;
+  padding: 0.2rem 0.45rem;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 1120px) {
+  .kanban-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .kanban-grid {
+    grid-template-columns: 1fr;
+  }
+}

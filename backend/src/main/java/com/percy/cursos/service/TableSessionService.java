@@ -18,6 +18,7 @@ import com.percy.cursos.model.QrPaymentStatus;
 import com.percy.cursos.model.TableSession;
 import com.percy.cursos.model.TableSessionStatus;
 import com.percy.cursos.model.Usuario;
+import com.percy.cursos.repository.DetallePedidoRepository;
 import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.PedidoRepository;
 import com.percy.cursos.repository.QrOrderPaymentRepository;
@@ -37,6 +38,7 @@ public class TableSessionService {
     private final TableSessionRepository tableSessionRepository;
     private final QrOrderPaymentRepository qrOrderPaymentRepository;
     private final PedidoRepository pedidoRepository;
+    private final DetallePedidoRepository detalles;
     private final MesaRepository mesaRepository;
     private final UsuarioRepository usuarioRepository;
 
@@ -45,7 +47,8 @@ public class TableSessionService {
             QrOrderPaymentRepository qrOrderPaymentRepository,
             PedidoRepository pedidoRepository,
             MesaRepository mesaRepository,
-            UsuarioRepository usuarioRepository) {
+            UsuarioRepository usuarioRepository, DetallePedidoRepository detalles) {
+        this.detalles = detalles;
         this.tableSessionRepository = tableSessionRepository;
         this.qrOrderPaymentRepository = qrOrderPaymentRepository;
         this.pedidoRepository = pedidoRepository;
@@ -158,6 +161,9 @@ public class TableSessionService {
             throw new ConflictException("La mesa aún tiene una comanda tradicional sin cobrar");
         }
 
+        if (detalles.existsUndeliveredByMesaId(session.getMesa().getId())) {
+            throw new ConflictException("La mesa tiene ítems pendientes de entrega");
+        }
         session.setStatus(TableSessionStatus.CLOSED);
         session.setClosedAt(LocalDateTime.now());
         TableSession saved = tableSessionRepository.save(session);
@@ -200,6 +206,6 @@ public class TableSessionService {
                 session.getOpenedAt(),
                 session.getClaimedAt(),
                 waitingMinutes,
-                pendingCount);
+                pendingCount, pedidoRepository.findActivoPorMesa(session.getMesa().getId()).isPresent());
     }
 }

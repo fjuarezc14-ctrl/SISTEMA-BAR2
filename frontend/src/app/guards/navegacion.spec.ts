@@ -18,13 +18,14 @@ function jwtVigente(): string {
 // Misma protección que app.routes.ts
 const RUTAS: Record<string, any[]> = {
   '/dashboard': [authGuard, adminGuard],
+  '/servicio': routes.find(route => route.path === 'servicio')!.canActivate ?? [],
   '/mesas': [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])],
-  '/comandas': [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])],
-  '/mi-turno': routes.find(route => route.path === 'mi-turno')!.canActivate ?? [],
   '/barra': [roleGuard(['ROLE_ADMIN', 'ROLE_BARTENDER'])],
   '/puerta': [roleGuard(['ROLE_ADMIN', 'ROLE_HOST', 'ROLE_CAJERO'])],
   '/caja': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO', 'ROLE_MESERO'])],
   // Sub-vistas de Caja: heredan el guard de la ruta padre
+  '/caja/pedidos': [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])],
+  '/caja/mi-turno': [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO'])],
   '/caja/comprobantes': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])],
   '/caja/turnos': [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])],
   // Consolidado Multicaja: guard del padre + guard propio de Administrador
@@ -40,7 +41,7 @@ const RUTAS: Record<string, any[]> = {
 
 const INICIO: Record<string, string> = {
   ROLE_ADMIN: '/dashboard',
-  ROLE_MESERO: '/mesas',
+  ROLE_MESERO: '/servicio',
   ROLE_BARTENDER: '/barra',
   ROLE_CAJERO: '/caja',
   ROLE_HOST: '/puerta',
@@ -91,12 +92,14 @@ describe('navegación por rol', () => {
     });
   }
 
-  it('carga el turno de mozo de forma diferida para mozos y administradores', () => {
-    expect(routes.find(route => route.path === 'mi-turno')?.loadComponent).toBeDefined();
+  it('carga el turno de mozo y pedidos de forma diferida dentro de Caja', () => {
+    const caja = routes.find(route => route.path === 'caja')!;
+    expect(caja.children?.find(route => route.path === 'mi-turno')?.loadComponent).toBeDefined();
+    expect(caja.children?.find(route => route.path === 'pedidos')?.loadComponent).toBeDefined();
     for (const role of Object.keys(INICIO)) {
       const { auth, router } = iniciarComo(role);
-      expect(evaluar(router, '/mi-turno') === true).toBe(role === 'ROLE_MESERO' || role === 'ROLE_ADMIN');
-      expect(auth.puedeAccederARuta('/mi-turno?origen=mesas')).toBe(role === 'ROLE_MESERO' || role === 'ROLE_ADMIN');
+      expect(evaluar(router, '/caja/mi-turno') === true).toBe(role === 'ROLE_MESERO' || role === 'ROLE_ADMIN');
+      expect(auth.puedeAccederARuta('/caja/mi-turno?origen=mesas')).toBe(role === 'ROLE_MESERO' || role === 'ROLE_ADMIN');
     }
   });
 
@@ -117,6 +120,7 @@ describe('navegación por rol', () => {
 
   it('puedeAccederARuta ignora query params', () => {
     const { auth } = iniciarComo('ROLE_MESERO');
+    expect(auth.puedeAccederARuta('/caja/pedidos?mesaId=3')).toBe(true);
     expect(auth.puedeAccederARuta('/comandas?mesaId=3')).toBe(true);
     expect(auth.puedeAccederARuta('/caja?mesaId=3')).toBe(true);
   });
@@ -124,10 +128,10 @@ describe('navegación por rol', () => {
   it('Caja usa rutas hijas protegidas por el guard del padre', () => {
     const caja = routes.find((r) => r.path === 'caja')!;
     expect(caja.canActivate?.length).toBe(1);
-    expect((caja.children ?? []).map((c) => c.path)).toEqual(['', 'comprobantes', 'turnos', 'consolidated']);
-    // El cobro directo es accesible al mesero; las vistas de caja física tienen permisos propios.
+    expect((caja.children ?? []).map((c) => c.path)).toEqual(['', 'pedidos', 'mi-turno', 'comprobantes', 'turnos', 'consolidated']);
+    // El cobro directo es accesible al mesero; las vistas de caja física y turno tienen permisos propios.
     const conGuard = (caja.children ?? []).filter((c) => c.canActivate);
-    expect(conGuard.map((c) => c.path)).toEqual(['comprobantes', 'turnos', 'consolidated']);
+    expect(conGuard.map((c) => c.path)).toEqual(['pedidos', 'mi-turno', 'comprobantes', 'turnos', 'consolidated']);
     expect(conGuard.find(route => route.path === 'consolidated')?.canActivate).toEqual([adminGuard]);
   });
 

@@ -14,11 +14,13 @@ describe('Despacho KDS', () => {
     const beer: DetallePedido = { id: 1, producto, cantidad: 1, precioUnitario: 10, subtotal: 10,
       requiresPreparation: false, estadoPreparacion: 'PENDIENTE', fechaHoraEnvio: new Date().toISOString() };
     const sour = { ...beer, id: 2, requiresPreparation: true, producto: { ...producto, id: 2, nombre: 'Sour' } };
+    const listo = { ...sour, id: 3, mesaId: 4, estadoPreparacion: 'LISTO' };
+    const recoger = vi.fn(() => of({ ...listo, estadoPreparacion: 'RECOGIDO' }));
     const pending = new Subject<DetallePedido[]>();
     const entregar = vi.fn(() => of({ ...beer, estadoPreparacion: 'ENTREGADO' }));
-    const cola = vi.fn().mockReturnValueOnce(of([beer, sour])).mockReturnValue(pending);
+    const cola = vi.fn().mockReturnValueOnce(of([beer, sour, listo])).mockReturnValue(pending);
     TestBed.configureTestingModule({ providers: [
-      { provide: PedidoService, useValue: { obtenerColaBarraFifo: cola, marcarEntregado: entregar } },
+      { provide: PedidoService, useValue: { obtenerColaBarraFifo: cola, marcarEntregado: entregar, marcarRecogido: recoger } },
       { provide: ProductoService, useValue: { listarTodos: () => of([]) } },
       { provide: AuthService, useValue: { esAdmin: () => false, esBartender: () => true } },
       { provide: NotificacionService, useValue: { mostrar: vi.fn() } },
@@ -29,6 +31,9 @@ describe('Despacho KDS', () => {
     const buttons: HTMLButtonElement[] = Array.from(fixture.nativeElement.querySelectorAll('.ticket-pie button'));
     expect(buttons[0].textContent).toContain('Despachar');
     expect(buttons[1].textContent).toContain('Iniciar');
+    expect(buttons[2].textContent).toContain('Recoger');
+    buttons[2].click();
+    expect(recoger).toHaveBeenCalledExactlyOnceWith(listo.id);
     buttons[0].click();
     pending.next([beer, sour]);
     expect(entregar).toHaveBeenCalledExactlyOnceWith(beer.id);

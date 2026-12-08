@@ -42,6 +42,11 @@ export class PedidoService {
     return this.http.get<Pedido[]>(`${this.api}/mesas/activos`);
   }
 
+  // 4d. Cola de servicio en vivo para el Tablero Kanban de meseros
+  obtenerColaServicioMesas(): Observable<DetallePedido[]> {
+    return this.http.get<DetallePedido[]>(`${this.api}/servicio/cola`);
+  }
+
   // 5. Registrar comanda (en mesa o venta rápida en barra)
   registrarComanda(req: CrearPedidoRequest): Observable<Pedido> {
     return this.http.post<Pedido>(this.api, req);
@@ -52,14 +57,29 @@ export class PedidoService {
     return this.http.patch<DetallePedido>(`${this.api}/detalles/${detalleId}/estado`, req);
   }
 
-  // 6b. Despachar un ítem LISTO (pasa a ENTREGADO y sale del KDS)
+  // 6a. Recoger un ítem LISTO en barra (LISTO -> RECOGIDO, sale del KDS de barra)
+  marcarRecogido(detalleId: number): Observable<DetallePedido> {
+    return this.http.patch<DetallePedido>(`${this.api}/detalles/${detalleId}/recoger`, {});
+  }
+
+  // 6a-bis. Recoger en bloque todos los ítems LISTO de una mesa
+  recogerListosDeMesa(mesaId: number): Observable<DetallePedido[]> {
+    return this.http.patch<DetallePedido[]>(`${this.api}/mesa/${mesaId}/recoger-listos`, {});
+  }
+
+  // 6b. Despachar un ítem LISTO/RECOGIDO (pasa a ENTREGADO)
   marcarEntregado(detalleId: number): Observable<DetallePedido> {
     return this.http.patch<DetallePedido>(`${this.api}/detalles/${detalleId}/entregar`, {});
   }
 
-  // 6c. Entregar en bloque todos los ítems LISTO de una comanda
+  // 6c. Entregar en bloque todos los ítems LISTO/RECOGIDO de una comanda
   entregarTodosListos(pedidoId: number): Observable<Pedido> {
     return this.http.patch<Pedido>(`${this.api}/${pedidoId}/entregar-listos`, {});
+  }
+
+  // 6d. Entregar en bloque todos los ítems RECOGIDO de una mesa
+  entregarRecogidosDeMesa(mesaId: number): Observable<DetallePedido[]> {
+    return this.http.patch<DetallePedido[]>(`${this.api}/mesa/${mesaId}/entregar-recogidos`, {});
   }
 
   // 7. Anulación de un ítem individual de la comanda (requiere PIN de Administrador)

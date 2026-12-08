@@ -77,18 +77,48 @@ public class PedidoController {
         return ResponseEntity.ok(pedidoService.listarActivosEnMesas());
     }
 
-    // 6b. Despachar un ítem LISTO al cliente (pasa a ENTREGADO y sale de la cola del KDS)
+
+
+
+    // 4d. Cola de servicio en vivo para el Tablero Kanban de meseros
+    @GetMapping("/servicio/cola")
+    public ResponseEntity<List<DetallePedido>> listarColaServicioMesas() {
+        return ResponseEntity.ok(pedidoService.listarColaServicioMesas());
+    }
+
+    // 6a. Recoger un ítem LISTO en barra (LISTO -> RECOGIDO, sale del KDS de barra)
+    @PatchMapping("/detalles/{detalleId}/recoger")
+    @PreAuthorize("hasAnyRole('MESERO', 'BARTENDER', 'ADMIN')")
+    public ResponseEntity<DetallePedido> marcarRecogido(@PathVariable Integer detalleId, Authentication authentication) {
+        return ResponseEntity.ok(pedidoService.marcarRecogido(detalleId, pedidoService.usuarioSolicitante(authentication.getName())));
+    }
+
+    // 6a-bis. Recoger en bloque todos los ítems LISTO de una mesa
+    @PatchMapping("/mesa/{mesaId}/recoger-listos")
+    @PreAuthorize("hasAnyRole('MESERO', 'BARTENDER', 'ADMIN')")
+    public ResponseEntity<List<DetallePedido>> recogerListosPorMesa(@PathVariable Integer mesaId, Authentication authentication) {
+        return ResponseEntity.ok(pedidoService.recogerListosPorMesa(mesaId, pedidoService.usuarioSolicitante(authentication.getName())));
+    }
+
+    // 6b. Despachar un ítem al cliente (RECOGIDO/LISTO -> ENTREGADO)
     @PatchMapping("/detalles/{detalleId}/entregar")
     @PreAuthorize("hasAnyRole('MESERO', 'BARTENDER', 'ADMIN')")
     public ResponseEntity<DetallePedido> marcarEntregado(@PathVariable Integer detalleId, Authentication authentication) {
         return ResponseEntity.ok(pedidoService.marcarEntregado(detalleId, pedidoService.usuarioSolicitante(authentication.getName())));
     }
 
-    // 6c. Entregar en bloque todos los ítems LISTO de una comanda
+    // 6c. Entregar en bloque todos los ítems LISTO/RECOGIDO de una comanda
     @PatchMapping("/{pedidoId}/entregar-listos")
     @PreAuthorize("hasAnyRole('MESERO', 'BARTENDER', 'ADMIN')")
     public ResponseEntity<Pedido> entregarTodosListos(@PathVariable Integer pedidoId, Authentication authentication) {
         return ResponseEntity.ok(pedidoService.entregarTodosListos(pedidoId, pedidoService.usuarioSolicitante(authentication.getName())));
+    }
+
+    // 6d. Entregar en bloque todos los ítems RECOGIDO de una mesa
+    @PatchMapping("/mesa/{mesaId}/entregar-recogidos")
+    @PreAuthorize("hasAnyRole('MESERO', 'BARTENDER', 'ADMIN')")
+    public ResponseEntity<List<DetallePedido>> entregarRecogidosPorMesa(@PathVariable Integer mesaId, Authentication authentication) {
+        return ResponseEntity.ok(pedidoService.entregarRecogidosPorMesa(mesaId, pedidoService.usuarioSolicitante(authentication.getName())));
     }
 
     // 5. Registrar comanda (en mesa o venta rápida en barra)

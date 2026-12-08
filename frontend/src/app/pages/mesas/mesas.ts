@@ -347,7 +347,7 @@ export class Mesas implements OnInit, OnDestroy {
 
   // Tomar pedido / agregar ronda (la mesa se abre sola al enviar la primera comanda)
   irAComanda(mesa: Mesa): void {
-    this.router.navigate(['/comandas'], { queryParams: { mesaId: mesa.id } });
+    this.router.navigate(['/caja/pedidos'], { queryParams: { mesaId: mesa.id } });
   }
 
   // Redirigir a caja para cobrar

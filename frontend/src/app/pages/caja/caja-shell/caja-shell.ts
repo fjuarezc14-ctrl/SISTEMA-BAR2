@@ -3,8 +3,8 @@ import { IsActiveMatchOptions, RouterLink, RouterLinkActive, RouterOutlet } from
 import { AuthService } from '../../../services/auth.service';
 
 /**
- * Contenedor de Caja con rutas hijas: /caja (Cobrar), /caja/comprobantes, /caja/turnos y
- * /caja/consolidated (Consolidado Multicaja, solo Administrador).
+ * Contenedor de Caja con rutas hijas: /caja (Cobrar), /caja/pedidos, /caja/mi-turno,
+ * /caja/comprobantes, /caja/turnos y /caja/consolidated (Consolidado Multicaja, solo Administrador).
  * Solo dibuja la sub-navegación y el <router-outlet>; cada vista es un componente propio.
  */
 @Component({

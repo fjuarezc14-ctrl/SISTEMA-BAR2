@@ -3,6 +3,7 @@ package com.percy.cursos.service;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -14,6 +15,7 @@ import com.percy.cursos.model.Mesa;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.model.Pedido;
 import com.percy.cursos.model.TableSessionStatus;
+import com.percy.cursos.model.TableSession;
 import com.percy.cursos.repository.DetallePedidoRepository;
 import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.PedidoRepository;
@@ -112,8 +114,12 @@ public class MesaService {
 
     private void checkTableOwner(Mesa mesa, Usuario operator) {
         if (!"ROLE_MESERO".equals(operator.getRol())) return;
-        var session = tableSessionRepository.findCurrentByMesaId(mesa.getId());
-        var order = pedidoRepository.findActivoPorMesa(mesa.getId());
+        checkTableOwner(mesa, operator, tableSessionRepository.findCurrentByMesaId(mesa.getId()),
+                pedidoRepository.findActivoPorMesa(mesa.getId()));
+    }
+
+    private void checkTableOwner(Mesa mesa, Usuario operator, Optional<TableSession> session, Optional<Pedido> order) {
+        if (!"ROLE_MESERO".equals(operator.getRol())) return;
         if (session.isPresent() && (session.get().getAssignedWaiter() != null || order.isEmpty())) {
             var owner = session.get().getAssignedWaiter();
             WaiterOwnership.require(operator, owner == null ? null : owner.getId());
@@ -150,12 +156,23 @@ public class MesaService {
     public Mesa liberarMesa(Integer id, Usuario operator) {
         mesaRepository.lockForReservation(id);
         Mesa mesa = obtenerPorId(id);
-        checkTableOwner(mesa, operator);
-        if (pedidoRepository.findActivoPorMesa(id).isPresent()) {
+        var currentSession = tableSessionRepository.findCurrentByMesaId(id);
+        boolean unclaimed = currentSession.filter(s -> s.getAssignedWaiter() == null
+                && s.getStatus() == TableSessionStatus.WAITING_WAITER).isPresent();
+        var order = pedidoRepository.findActivoPorMesa(id);
+        if (!unclaimed || order.isPresent()) checkTableOwner(mesa, operator, currentSession, order);
+        if (detallePedidoRepository.existsUndeliveredByMesaId(id)) {
+            throw new ConflictException("La mesa tiene ítems pendientes de entrega");
+        }
+        if (order.isPresent()) {
             throw new ConflictException("La " + mesa.getNumeroMesa()
                     + " tiene una comanda sin cobrar. Cóbrala o cancélala antes de liberar la mesa");
         }
-        tableSessionRepository.findCurrentByMesaId(id).ifPresent(session -> {
+        if (detallePedidoRepository.existsUndeliveredByMesaId(id)) {
+            throw new ConflictException("La " + mesa.getNumeroMesa()
+                    + " aún tiene ítems pendientes de recoger o entregar en mesa");
+        }
+        currentSession.ifPresent(session -> {
             if (qrOrderPaymentRepository.hasPendingSettlementInSession(session.getId())) {
                 throw new ConflictException("La " + mesa.getNumeroMesa()
                         + " tiene órdenes QR pendientes de cobro o verificación");
@@ -171,7 +188,7 @@ public class MesaService {
     // Liberación interna tras el cobro de una comanda POS (mantiene la mesa ocupada si hay QR o entregas KDS pendientes)
     public Mesa liberarMesaForzado(Integer id, Usuario operator) {
         Mesa mesa = obtenerPorId(id);
-        boolean kdsPendiente = detallePedidoRepository.existsPendingPreparationByMesaId(id);
+        boolean kdsPendiente = detallePedidoRepository.existsUndeliveredByMesaId(id);
         var currentSession = tableSessionRepository.findCurrentByMesaId(id);
         if (currentSession.isPresent()) {
             var session = currentSession.get();

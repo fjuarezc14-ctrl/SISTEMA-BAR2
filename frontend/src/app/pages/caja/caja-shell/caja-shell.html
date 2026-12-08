@@ -2,6 +2,14 @@
   <a routerLink="/caja" routerLinkActive="activo" [routerLinkActiveOptions]="soloCobrar">
     <span aria-hidden="true">💵</span> Cobrar
   </a>
+  <a routerLink="/caja/pedidos" routerLinkActive="activo">
+    <span aria-hidden="true">📝</span> Pedidos
+  </a>
+  @if (auth.esAdmin() || auth.esMesero()) {
+    <a routerLink="/caja/mi-turno" routerLinkActive="activo">
+      <span aria-hidden="true">◷</span> Mi turno
+    </a>
+  }
   @if (!auth.esMesero()) {
   <a routerLink="/caja/comprobantes" routerLinkActive="activo">
     <span aria-hidden="true">🧾</span> Comprobantes

@@ -100,6 +100,11 @@ public class PublicKioskService {
         if (!mesa.isQrEnabled()) {
             throw new ConflictException("Los pedidos por QR están deshabilitados temporalmente para esta mesa");
         }
+        if ("LIBRE".equalsIgnoreCase(mesa.getEstado())) {
+            mesa.setEstado("OCUPADA");
+            mesaRepository.save(mesa);
+        }
+
         TableSession session = tableSessionRepository.findCurrentByMesaId(mesa.getId())
                 .orElseGet(() -> {
                     TableSession created = new TableSession(mesa, null, TableSessionStatus.WAITING_WAITER);
@@ -108,6 +113,10 @@ public class PublicKioskService {
         if (session.getSessionToken() == null || session.getSessionToken().isBlank()) {
             session.setSessionToken(java.util.UUID.randomUUID().toString());
             session = tableSessionRepository.save(session);
+        }
+        if ("LIBRE".equalsIgnoreCase(mesa.getEstado())) {
+            mesa.setEstado("OCUPADA");
+            mesaRepository.save(mesa);
         }
         return new SessionEntry(session.getSessionToken(), mesa.getNumeroMesa());
     }
