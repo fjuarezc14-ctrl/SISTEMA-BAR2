@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { catchError, forkJoin, of } from 'rxjs';
 import { WaiterShiftBanner } from '../../components/waiter-shift-banner/waiter-shift-banner';
 import { extraerErrorApi } from '../../models/api-error';
@@ -25,7 +25,7 @@ interface GrupoMesaItems {
 
 @Component({
   selector: 'app-servicio',
-  imports: [CommonModule, WaiterShiftBanner],
+  imports: [CommonModule, RouterLink, WaiterShiftBanner],
   templateUrl: './servicio.html',
   styleUrl: './servicio.css',
 })
@@ -45,10 +45,13 @@ export class Servicio implements OnInit, OnDestroy {
   procesando = signal<Set<string>>(new Set());
   soloMisMesas = signal<boolean>(true);
   horaActual = signal<number>(Date.now());
+  etapaMovil = signal<'cobrar' | 'barra' | 'listos' | 'entregar'>('cobrar');
+  sonidoActivo = signal<boolean>(false);
 
   private intervaloVivo: ReturnType<typeof setInterval> | null = null;
   private intervaloHora: ReturnType<typeof setInterval> | null = null;
   private sincronizando = false;
+  private cargaInicialLista = false;
 
   ngOnInit(): void {
     this.soloMisMesas.set(this.auth.esMesero());
@@ -67,6 +70,9 @@ export class Servicio implements OnInit, OnDestroy {
     this.sincronizando = true;
     if (!silencioso) this.cargando.set(true);
 
+    const prevEspera = this.sesionesSinMesero().length;
+    const prevListos = this.totalListos();
+
     forkJoin({
       mesas: this.mesaService.listarTodas().pipe(catchError(() => of([] as Mesa[]))),
       sesiones: this.qrOps.listSessions().pipe(catchError(() => of([] as TableSession[]))),
@@ -80,6 +86,19 @@ export class Servicio implements OnInit, OnDestroy {
         this.colaServicio.set(cola);
         this.cargando.set(false);
         this.sincronizando = false;
+
+        if (silencioso && this.cargaInicialLista) {
+          const nuevosListos = this.totalListos() > prevListos;
+          const nuevasMesas = this.sesionesSinMesero().length > prevEspera;
+          if (nuevosListos || nuevasMesas) {
+            const msg = nuevosListos
+              ? 'Hay nuevos pedidos listos en barra'
+              : 'Nueva mesa esperando atención';
+            this.notif.mostrar(msg);
+            if (this.sonidoActivo()) this.emitirAviso();
+          }
+        }
+        this.cargaInicialLista = true;
       },
       error: () => {
         this.cargando.set(false);
@@ -166,6 +185,36 @@ export class Servicio implements OnInit, OnDestroy {
   totalEnBarra = computed(() => this.gruposEnBarra().reduce((acc, g) => acc + g.items.length, 0));
   totalListos = computed(() => this.gruposListos().reduce((acc, g) => acc + g.items.length, 0));
   totalPorEntregar = computed(() => this.gruposRecogidos().reduce((acc, g) => acc + g.items.length, 0));
+  totalColumnaEntrega = computed(() => this.totalPorEntregar() + this.sesionesParaLiberar().length);
+
+  nivelUrgencia(minutos: number): 'normal' | 'alerta' | 'critico' {
+    if (minutos >= 10) return 'critico';
+    if (minutos >= 5) return 'alerta';
+    return 'normal';
+  }
+
+  alternarSonido(): void {
+    this.sonidoActivo.update((v) => !v);
+  }
+
+  private emitirAviso(): void {
+    try {
+      const AudioCtx = (globalThis as unknown as { AudioContext?: typeof AudioContext }).AudioContext;
+      if (!AudioCtx) return;
+      const ctx = new AudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+      gain.gain.value = 0.06;
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.12);
+    } catch {
+      // Ignorar en entornos sin soporte de audio
+    }
+  }
 
   estaProcesando(key: string): boolean {
     return this.procesando().has(key);

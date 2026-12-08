@@ -52,7 +52,9 @@
   font-weight: 600;
 }
 
-.btn-refrescar {
+.btn-refrescar,
+.btn-sonido,
+.btn-enlace {
   border: 1px solid var(--borde-suave, rgba(148, 163, 184, 0.35));
   background: transparent;
   color: inherit;
@@ -60,6 +62,46 @@
   padding: 0.45rem 0.8rem;
   cursor: pointer;
   font-size: 0.85rem;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.btn-enlace {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
+  font-weight: 600;
+}
+
+.btn-sonido.activo {
+  border-color: #10b981;
+  color: #059669;
+}
+
+.mobile-stage-tabs {
+  display: none;
+  gap: 0.35rem;
+  margin-bottom: 0.85rem;
+}
+
+.mobile-stage-tabs button {
+  flex: 1;
+  border: 1px solid var(--borde-suave, rgba(148, 163, 184, 0.3));
+  background: transparent;
+  color: inherit;
+  border-radius: 8px;
+  padding: 0.45rem 0.35rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mobile-stage-tabs button.activo {
+  background: #2563eb;
+  border-color: #2563eb;
+  color: #fff;
 }
 
 .kanban-grid {
@@ -139,6 +181,27 @@
   border-left: 4px solid #f59e0b;
 }
 
+.card-alerta {
+  border-left: 4px solid #f59e0b;
+}
+
+.card-critico {
+  border-left: 4px solid #ef4444;
+  box-shadow: 0 0 0 1px rgba(239, 68, 68, 0.25);
+}
+
+.item-detalle {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+}
+
+.item-nota {
+  font-size: 0.74rem;
+  opacity: 0.72;
+  font-style: italic;
+}
+
 .card-top {
   display: flex;
   justify-content: space-between;
@@ -183,6 +246,7 @@
 .tag-listo { background: rgba(16, 185, 129, 0.18); color: #059669; }
 .tag-recogido { background: rgba(59, 130, 246, 0.18); color: #2563eb; }
 .tag-ok { background: rgba(16, 185, 129, 0.14); color: #059669; }
+.tag-critico { background: rgba(239, 68, 68, 0.18); color: #dc2626; }
 
 .mini-estado {
   font-size: 0.74rem;
@@ -220,6 +284,19 @@
   border: 1px solid var(--borde-suave, rgba(148, 163, 184, 0.35));
   flex: 1;
 }
+.btn-enlace-card {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  text-decoration: none;
+  background: rgba(37, 99, 235, 0.12);
+  color: #2563eb;
+  flex: 1;
+}
 .btn-mini {
   background: rgba(16, 185, 129, 0.16);
   color: #059669;
@@ -233,8 +310,14 @@
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 720px) {
+  .mobile-stage-tabs {
+    display: flex;
+  }
   .kanban-grid {
     grid-template-columns: 1fr;
+  }
+  .kanban-col.movil-oculta {
+    display: none;
   }
 }
