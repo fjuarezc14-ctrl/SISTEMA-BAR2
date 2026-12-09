@@ -1,0 +1,144 @@
+<div
+  class="ev-landing"
+  [style.--ev-bg]="bgStyle()"
+  [style.--ev-accent]="accentStyle()"
+  [style.--ev-text]="textStyle()">
+  <div class="ev-shell">
+    <header class="ev-topbar">
+      <div class="ev-brand">
+        <img src="logo.svg" alt="JaranaBar" width="36" height="36" />
+        <strong>JaranaBar</strong>
+      </div>
+      <a class="ev-link-normal" routerLink="/reservar">Reservas del local →</a>
+    </header>
+
+    @if (loading()) {
+      <section class="ev-state">Cargando evento…</section>
+    } @else if (notFound()) {
+      <section class="ev-state">
+        <h2>Evento no disponible</h2>
+        <p>Este evento ya finalizó o no existe. Puedes reservar una mesa regular en JaranaBar.</p>
+        <a class="ev-cta" routerLink="/reservar">Ir a Reservas Normales</a>
+      </section>
+    } @else if (event(); as ev) {
+      @if (createdPass(); as pass) {
+        <section class="ev-card ev-pass">
+          <span class="ev-badge">✓ Reserva Confirmada · {{ ev.name }}</span>
+          <h2>{{ pass.reservationCode }}</h2>
+          <p>{{ pass.reservationDateTime | date:'dd/MM/yyyy HH:mm' }} · {{ pass.partySize }} persona(s) · {{ pass.zonePreference }}</p>
+          @if (passQrDataUrl(); as qrSrc) {
+            <img [src]="qrSrc" alt="QR de Reserva" class="ev-qr" />
+          }
+          <div class="ev-pass-guests">
+            <strong>Lista de asistentes:</strong>
+            <ul>
+              @for (g of pass.guests; track g.id) {
+                <li>{{ g.guestName }} @if (g.documentNumber) { <small>· {{ g.documentNumber }}</small> }</li>
+              }
+            </ul>
+          </div>
+          <div class="ev-pass-actions">
+            @if (passQrDataUrl(); as source) {
+              <a class="ev-cta-sec" [href]="source" [download]="pass.reservationCode + '.png'">Descargar QR</a>
+            }
+            <button type="button" class="ev-cta" (click)="resetForm()">Hacer otra reserva</button>
+          </div>
+        </section>
+      } @else {
+        <!-- Flyer / Hero personalizable -->
+        <section class="ev-hero">
+          @if (ev.coverImageUrl) {
+            <img class="ev-cover" [src]="ev.coverImageUrl" [alt]="ev.name" />
+          }
+          <div class="ev-hero-content">
+            <span class="ev-badge">{{ ev.themeBadge || '🎉 Evento Especial' }}</span>
+            <h1>{{ ev.name }}</h1>
+            @if (ev.themeSubtitle || ev.description) {
+              <p class="ev-subtitle">{{ ev.themeSubtitle || ev.description }}</p>
+            }
+            <div class="ev-meta-pills">
+              <span>📅 {{ ev.eventDate | date:'EEEE dd MMM, yyyy' }}</span>
+              <span>🕘 {{ ev.startTime.slice(0, 5) }}@if (ev.endTime) { – {{ ev.endTime.slice(0, 5) }} }</span>
+              <span>🎟️ Aforo: {{ ev.maxCapacity }} personas</span>
+            </div>
+
+            @if (ev.tiers.length > 0) {
+              <div class="ev-tiers">
+                @for (tier of ev.tiers; track tier.id) {
+                  <div class="ev-tier-card">
+                    <strong>{{ tier.name }}</strong>
+                    <span>{{ tier.price === 0 ? 'Ingreso libre' : ('S/ ' + (tier.price | number:'1.2-2')) }}</span>
+                    <small>{{ tier.availableQuota }} disp.</small>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </section>
+
+        <!-- Reserva de mesa / box para este evento -->
+        <section class="ev-card">
+          <h3>Reserva tu mesa o box para {{ ev.name }}</h3>
+          <div class="ev-grid">
+            <label class="ev-field">
+              <span>Zona</span>
+              <select [ngModel]="zonePreference()" (ngModelChange)="zonePreference.set($event)">
+                @for (z of zones; track z) {
+                  <option [value]="z">{{ z }}</option>
+                }
+              </select>
+            </label>
+
+            <label class="ev-field">
+              <span>Personas *</span>
+              <input type="number" appEditableNumber min="1" max="20" [ngModel]="partySize()" (ngModelChange)="onPartySizeChange($event)" />
+            </label>
+
+            <label class="ev-field">
+              <span>Nombre del titular *</span>
+              <input type="text" maxlength="100" placeholder="Tu nombre" [ngModel]="contactName()" (ngModelChange)="syncHostName($event)" />
+            </label>
+
+            <label class="ev-field">
+              <span>Teléfono / WhatsApp *</span>
+              <input type="tel" maxlength="25" placeholder="Ej. 999888777" [ngModel]="contactPhone()" (ngModelChange)="contactPhone.set($event)" />
+            </label>
+
+            <label class="ev-field ev-field-full">
+              <span>Mesa preferida (opcional)</span>
+              <select [ngModel]="selectedMesaId()" (ngModelChange)="selectedMesaId.set($event)">
+                <option [ngValue]="null">Cualquier mesa disponible</option>
+                @for (t of tables(); track t.id) {
+                  <option [ngValue]="t.id" [disabled]="!t.available || t.capacity < partySize()">
+                    {{ t.tableNumber }} (Cap: {{ t.capacity }}) {{ t.available ? '' : '— Ocupada' }}
+                  </option>
+                }
+              </select>
+            </label>
+          </div>
+
+          <div class="ev-guests">
+            <strong>Lista de asistentes ({{ guests().length }})</strong>
+            @for (g of guests(); track $index) {
+              <div class="ev-guest-row">
+                <span>#{{ $index + 1 }}</span>
+                <input type="text" maxlength="100" [placeholder]="$index === 0 ? 'Titular *' : 'Invitado *'"
+                  [ngModel]="g.guestName" (ngModelChange)="updateGuest($index, 'guestName', $event)" />
+                <input type="text" maxlength="15" placeholder="DNI (opcional)"
+                  [ngModel]="g.documentNumber" (ngModelChange)="updateGuest($index, 'documentNumber', $event)" />
+              </div>
+            }
+          </div>
+
+          @if (errorMsg()) {
+            <div class="ev-error">⚠ {{ errorMsg() }}</div>
+          }
+
+          <button type="button" class="ev-cta" [disabled]="submitting()" (click)="submit()">
+            {{ submitting() ? 'Generando Pase QR…' : 'Confirmar Reserva del Evento' }}
+          </button>
+        </section>
+      }
+    }
+  </div>
+</div>

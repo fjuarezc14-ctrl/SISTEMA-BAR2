@@ -42,12 +42,27 @@ export class Reserve implements OnInit, OnDestroy {
   submitting = signal<boolean>(false);
   errorMsg = signal<string | null>(null);
 
+  readonly zones = [
+    { id: 'Salón Principal', icon: '🍸', desc: 'Cerca a la barra y pista' },
+    { id: 'Terraza', icon: '🌿', desc: 'Ambiente abierto y fresco' },
+    { id: 'Barra VIP', icon: '✨', desc: 'Boxes privados y vista preferencial' },
+  ];
+  readonly occasions = ['Cumpleaños', 'After Office', 'Aniversario', 'Celebración'];
+
   // Pase QR generado tras confirmar la reserva
   createdPass = signal<ReservationResponse | null>(null);
   passQrDataUrl = signal<string | null>(null);
 
   ngOnInit(): void {
     this.loadAvailability();
+  }
+
+  applyOccasion(occasion: string): void {
+    this.notes.set(occasion);
+  }
+
+  scrollTo(elementId: string): void {
+    document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 
   private defaultDateTime(): string {

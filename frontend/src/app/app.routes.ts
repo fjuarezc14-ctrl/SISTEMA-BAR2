@@ -34,6 +34,8 @@ export const routes: Routes = [
   { path: 'kiosk/:qrToken', loadComponent: () => import('./pages/kiosk/kiosk').then((m) => m.Kiosk) },
   // Reservas 100% web con lista de invitados y pase QR (sin WhatsApp ni login)
   { path: 'reservar', loadComponent: () => import('./pages/reserve/reserve').then((m) => m.Reserve) },
+  { path: 'reserve', redirectTo: 'reservar', pathMatch: 'full' },
+  { path: 'evento/:id', loadComponent: () => import('./pages/event-landing/event-landing').then((m) => m.EventLanding) },
   // Panel Ejecutivo financiero: exclusivo del Administrador
   {
     path: 'dashboard',

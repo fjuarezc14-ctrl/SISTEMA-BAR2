@@ -10,6 +10,15 @@ export interface PublicReservationAvailability {
   tables: AvailableTable[];
 }
 
+export interface DoorAvailableTable extends AvailableTable {
+  tableStatus: string;
+}
+
+export interface DoorTableAvailability {
+  requestedDateTime: string;
+  tables: DoorAvailableTable[];
+}
+
 export interface ReservationGuestInput {
   guestName: string;
   documentNumber?: string;
@@ -76,6 +85,12 @@ export interface BarEventResponse {
   currentAttendance: number;
   status: 'UPCOMING' | 'ACTIVE' | 'CLOSED' | 'CANCELLED' | string;
   tiers: TicketTierView[];
+  themeBadge?: string | null;
+  themeSubtitle?: string | null;
+  themeAccentColor?: string | null;
+  themeBgColor?: string | null;
+  themeTextColor?: string | null;
+  coverImageUrl?: string | null;
 }
 
 export interface BarEventCreatePayload {
@@ -86,6 +101,12 @@ export interface BarEventCreatePayload {
   endTime?: string;
   maxCapacity: number;
   tiers: { name: string; price: number; totalQuota: number }[];
+  themeBadge?: string;
+  themeSubtitle?: string;
+  themeAccentColor?: string;
+  themeBgColor?: string;
+  themeTextColor?: string;
+  coverImageUrl?: string;
 }
 
 export interface IssueTicketsPayload {

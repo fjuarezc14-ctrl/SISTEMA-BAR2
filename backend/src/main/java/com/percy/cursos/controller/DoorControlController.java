@@ -1,19 +1,25 @@
 package com.percy.cursos.controller;
 
+import java.time.LocalDateTime;
 import java.util.List;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import com.percy.cursos.dto.DoorTableAvailabilityResponse;
 import com.percy.cursos.dto.IssueTicketsRequest;
 import com.percy.cursos.dto.IssuedTicketResponse;
+import com.percy.cursos.dto.PublicReservationRequest;
+import com.percy.cursos.dto.ReassignTableRequest;
 import com.percy.cursos.dto.ReservationResponse;
 import com.percy.cursos.dto.ScanTicketRequest;
 import com.percy.cursos.dto.ScanTicketResponse;
@@ -48,8 +54,25 @@ public class DoorControlController {
     }
 
     @GetMapping("/reservations")
-    public ResponseEntity<List<ReservationResponse>> searchReservations(@RequestParam(required = false) String query) {
-        return ResponseEntity.ok(reservationService.searchForDoor(query));
+    public ResponseEntity<List<ReservationResponse>> searchReservations(
+            @RequestParam(required = false) String query,
+            @RequestParam(defaultValue = "false") boolean includeInactive) {
+        return ResponseEntity.ok(reservationService.searchForDoor(query, includeInactive));
+    }
+
+    @PostMapping("/reservations")
+    public ResponseEntity<ReservationResponse> createReservation(
+            @Valid @RequestBody PublicReservationRequest req,
+            Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(reservationService.createDoorReservation(req, resolveUser(authentication)));
+    }
+
+    @GetMapping("/reservations/tables")
+    public ResponseEntity<DoorTableAvailabilityResponse> getTableAvailability(
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dateTime,
+            @RequestParam(required = false) Integer excludeReservationId) {
+        return ResponseEntity.ok(reservationService.getDoorTableAvailability(dateTime, excludeReservationId));
     }
 
     @GetMapping("/reservations/lookup")
@@ -63,6 +86,37 @@ public class DoorControlController {
             @PathVariable Integer guestId,
             Authentication authentication) {
         return ResponseEntity.ok(reservationService.checkInGuest(reservationId, guestId, resolveUser(authentication)));
+    }
+
+    @PostMapping("/reservations/{reservationId}/check-in-all")
+    public ResponseEntity<ReservationResponse> checkInAllGuests(
+            @PathVariable Integer reservationId,
+            Authentication authentication) {
+        return ResponseEntity.ok(reservationService.checkInAllGuests(reservationId, resolveUser(authentication)));
+    }
+
+    @PostMapping("/reservations/{reservationId}/guests")
+    public ResponseEntity<ReservationResponse> addGuest(
+            @PathVariable Integer reservationId,
+            @Valid @RequestBody PublicReservationRequest.GuestInput req,
+            Authentication authentication) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(reservationService.addGuest(reservationId, req, resolveUser(authentication)));
+    }
+
+    @PatchMapping("/reservations/{reservationId}/table")
+    public ResponseEntity<ReservationResponse> reassignTable(
+            @PathVariable Integer reservationId,
+            @Valid @RequestBody ReassignTableRequest req,
+            Authentication authentication) {
+        return ResponseEntity.ok(reservationService.reassignTable(reservationId, req.mesaId(), resolveUser(authentication)));
+    }
+
+    @PostMapping("/reservations/{reservationId}/no-show")
+    public ResponseEntity<ReservationResponse> markNoShow(
+            @PathVariable Integer reservationId,
+            Authentication authentication) {
+        return ResponseEntity.ok(reservationService.markNoShow(reservationId, resolveUser(authentication)));
     }
 
     @PostMapping("/reservations/{reservationId}/cancel")

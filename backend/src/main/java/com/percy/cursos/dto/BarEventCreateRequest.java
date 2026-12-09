@@ -37,7 +37,26 @@ public record BarEventCreateRequest(
 
         @NotEmpty(message = "Debe definir al menos una tarifa de entrada")
         @Valid
-        List<TierInput> tiers) {
+        List<TierInput> tiers,
+
+        @Size(max = 60) String themeBadge,
+        @Size(max = 160) String themeSubtitle,
+        @Size(max = 20) String themeAccentColor,
+        @Size(max = 20) String themeBgColor,
+        @Size(max = 20) String themeTextColor,
+        @Size(max = 300) String coverImageUrl) {
+
+    public BarEventCreateRequest(
+            String name,
+            String description,
+            LocalDate eventDate,
+            LocalTime startTime,
+            LocalTime endTime,
+            Integer maxCapacity,
+            List<TierInput> tiers) {
+        this(name, description, eventDate, startTime, endTime, maxCapacity, tiers,
+                null, null, null, null, null, null);
+    }
 
     public record TierInput(
             @NotBlank(message = "El nombre de la tarifa es obligatorio")

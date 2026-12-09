@@ -6,7 +6,7 @@ import java.time.LocalTime;
 import java.util.List;
 
 /**
- * Resumen de evento, aforo en vivo y tarifas disponibles.
+ * Resumen de evento, aforo en vivo, tarifas disponibles y personalización visual de la landing.
  */
 public record BarEventResponse(
         Integer id,
@@ -18,7 +18,13 @@ public record BarEventResponse(
         Integer maxCapacity,
         Integer currentAttendance,
         String status,
-        List<TierView> tiers) {
+        List<TierView> tiers,
+        String themeBadge,
+        String themeSubtitle,
+        String themeAccentColor,
+        String themeBgColor,
+        String themeTextColor,
+        String coverImageUrl) {
 
     public record TierView(
             Integer id,

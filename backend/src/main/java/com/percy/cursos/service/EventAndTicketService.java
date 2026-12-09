@@ -80,6 +80,8 @@ public class EventAndTicketService {
         event.setEndTime(req.endTime());
         event.setMaxCapacity(req.maxCapacity());
         event.setStatus(BarEventStatus.ACTIVE);
+        applyTheme(event, req.themeBadge(), req.themeSubtitle(), req.themeAccentColor(),
+                req.themeBgColor(), req.themeTextColor(), req.coverImageUrl());
 
         for (BarEventCreateRequest.TierInput ti : req.tiers()) {
             event.addTier(new TicketTier(requireName(ti.name()), ti.price(), ti.totalQuota()));
@@ -107,6 +109,8 @@ public class EventAndTicketService {
         event.setStartTime(req.startTime());
         event.setEndTime(req.endTime());
         event.setMaxCapacity(req.maxCapacity());
+        applyTheme(event, req.themeBadge(), req.themeSubtitle(), req.themeAccentColor(),
+                req.themeBgColor(), req.themeTextColor(), req.coverImageUrl());
         return toEventResponse(event);
     }
 
@@ -322,7 +326,30 @@ public class EventAndTicketService {
                 e.getMaxCapacity(),
                 e.getCurrentAttendance(),
                 e.getStatus().name(),
-                tiers);
+                tiers,
+                e.getThemeBadge(),
+                e.getThemeSubtitle(),
+                e.getThemeAccentColor(),
+                e.getThemeBgColor(),
+                e.getThemeTextColor(),
+                e.getCoverImageUrl());
+    }
+
+    private void applyTheme(BarEvent event, String badge, String subtitle,
+            String accent, String bg, String text, String coverUrl) {
+        event.setThemeBadge(InputSanitizer.cleanText(badge));
+        event.setThemeSubtitle(InputSanitizer.cleanText(subtitle));
+        event.setThemeAccentColor(sanitizeHexColor(accent));
+        event.setThemeBgColor(sanitizeHexColor(bg));
+        event.setThemeTextColor(sanitizeHexColor(text));
+        String cleanedUrl = coverUrl == null ? null : coverUrl.trim();
+        event.setCoverImageUrl(cleanedUrl != null && !cleanedUrl.isEmpty() ? cleanedUrl : null);
+    }
+
+    private String sanitizeHexColor(String value) {
+        if (value == null) return null;
+        String trimmed = value.trim();
+        return trimmed.matches("^#[0-9a-fA-F]{6}$") ? trimmed : null;
     }
 
     private IssuedTicketResponse toTicketResponse(IssuedTicket t) {

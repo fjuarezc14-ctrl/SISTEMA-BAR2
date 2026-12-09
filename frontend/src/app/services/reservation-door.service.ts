@@ -5,10 +5,12 @@ import { environment } from '../../environments/environment';
 import {
   BarEventCreatePayload,
   BarEventResponse,
+  DoorTableAvailability,
   IssuedTicketResponse,
   IssueTicketsPayload,
   PublicReservationAvailability,
   PublicReservationPayload,
+  ReservationGuestInput,
   ReservationResponse,
   ScanTicketResponse,
 } from '../models/reservation-door.model';
@@ -36,6 +38,14 @@ export class ReservationDoorService {
 
   getPublicPass(token: string): Observable<ReservationResponse> {
     return this.http.get<ReservationResponse>(`${this.publicResApi}/${encodeURIComponent(token)}`);
+  }
+
+  listPublicEvents(): Observable<BarEventResponse[]> {
+    return this.http.get<BarEventResponse[]>(`${environment.apiUrl}/v1/public/events`);
+  }
+
+  getPublicEvent(id: number): Observable<BarEventResponse> {
+    return this.http.get<BarEventResponse>(`${environment.apiUrl}/v1/public/events/${id}`);
   }
 
   // --- Eventos y Tarifas ---
@@ -69,10 +79,22 @@ export class ReservationDoorService {
   }
 
   // --- Control de Puerta: Check-in de Reservas y Entradas QR ---
-  searchDoorReservations(query?: string): Observable<ReservationResponse[]> {
+  searchDoorReservations(query?: string, includeInactive = false): Observable<ReservationResponse[]> {
     let params = new HttpParams();
     if (query?.trim()) params = params.set('query', query.trim());
+    if (includeInactive) params = params.set('includeInactive', 'true');
     return this.http.get<ReservationResponse[]>(`${this.doorApi}/reservations`, { params });
+  }
+
+  createDoorReservation(payload: PublicReservationPayload): Observable<ReservationResponse> {
+    return this.http.post<ReservationResponse>(`${this.doorApi}/reservations`, payload);
+  }
+
+  getDoorTableAvailability(dateTime?: string, excludeReservationId?: number): Observable<DoorTableAvailability> {
+    let params = new HttpParams();
+    if (dateTime) params = params.set('dateTime', dateTime);
+    if (excludeReservationId != null) params = params.set('excludeReservationId', excludeReservationId);
+    return this.http.get<DoorTableAvailability>(`${this.doorApi}/reservations/tables`, { params });
   }
 
   checkInGuest(reservationId: number, guestId: number): Observable<ReservationResponse> {
@@ -80,6 +102,31 @@ export class ReservationDoorService {
       `${this.doorApi}/reservations/${reservationId}/guests/${guestId}/check-in`,
       {}
     );
+  }
+
+  checkInAllGuests(reservationId: number): Observable<ReservationResponse> {
+    return this.http.post<ReservationResponse>(
+      `${this.doorApi}/reservations/${reservationId}/check-in-all`,
+      {}
+    );
+  }
+
+  addReservationGuest(reservationId: number, guest: ReservationGuestInput): Observable<ReservationResponse> {
+    return this.http.post<ReservationResponse>(
+      `${this.doorApi}/reservations/${reservationId}/guests`,
+      guest
+    );
+  }
+
+  reassignReservationTable(reservationId: number, mesaId: number): Observable<ReservationResponse> {
+    return this.http.patch<ReservationResponse>(
+      `${this.doorApi}/reservations/${reservationId}/table`,
+      { mesaId }
+    );
+  }
+
+  markReservationNoShow(reservationId: number): Observable<ReservationResponse> {
+    return this.http.post<ReservationResponse>(`${this.doorApi}/reservations/${reservationId}/no-show`, {});
   }
 
   findReservationPass(tokenOrCode: string): Observable<ReservationResponse[]> {

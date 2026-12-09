@@ -28,7 +28,7 @@ export class App implements OnInit, OnDestroy {
   );
   esLogin = computed(() => {
     const url = this.urlActual() ?? '';
-    return url.startsWith('/login') || url.startsWith('/kiosk') || url.startsWith('/reservar');
+    return url.startsWith('/login') || url.startsWith('/kiosk') || url.startsWith('/reservar') || url.startsWith('/evento');
   });
 
   // Menú lateral como cajón en celular: se cierra al navegar y bloquea el scroll de fondo mientras está abierto

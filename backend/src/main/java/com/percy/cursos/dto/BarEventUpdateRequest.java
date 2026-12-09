@@ -13,4 +13,22 @@ public record BarEventUpdateRequest(
         @NotNull LocalDate eventDate,
         @NotNull LocalTime startTime,
         LocalTime endTime,
-        @NotNull @Min(1) Integer maxCapacity) {}
+        @NotNull @Min(1) Integer maxCapacity,
+        @Size(max = 60) String themeBadge,
+        @Size(max = 160) String themeSubtitle,
+        @Size(max = 20) String themeAccentColor,
+        @Size(max = 20) String themeBgColor,
+        @Size(max = 20) String themeTextColor,
+        @Size(max = 300) String coverImageUrl) {
+
+    public BarEventUpdateRequest(
+            String name,
+            String description,
+            LocalDate eventDate,
+            LocalTime startTime,
+            LocalTime endTime,
+            Integer maxCapacity) {
+        this(name, description, eventDate, startTime, endTime, maxCapacity,
+                null, null, null, null, null, null);
+    }
+}

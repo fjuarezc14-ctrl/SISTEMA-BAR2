@@ -1,22 +1,28 @@
 <div class="reserve-page">
   <header class="reserve-header">
     <div class="brand">
-      <img src="logo.svg" alt="JaranaBar" width="38" height="38" />
+      <img src="logo.svg" alt="JaranaBar" width="40" height="40" />
       <div>
-        <h1>Reservas · JaranaBar</h1>
-        <span>Reserva directa con pase QR y lista de asistentes</span>
+        <h1>JaranaBar</h1>
+        <span>Restobar · Coctelería de autor · Música en vivo</span>
       </div>
     </div>
-    <button type="button" class="btn-tema-pub" (click)="tema.alternar()">
-      {{ tema.esOscuro() ? '☀️' : '🌙' }}
-    </button>
+    <div class="header-actions">
+      @if (!createdPass()) {
+        <button type="button" class="btn-primario btn-nav-cta" (click)="scrollTo('reserve-form')">Reservar mesa</button>
+      }
+      <button type="button" class="btn-tema-pub" (click)="tema.alternar()"
+        [attr.aria-label]="tema.esOscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'">
+        {{ tema.esOscuro() ? '☀️' : '🌙' }}
+      </button>
+    </div>
   </header>
 
   @if (createdPass(); as pass) {
     <section class="pass-card">
       <span class="pass-badge">✓ Reserva Confirmada</span>
       <h2>{{ pass.reservationCode }}</h2>
-      <p>{{ pass.reservationDateTime | date:'dd/MM/yyyy HH:mm' }} · {{ pass.partySize }} persona(s)</p>
+      <p>{{ pass.reservationDateTime | date:'dd/MM/yyyy HH:mm' }} · {{ pass.partySize }} persona(s) · {{ pass.zonePreference }}</p>
       @if (pass.tableNumber) {
         <p><strong>Mesa asignada:</strong> {{ pass.tableNumber }}</p>
       }
@@ -41,14 +47,54 @@
 
       <div class="pass-actions">
         @if (passQrDataUrl(); as source) {
-          <a class="btn-secundario" [href]="source" [download]="pass.reservationCode + '.png'">Descargar QR de reserva</a>
+          <a class="btn-secundario" [href]="source" [download]="pass.reservationCode + '.png'">Descargar QR</a>
         }
         <button type="button" class="btn-primario" (click)="printPass()">🖨 Imprimir / Guardar PDF</button>
         <button type="button" class="btn-secundario" (click)="newReservation()">Hacer otra reserva</button>
       </div>
     </section>
   } @else {
-    <section class="reserve-form-card">
+    <!-- Hero editorial -->
+    <section class="hero-card">
+      <div class="hero-copy">
+        <span class="hero-pill">✨ Reservas directas del restobar</span>
+        <h2>Reserva tu mesa para hoy o cualquier día</h2>
+        <p>Elige tu zona favorita, arma tu lista de invitados y recibe tu pase QR al instante para ingresar sin filas.</p>
+      </div>
+      <div class="hero-highlights">
+        <div><strong>3 zonas</strong><span>Salón, Terraza y VIP</span></div>
+        <div><strong>Pase QR</strong><span>Ingreso ágil en puerta</span></div>
+        <div><strong>Sin filas</strong><span>Lista nominal incluida</span></div>
+      </div>
+    </section>
+
+    <!-- Formulario de Reserva de Mesa -->
+    <section id="reserve-form" class="reserve-form-card">
+      <div class="form-head">
+        <div>
+          <h3>🪑 Reserva tu Mesa</h3>
+          <p>Completa tus datos y recibe tu código QR de ingreso</p>
+        </div>
+      </div>
+
+      <!-- Selector visual de Zona -->
+      <div class="zone-picker">
+        <span class="zone-label">Elige tu zona favorita</span>
+        <div class="zone-grid">
+          @for (z of zones; track z.id) {
+            <button
+              type="button"
+              class="zone-card"
+              [class.activo]="zonePreference() === z.id"
+              (click)="zonePreference.set(z.id)">
+              <span class="zone-icon">{{ z.icon }}</span>
+              <strong>{{ z.id }}</strong>
+              <small>{{ z.desc }}</small>
+            </button>
+          }
+        </div>
+      </div>
+
       <div class="grid-2">
         <label class="campo">
           <span>Fecha y hora *</span>
@@ -70,7 +116,7 @@
           <input type="tel" maxlength="25" placeholder="Ej. 999888777" [ngModel]="contactPhone()" (ngModelChange)="contactPhone.set($event)" />
         </label>
 
-        <label class="campo">
+        <label class="campo campo-full">
           <span>Mesa preferida (opcional)</span>
           <select [disabled]="loadingTables()" [ngModel]="selectedMesaId()" (ngModelChange)="selectedMesaId.set($event)">
             <option [ngValue]="null">Cualquier mesa disponible</option>
@@ -85,21 +131,20 @@
             <button type="button" class="btn-secundario" (click)="loadAvailability()">Reintentar</button>
           }
         </label>
-
-        <label class="campo">
-          <span>Zona</span>
-          <select [ngModel]="zonePreference()" (ngModelChange)="zonePreference.set($event)">
-            <option value="Salón Principal">Salón Principal</option>
-            <option value="Terraza">Terraza</option>
-            <option value="Barra VIP">Barra VIP</option>
-          </select>
-        </label>
       </div>
 
-      <label class="campo">
-        <span>Notas especiales (cumpleaños, aniversario, etc.)</span>
-        <input type="text" maxlength="200" placeholder="Opcional" [ngModel]="notes()" (ngModelChange)="notes.set($event)" />
-      </label>
+      <div class="occasion-wrap">
+        <span class="zone-label">¿Celebras algo especial?</span>
+        <div class="occasion-chips">
+          @for (occ of occasions; track occ) {
+            <button type="button" class="occasion-chip" [class.activo]="notes() === occ" (click)="applyOccasion(occ)">
+              {{ occ }}
+            </button>
+          }
+        </div>
+        <input type="text" maxlength="200" placeholder="Notas especiales (ej. mesa cerca al DJ, torta sorpresa...)"
+          [ngModel]="notes()" (ngModelChange)="notes.set($event)" />
+      </div>
 
       <div class="guests-section">
         <h3>Lista de Asistentes ({{ guests().length }})</h3>

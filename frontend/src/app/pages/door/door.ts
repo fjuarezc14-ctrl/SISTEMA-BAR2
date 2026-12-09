@@ -2,6 +2,7 @@ import { EditableNumber } from '../../directives/editable-number';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
+import { RouterLink } from '@angular/router';
 import { forkJoin, Observable, of, switchMap } from 'rxjs';
 import { CashOpeningForm } from '../../components/cash-opening-form/cash-opening-form';
 import { CashRegisterStatus } from '../../models/cash-register.model';
@@ -10,7 +11,9 @@ import { extraerErrorApi } from '../../models/api-error';
 import {
   BarEventResponse,
   BarEventCreatePayload,
+  DoorAvailableTable,
   IssuedTicketResponse,
+  ReservationGuestInput,
   ReservationResponse,
   ScanTicketResponse,
   TicketTierView,
@@ -23,7 +26,7 @@ import { ReservationDoorService } from '../../services/reservation-door.service'
 
 @Component({
   selector: 'app-door',
-  imports: [EditableNumber, CommonModule, FormsModule, CashOpeningForm],
+  imports: [EditableNumber, CommonModule, FormsModule, RouterLink, CashOpeningForm],
   templateUrl: './door.html',
   styleUrl: './door.css',
 })
@@ -42,7 +45,44 @@ export class Door implements OnInit, OnDestroy {
   openingDoor = signal<{ register: CashRegisterStatus; checklist: OpeningChecklist } | null>(null);
   hasOpenShift = signal<boolean>(false);
   reservationQuery = signal<string>('');
+  reservationDateFilter = signal<'TODAY' | 'TOMORROW' | 'UPCOMING' | 'ALL'>('ALL');
+  reservationStatusFilter = signal<'ACTIVE' | 'CONFIRMED' | 'PARTIAL_CHECKIN' | 'COMPLETED_CHECKIN' | 'INACTIVE'>('ACTIVE');
+  showReservationScanner = signal<boolean>(false);
+  expandedReservationIds = signal<Set<number>>(new Set());
+  pendingAction = signal<{ reservationId: number; type: 'CANCEL' | 'NO_SHOW' } | null>(null);
   busy = signal<boolean>(false);
+
+  // Gestión de mesa, invitado adicional y QR de reserva en puerta
+  reassigningReservation = signal<ReservationResponse | null>(null);
+  doorTables = signal<DoorAvailableTable[]>([]);
+  loadingDoorTables = signal<boolean>(false);
+  selectedReassignMesaId = signal<number | null>(null);
+
+  addingGuestForId = signal<number | null>(null);
+  newGuestName = signal<string>('');
+  newGuestDni = signal<string>('');
+
+  qrModalReservation = signal<{ reservation: ReservationResponse; qrDataUrl: string | null } | null>(null);
+
+  // Creación manual de reserva desde Puerta
+  showCreateReservationModal = signal<boolean>(false);
+  resContactName = signal<string>('');
+  resContactPhone = signal<string>('');
+  resDateTime = signal<string>('');
+  resPartySize = signal<number>(2);
+  resMesaId = signal<number | null>(null);
+  resZone = signal<string>('Salón Principal');
+  resNotes = signal<string>('');
+  resGuests = signal<ReservationGuestInput[]>([
+    { guestName: '', documentNumber: '', isHost: true },
+    { guestName: '', documentNumber: '', isHost: false },
+  ]);
+  createResTables = signal<DoorAvailableTable[]>([]);
+  loadingCreateResTables = signal<boolean>(false);
+  readonly resZones = ['Salón Principal', 'Terraza', 'Barra VIP'];
+  readonly resOccasions = ['Cumpleaños', 'After Office', 'Aniversario', 'Celebración'];
+
+  private searchDebounceTimer?: ReturnType<typeof setTimeout>;
 
   // Escáner QR
   scanInput = signal<string>('');
@@ -62,6 +102,7 @@ export class Door implements OnInit, OnDestroy {
   lastIssuedTickets = signal<{ ticket: IssuedTicketResponse; qrDataUrl: string | null }[]>([]);
 
   // Creación de evento (Admin)
+  showCreateEventModal = signal<boolean>(false);
   newEventName = signal<string>('');
   newEventDate = signal<string>(new Date().toISOString().slice(0, 10));
   newEventStart = signal<string>('21:00');
@@ -72,6 +113,21 @@ export class Door implements OnInit, OnDestroy {
   managedEventId = signal<number | null>(null);
   managedEvent = computed(() => this.events().find((event) => event.id === this.managedEventId()));
   editingTier = signal<TicketTierView | null>(null);
+
+  // Diseñador mini-Canva para la landing pública (/evento/:id)
+  editThemeBadge = signal<string>('');
+  editThemeSubtitle = signal<string>('');
+  editThemeBg = signal<string>('#121110');
+  editThemeAccent = signal<string>('#e0482d');
+  editThemeText = signal<string>('#f5f3ef');
+  editCoverUrl = signal<string>('');
+
+  readonly landingPresets = [
+    { name: 'Año Nuevo Dorado', badge: '🥂 Año Nuevo', bg: '#0f1014', accent: '#d97706', text: '#fef3c7' },
+    { name: 'Neón Club', badge: '⚡ Noche de DJ', bg: '#0b0816', accent: '#9333ea', text: '#f3e8ff' },
+    { name: 'Gala Carbón', badge: '✨ Evento Especial', bg: '#121110', accent: '#e0482d', text: '#f5f3ef' },
+    { name: 'Tropical Sunset', badge: '🌴 Sunset Bar', bg: '#13241d', accent: '#059669', text: '#ecfdf5' },
+  ];
 
   activeEvent = computed(
     () => this.events().find((e) => e.status === 'ACTIVE') ?? this.events()[0] ?? null
@@ -94,6 +150,40 @@ export class Door implements OnInit, OnDestroy {
     return !!tier && (tier.price === 0 || /^(VIP|PREVENTA|CORTES)/i.test(tier.name));
   });
 
+  includeInactiveReservations = computed(() => this.reservationStatusFilter() === 'INACTIVE');
+
+  filteredReservations = computed(() => {
+    const list = this.reservations();
+    const dateFilter = this.reservationDateFilter();
+    const statusFilter = this.reservationStatusFilter();
+    return list.filter((r) => {
+      const statusOk =
+        statusFilter === 'ACTIVE'
+          ? r.status === 'CONFIRMED' || r.status === 'PARTIAL_CHECKIN' || r.status === 'COMPLETED_CHECKIN'
+          : statusFilter === 'INACTIVE'
+            ? r.status === 'CANCELLED' || r.status === 'NO_SHOW'
+            : r.status === statusFilter;
+      if (!statusOk) return false;
+
+      if (dateFilter === 'ALL') return true;
+      if (dateFilter === 'TODAY') return this.isSameLocalDate(r.reservationDateTime, 0);
+      if (dateFilter === 'TOMORROW') return this.isSameLocalDate(r.reservationDateTime, 1);
+      return this.isTodayOrFuture(r.reservationDateTime);
+    });
+  });
+
+  reservationKpis = computed(() => {
+    const all = this.reservations();
+    const active = all.filter((r) => r.status === 'CONFIRMED' || r.status === 'PARTIAL_CHECKIN' || r.status === 'COMPLETED_CHECKIN');
+    return {
+      todayCount: active.filter((r) => this.isSameLocalDate(r.reservationDateTime, 0)).length,
+      pendingCount: all.filter((r) => r.status === 'CONFIRMED').length,
+      inProgressCount: all.filter((r) => r.status === 'PARTIAL_CHECKIN' || r.status === 'COMPLETED_CHECKIN').length,
+      guestsCheckedIn: active.reduce((acc, r) => acc + r.checkedInCount, 0),
+      guestsExpected: active.reduce((acc, r) => acc + r.guests.length, 0),
+    };
+  });
+
   private pollTimer?: ReturnType<typeof setInterval>;
 
   ngOnInit(): void {
@@ -107,13 +197,14 @@ export class Door implements OnInit, OnDestroy {
 
   ngOnDestroy(): void {
     if (this.pollTimer) clearInterval(this.pollTimer);
+    if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
     this.stopCamera();
   }
 
   refreshAll(): void {
     forkJoin({
       events: this.doorService.listEvents(),
-      reservations: this.doorService.searchDoorReservations(this.reservationQuery()),
+      reservations: this.doorService.searchDoorReservations(this.reservationQuery(), this.includeInactiveReservations()),
       tickets: this.doorService.listRecentTickets(),
       shift: this.cajaService.hayTurnoAbierto(),
     }).subscribe({
@@ -129,8 +220,27 @@ export class Door implements OnInit, OnDestroy {
     });
   }
 
+  onReservationQueryChange(val: string): void {
+    this.reservationQuery.set(val);
+    if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
+    this.searchDebounceTimer = setTimeout(() => this.searchReservations(), 300);
+  }
+
+  clearReservationSearch(): void {
+    this.reservationQuery.set('');
+    this.searchReservations();
+  }
+
+  setReservationStatusFilter(filter: 'ACTIVE' | 'CONFIRMED' | 'PARTIAL_CHECKIN' | 'COMPLETED_CHECKIN' | 'INACTIVE'): void {
+    const wasInactive = this.includeInactiveReservations();
+    this.reservationStatusFilter.set(filter);
+    if (wasInactive !== this.includeInactiveReservations()) {
+      this.searchReservations();
+    }
+  }
+
   searchReservations(): void {
-    this.doorService.searchDoorReservations(this.reservationQuery()).subscribe({
+    this.doorService.searchDoorReservations(this.reservationQuery(), this.includeInactiveReservations()).subscribe({
       next: (list) => this.reservations.set(list),
     });
   }
@@ -152,14 +262,292 @@ export class Door implements OnInit, OnDestroy {
     });
   }
 
-  cancelReservation(reservationId: number): void {
-    this.doorService.cancelReservation(reservationId).subscribe({
+  checkInAllGuests(reservationId: number): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.doorService.checkInAllGuests(reservationId).subscribe({
       next: (updated) => {
+        this.busy.set(false);
         this.reservations.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
-        this.notif.mostrar('Reserva cancelada', 'exito');
+        this.notif.mostrar('Todo el grupo registrado correctamente', 'exito');
+        this.refreshAll();
       },
-      error: (err) => this.showError(err, 'No se pudo cancelar la reserva'),
+      error: (err) => {
+        this.busy.set(false);
+        this.showError(err, 'No se pudo registrar el check-in grupal');
+      },
     });
+  }
+
+  requestReservationAction(reservationId: number, type: 'CANCEL' | 'NO_SHOW'): void {
+    this.pendingAction.set({ reservationId, type });
+  }
+
+  confirmPendingAction(): void {
+    const action = this.pendingAction();
+    if (!action || this.busy()) return;
+    this.busy.set(true);
+    const req = action.type === 'CANCEL'
+      ? this.doorService.cancelReservation(action.reservationId)
+      : this.doorService.markReservationNoShow(action.reservationId);
+    req.subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.pendingAction.set(null);
+        this.reservations.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
+        this.notif.mostrar(action.type === 'CANCEL' ? 'Reserva cancelada' : 'Reserva marcada como No asistió', 'exito');
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.pendingAction.set(null);
+        this.showError(err, 'No se pudo actualizar la reserva');
+      },
+    });
+  }
+
+  isReservationExpanded(r: ReservationResponse): boolean {
+    return r.status !== 'COMPLETED_CHECKIN' || this.expandedReservationIds().has(r.id);
+  }
+
+  toggleReservationExpanded(id: number): void {
+    this.expandedReservationIds.update((set) => {
+      const next = new Set(set);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  openReassignTableModal(r: ReservationResponse): void {
+    this.reassigningReservation.set(r);
+    this.selectedReassignMesaId.set(r.mesaId);
+    this.loadingDoorTables.set(true);
+    this.doorTables.set([]);
+    this.doorService.getDoorTableAvailability(r.reservationDateTime, r.id).subscribe({
+      next: (res) => {
+        this.doorTables.set(res.tables);
+        this.loadingDoorTables.set(false);
+      },
+      error: (err) => {
+        this.loadingDoorTables.set(false);
+        this.showError(err, 'No se pudo consultar la disponibilidad de mesas');
+      },
+    });
+  }
+
+  confirmReassignTable(): void {
+    const r = this.reassigningReservation();
+    const mesaId = this.selectedReassignMesaId();
+    if (!r || !mesaId || this.busy()) return;
+    this.busy.set(true);
+    this.doorService.reassignReservationTable(r.id, mesaId).subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.reassigningReservation.set(null);
+        this.reservations.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+        this.notif.mostrar(`Mesa actualizada a ${updated.tableNumber}`, 'exito');
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.showError(err, 'No se pudo reasignar la mesa');
+      },
+    });
+  }
+
+  openAddGuest(reservationId: number): void {
+    this.addingGuestForId.set(reservationId);
+    this.newGuestName.set('');
+    this.newGuestDni.set('');
+  }
+
+  submitAddGuest(reservationId: number): void {
+    const guestName = this.newGuestName().trim();
+    if (!guestName || this.busy()) return;
+    this.busy.set(true);
+    this.doorService.addReservationGuest(reservationId, {
+      guestName,
+      documentNumber: this.newGuestDni().trim() || undefined,
+      isHost: false,
+    }).subscribe({
+      next: (updated) => {
+        this.busy.set(false);
+        this.addingGuestForId.set(null);
+        this.newGuestName.set('');
+        this.newGuestDni.set('');
+        this.reservations.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+        this.notif.mostrar('Invitado añadido a la reserva', 'exito');
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.showError(err, 'No se pudo añadir el invitado');
+      },
+    });
+  }
+
+  async openReservationQr(reservation: ReservationResponse): Promise<void> {
+    this.qrModalReservation.set({ reservation, qrDataUrl: null });
+    try {
+      const QRCode = (await import('qrcode')).default;
+      const qrDataUrl = await QRCode.toDataURL(reservation.qrToken, { width: 240, margin: 2 });
+      this.qrModalReservation.set({ reservation, qrDataUrl });
+    } catch {
+      this.notif.mostrar('No se pudo generar el código QR', 'aviso');
+    }
+  }
+
+  openCreateReservationModal(): void {
+    const d = new Date(Date.now() + 60 * 60 * 1000);
+    d.setMinutes(0, 0, 0);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const defaultDt = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
+
+    this.resContactName.set('');
+    this.resContactPhone.set('');
+    this.resDateTime.set(defaultDt);
+    this.resPartySize.set(2);
+    this.resMesaId.set(null);
+    this.resZone.set('Salón Principal');
+    this.resNotes.set('');
+    this.resGuests.set([
+      { guestName: '', documentNumber: '', isHost: true },
+      { guestName: '', documentNumber: '', isHost: false },
+    ]);
+    this.showCreateReservationModal.set(true);
+    this.loadCreateResTables(defaultDt);
+  }
+
+  loadCreateResTables(dateTime: string): void {
+    this.loadingCreateResTables.set(true);
+    this.doorService.getDoorTableAvailability(dateTime).subscribe({
+      next: (res) => {
+        this.createResTables.set(res.tables);
+        this.loadingCreateResTables.set(false);
+      },
+      error: () => {
+        this.loadingCreateResTables.set(false);
+      },
+    });
+  }
+
+  onCreateResDateTimeChange(val: string): void {
+    this.resDateTime.set(val);
+    this.resMesaId.set(null);
+    if (val) this.loadCreateResTables(val);
+  }
+
+  onCreateResPartySizeChange(raw: number): void {
+    const count = Math.max(1, Math.min(20, Number(raw) || 1));
+    this.resPartySize.set(count);
+    if (!this.createResTables().some((t) => t.id === this.resMesaId() && t.capacity >= count)) {
+      this.resMesaId.set(null);
+    }
+    this.resGuests.update((list) => {
+      const next = [...list];
+      while (next.length < count) {
+        next.push({ guestName: '', documentNumber: '', isHost: next.length === 0 });
+      }
+      return next.slice(0, count);
+    });
+  }
+
+  syncCreateResHostName(name: string): void {
+    const prev = this.resContactName();
+    this.resContactName.set(name);
+    this.resGuests.update((list) =>
+      list.map((g, idx) => (idx === 0 && (!g.guestName || g.guestName === prev) ? { ...g, guestName: name, isHost: true } : g))
+    );
+  }
+
+  updateCreateResGuest(index: number, field: 'guestName' | 'documentNumber', value: string): void {
+    this.resGuests.update((list) =>
+      list.map((g, idx) => (idx === index ? { ...g, [field]: value } : g))
+    );
+  }
+
+  submitDoorReservation(): void {
+    if (this.busy()) return;
+    const contactName = this.resContactName().trim();
+    const contactPhone = this.resContactPhone().trim();
+    if (!contactName || !contactPhone) {
+      this.notif.mostrar('Completa el nombre y teléfono del titular', 'error');
+      return;
+    }
+    const guests = this.resGuests().map((g, idx) => ({
+      guestName: (idx === 0 && !g.guestName.trim() ? contactName : g.guestName).trim(),
+      documentNumber: g.documentNumber?.trim() || undefined,
+      isHost: idx === 0,
+    }));
+    if (guests.some((g) => !g.guestName)) {
+      this.notif.mostrar('Completa el nombre de cada asistente', 'error');
+      return;
+    }
+
+    this.busy.set(true);
+    this.doorService.createDoorReservation({
+      contactName,
+      contactPhone,
+      reservationDateTime: `${this.resDateTime()}:00`.slice(0, 19),
+      partySize: this.resPartySize(),
+      mesaId: this.resMesaId(),
+      zonePreference: this.resZone(),
+      notes: this.resNotes().trim() || undefined,
+      guests,
+    }).subscribe({
+      next: (created) => {
+        this.busy.set(false);
+        this.showCreateReservationModal.set(false);
+        this.notif.mostrar(`Reserva ${created.reservationCode} creada`, 'exito');
+        this.refreshAll();
+        void this.openReservationQr(created);
+      },
+      error: (err) => {
+        this.busy.set(false);
+        this.showError(err, 'No se pudo crear la reserva');
+      },
+    });
+  }
+
+  copyPhone(phone: string): void {
+    navigator.clipboard?.writeText(phone).then(
+      () => this.notif.mostrar(`Teléfono copiado: ${phone}`, 'exito'),
+      () => this.notif.mostrar(`Teléfono: ${phone}`),
+    );
+  }
+
+  reservationTiming(r: ReservationResponse): { label: string; tone: 'early' | 'ready' | 'late' | 'expired' | 'neutral' } | null {
+    if (r.status !== 'CONFIRMED') return null;
+    const targetMs = new Date(r.reservationDateTime).getTime();
+    if (Number.isNaN(targetMs)) return null;
+    const diffMin = Math.round((targetMs - Date.now()) / 60000);
+    if (diffMin > 240) return { label: 'Faltan >4h', tone: 'early' };
+    if (diffMin > 15) {
+      const h = Math.floor(diffMin / 60);
+      const m = diffMin % 60;
+      return { label: h > 0 ? `En ${h}h ${m}m` : `En ${diffMin} min`, tone: 'neutral' };
+    }
+    if (diffMin >= 0) return { label: 'Listo para ingreso', tone: 'ready' };
+    const lateMin = -diffMin;
+    const remaining = (r.graceMinutes || 30) - lateMin;
+    if (remaining > 0) return { label: `Retraso ${lateMin}m · quedan ${remaining}m`, tone: 'late' };
+    return { label: 'Tolerancia vencida', tone: 'expired' };
+  }
+
+  private isSameLocalDate(iso: string, offsetDays: number): boolean {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return false;
+    const ref = new Date();
+    ref.setDate(ref.getDate() + offsetDays);
+    return d.getFullYear() === ref.getFullYear()
+      && d.getMonth() === ref.getMonth()
+      && d.getDate() === ref.getDate();
+  }
+
+  private isTodayOrFuture(iso: string): boolean {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return false;
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    return d.getTime() >= startOfToday.getTime();
   }
 
   openDoorShift(): void {
@@ -360,6 +748,7 @@ export class Door implements OnInit, OnDestroy {
         next: () => {
           this.busy.set(false);
           this.newEventName.set('');
+          this.showCreateEventModal.set(false);
           this.notif.mostrar('Evento creado con éxito', 'exito');
           this.refreshAll();
         },
@@ -388,7 +777,31 @@ export class Door implements OnInit, OnDestroy {
       ...payload,
       name: payload.name.trim(),
       endTime: payload.endTime || undefined,
+      themeBadge: this.editThemeBadge().trim() || undefined,
+      themeSubtitle: this.editThemeSubtitle().trim() || undefined,
+      themeBgColor: this.editThemeBg(),
+      themeAccentColor: this.editThemeAccent(),
+      themeTextColor: this.editThemeText(),
+      coverImageUrl: this.editCoverUrl().trim() || undefined,
     }));
+  }
+
+  openEventDesigner(ev: BarEventResponse): void {
+    this.managedEventId.set(ev.id);
+    this.editingTier.set(null);
+    this.editThemeBadge.set(ev.themeBadge || '🎉 Evento Especial');
+    this.editThemeSubtitle.set(ev.themeSubtitle || ev.description || '');
+    this.editThemeBg.set(ev.themeBgColor || '#121110');
+    this.editThemeAccent.set(ev.themeAccentColor || '#e0482d');
+    this.editThemeText.set(ev.themeTextColor || '#f5f3ef');
+    this.editCoverUrl.set(ev.coverImageUrl || '');
+  }
+
+  applyLandingPreset(p: { badge: string; bg: string; accent: string; text: string }): void {
+    this.editThemeBadge.set(p.badge);
+    this.editThemeBg.set(p.bg);
+    this.editThemeAccent.set(p.accent);
+    this.editThemeText.set(p.text);
   }
 
   saveTier(eventId: number, name: string, price: number, totalQuota: number): void {
@@ -422,5 +835,36 @@ export class Door implements OnInit, OnDestroy {
   private showError(err: any, fallback: string): void {
     const msg = extraerErrorApi(err, fallback);
     if (msg) this.notif.mostrar(msg, 'error');
+  }
+
+  copyReserveLink(): void {
+    const url = `${window.location.origin}/reservar`;
+    navigator.clipboard?.writeText(url).then(
+      () => this.notif.mostrar('Enlace de reservas copiado: ' + url, 'exito'),
+      () => this.notif.mostrar('Web pública: ' + url),
+    );
+  }
+
+  copyEventLink(eventId: number): void {
+    const url = `${window.location.origin}/evento/${eventId}`;
+    navigator.clipboard?.writeText(url).then(
+      () => this.notif.mostrar('Link del evento copiado: ' + url, 'exito'),
+      () => this.notif.mostrar('Link del evento: ' + url),
+    );
+  }
+
+  statusLabel(status: string): string {
+    switch (status) {
+      case 'CONFIRMED': return 'Confirmada';
+      case 'PARTIAL_CHECKIN': return 'Ingreso parcial';
+      case 'COMPLETED_CHECKIN': return 'Completa';
+      case 'CANCELLED': return 'Cancelada';
+      case 'NO_SHOW': return 'No asistió';
+      case 'ACTIVE': return 'Activo';
+      case 'CLOSED': return 'Cerrado';
+      case 'VALID': return 'Válida';
+      case 'USED': return 'Usada';
+      default: return status;
+    }
   }
 }

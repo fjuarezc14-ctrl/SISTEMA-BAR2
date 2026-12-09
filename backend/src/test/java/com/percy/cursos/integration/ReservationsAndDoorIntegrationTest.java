@@ -360,6 +360,121 @@ class ReservationsAndDoorIntegrationTest {
                 .andExpect(status().isConflict());
     }
 
+    @Test
+    @DisplayName("4. Puerta: creación manual, búsqueda por DNI/teléfono, reasignación, añadir invitado, check-in grupal y No-Show")
+    void doorReservationWorkflowOperations() throws Exception {
+        Mesa mesaSmall = mesaRepository.save(new Mesa("DOOR-S-" + UUID.randomUUID().toString().substring(0, 4), 2, "LIBRE"));
+        Mesa mesaBig1 = mesaRepository.save(new Mesa("DOOR-B1-" + UUID.randomUUID().toString().substring(0, 4), 6, "LIBRE"));
+        Mesa mesaBig2 = mesaRepository.save(new Mesa("DOOR-B2-" + UUID.randomUUID().toString().substring(0, 4), 6, "LIBRE"));
+        LocalDateTime dateTime = LocalDateTime.now().plusHours(1).withSecond(0).withNano(0);
+        String uniqueDni = String.valueOf(10000000 + Math.abs(UUID.randomUUID().hashCode() % 89999999));
+        String uniquePhone = "9" + uniqueDni;
+
+        String createJson = "{"
+                + "\"contactName\":\"Elena Puerta\","
+                + "\"contactPhone\":\"" + uniquePhone + "\","
+                + "\"reservationDateTime\":\"" + dateTime + "\","
+                + "\"partySize\":3,"
+                + "\"mesaId\":" + mesaBig1.getId() + ","
+                + "\"zonePreference\":\"Terraza\","
+                + "\"notes\":\"Cumpleaños\","
+                + "\"guests\":["
+                + "  {\"guestName\":\"Elena Puerta\",\"documentNumber\":\"" + uniqueDni + "\",\"isHost\":true},"
+                + "  {\"guestName\":\"Marco Uno\",\"isHost\":false},"
+                + "  {\"guestName\":\"Sofia Dos\",\"isHost\":false}"
+                + "]"
+                + "}";
+
+        String createdBody = mvc.perform(post("/api/v1/door/reservations")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createJson))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.tableNumber").value(mesaBig1.getNumeroMesa()))
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode created = mapper.readTree(createdBody);
+        int resId = created.get("id").asInt();
+        String code = created.get("reservationCode").asText();
+
+        // Búsqueda por DNI y por teléfono
+        mvc.perform(get("/api/v1/door/reservations")
+                        .param("query", uniqueDni)
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].reservationCode").value(code));
+
+        mvc.perform(get("/api/v1/door/reservations")
+                        .param("query", uniquePhone)
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].reservationCode").value(code));
+
+        // Disponibilidad de mesas en puerta incluye tableStatus
+        mvc.perform(get("/api/v1/door/reservations/tables")
+                        .param("dateTime", dateTime.toString())
+                        .param("excludeReservationId", String.valueOf(resId))
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tables[?(@.id == " + mesaBig1.getId() + ")].tableStatus").value("LIBRE"));
+
+        // Reasignar a mesa pequeña (cap 2 < 3) -> 409 Conflict
+        mvc.perform(patch("/api/v1/door/reservations/" + resId + "/table")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mesaId\":" + mesaSmall.getId() + "}"))
+                .andExpect(status().isConflict());
+
+        // Reasignar a mesa grande 2 -> 200 OK
+        mvc.perform(patch("/api/v1/door/reservations/" + resId + "/table")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mesaId\":" + mesaBig2.getId() + "}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.tableNumber").value(mesaBig2.getNumeroMesa()));
+
+        // Añadir invitado -> partySize = 4
+        mvc.perform(post("/api/v1/door/reservations/" + resId + "/guests")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"guestName\":\"Invitado Extra\",\"documentNumber\":\"44556677\",\"isHost\":false}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.partySize").value(4))
+                .andExpect(jsonPath("$.guests.length()").value(4));
+
+        // Check-in grupal -> COMPLETED_CHECKIN (4/4) y mesaBig2 OCUPADA
+        mvc.perform(post("/api/v1/door/reservations/" + resId + "/check-in-all")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED_CHECKIN"))
+                .andExpect(jsonPath("$.checkedInCount").value(4));
+        assertEquals("OCUPADA", mesaRepository.findById(mesaBig2.getId()).orElseThrow().getEstado());
+
+        // Reserva secundaria para probar No-Show manual y listado con includeInactive=true
+        String noShowBody = mvc.perform(post("/api/v1/door/reservations")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contactName\":\"Faltón Test\",\"contactPhone\":\"900111222\","
+                                + "\"reservationDateTime\":\"" + dateTime.plusDays(1) + "\","
+                                + "\"partySize\":1,\"mesaId\":" + mesaSmall.getId() + ","
+                                + "\"guests\":[{\"guestName\":\"Faltón Test\",\"isHost\":true}]}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        int noShowId = mapper.readTree(noShowBody).get("id").asInt();
+
+        mvc.perform(post("/api/v1/door/reservations/" + noShowId + "/no-show")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("NO_SHOW"));
+
+        mvc.perform(get("/api/v1/door/reservations")
+                        .param("includeInactive", "true")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[?(@.id == " + noShowId + ")].status").value("NO_SHOW"));
+    }
+
     private String buildGuestsJson(int count) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < count; i++) {

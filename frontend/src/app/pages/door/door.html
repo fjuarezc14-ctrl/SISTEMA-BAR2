@@ -5,22 +5,26 @@
       <p>Check-in por lista nominal, emisión de tickets QR y control de aforo en vivo</p>
     </div>
 
-    @if (activeEvent(); as ev) {
-      <div class="aforo-card" [class.alerta]="capacityPct() >= 85" [class.lleno]="capacityPct() >= 100">
-        <div class="aforo-top">
-          <strong>{{ ev.name }}</strong>
-          <span>Aforo: <strong>{{ ev.currentAttendance }} / {{ ev.maxCapacity }}</strong> ({{ capacityPct() }}%)</span>
+    <div class="door-header-actions">
+      <button type="button" class="btn-secundario btn-sm" (click)="copyReserveLink()">🔗 Link Reservas</button>
+      <a class="btn-secundario btn-sm" routerLink="/reservar" target="_blank" rel="noopener">🌐 Ver Web</a>
+      @if (activeEvent(); as ev) {
+        <div class="aforo-card" [class.alerta]="capacityPct() >= 85" [class.lleno]="capacityPct() >= 100">
+          <div class="aforo-top">
+            <strong>{{ ev.name }}</strong>
+            <span>Aforo: <strong>{{ ev.currentAttendance }} / {{ ev.maxCapacity }}</strong> ({{ capacityPct() }}%)</span>
+          </div>
+          <div class="aforo-bar">
+            <div class="aforo-fill" [style.width.%]="capacityPct()"></div>
+          </div>
         </div>
-        <div class="aforo-bar">
-          <div class="aforo-fill" [style.width.%]="capacityPct()"></div>
-        </div>
-      </div>
-    }
+      }
+    </div>
   </header>
 
   <div class="door-tabs tabs-segmentadas">
     <button type="button" [class.activo]="activeTab() === 'RESERVATIONS'" (click)="activeTab.set('RESERVATIONS')">
-      📋 Check-in Reservas ({{ reservations().length }})
+      📋 Check-in Reservas ({{ filteredReservations().length }})
     </button>
     <button type="button" [class.activo]="activeTab() === 'TICKETS'" (click)="activeTab.set('TICKETS')">
       🎫 Entradas y Escáner QR
@@ -33,64 +37,222 @@
   </div>
 
   @if (activeTab() === 'RESERVATIONS') {
+    <!-- KPIs de Reservas -->
+    <section class="res-kpi-strip" aria-label="Resumen de reservas">
+      <div class="res-kpi">
+        <span class="res-kpi-label">Hoy</span>
+        <strong>{{ reservationKpis().todayCount }}</strong>
+      </div>
+      <div class="res-kpi">
+        <span class="res-kpi-label">Pendientes</span>
+        <strong>{{ reservationKpis().pendingCount }}</strong>
+      </div>
+      <div class="res-kpi">
+        <span class="res-kpi-label">En local</span>
+        <strong>{{ reservationKpis().inProgressCount }}</strong>
+      </div>
+      <div class="res-kpi">
+        <span class="res-kpi-label">Invitados adentro</span>
+        <strong>{{ reservationKpis().guestsCheckedIn }} / {{ reservationKpis().guestsExpected }}</strong>
+      </div>
+    </section>
+
     <section class="door-card">
-      <div class="search-row">
-        <label class="visually-hidden" for="door-reservation-search">Buscar reservas</label>
-        <input
-          id="door-reservation-search"
-          type="search"
-          placeholder="Buscar por código (RES-...), nombre del titular o nombre de cualquier invitado..."
-          [ngModel]="reservationQuery()"
-          (ngModelChange)="reservationQuery.set($event)"
-          (keyup.enter)="searchReservations()"
-        />
-        <button type="button" class="btn-primario btn-sm" (click)="searchReservations()">Buscar</button>
+      <div class="res-toolbar">
+        <div class="search-row res-search-box">
+          <label class="visually-hidden" for="door-reservation-search">Buscar reservas</label>
+          <input
+            id="door-reservation-search"
+            type="search"
+            placeholder="Buscar por código (RES-...), titular, invitado, DNI o teléfono..."
+            [ngModel]="reservationQuery()"
+            (ngModelChange)="onReservationQueryChange($event)"
+            (keyup.enter)="searchReservations()"
+          />
+          @if (reservationQuery()) {
+            <button type="button" class="btn-secundario btn-sm" aria-label="Limpiar búsqueda" (click)="clearReservationSearch()">✕</button>
+          }
+          <button type="button" class="btn-primario btn-sm" (click)="searchReservations()">Buscar</button>
+        </div>
+
+        <div class="res-toolbar-actions">
+          <button type="button" class="btn-secundario btn-sm" (click)="showReservationScanner.set(!showReservationScanner())">
+            {{ showReservationScanner() ? '✕ Cerrar QR' : '📷 Escanear QR' }}
+          </button>
+          <button type="button" class="btn-primario btn-sm" (click)="openCreateReservationModal()">
+            + Nueva Reserva
+          </button>
+        </div>
+      </div>
+
+      @if (showReservationScanner()) {
+        <div class="res-inline-scanner">
+          <div class="scan-row">
+            <label class="visually-hidden" for="door-res-qr-input">Escanear QR de reserva</label>
+            <input
+              id="door-res-qr-input"
+              type="text"
+              placeholder="Escanea el QR o pega el código de reserva..."
+              [ngModel]="scanInput()"
+              (ngModelChange)="scanInput.set($event)"
+              (keyup.enter)="scanCode()"
+            />
+            <button type="button" class="btn-primario btn-sm" [disabled]="busy()" (click)="scanCode()">Buscar pase</button>
+            <button type="button" class="btn-secundario btn-sm" (click)="toggleCameraScanner()">
+              {{ cameraActive() ? '⏹ Cerrar Cámara' : '📷 Cámara' }}
+            </button>
+          </div>
+          @if (cameraActive()) {
+            <video id="door-qr-video" class="qr-video" muted playsinline></video>
+          }
+          @if (scanResult(); as sr) {
+            <div class="scan-feedback" [class.ok]="sr.ok" [class.bad]="!sr.ok">
+              <strong>{{ sr.title }}</strong>
+              <span>{{ sr.detail }}</span>
+            </div>
+          }
+        </div>
+      }
+
+      <div class="res-filters-bar">
+        <div class="filter-group" role="group" aria-label="Filtrar por fecha">
+          <button type="button" class="filter-chip" [class.activo]="reservationDateFilter() === 'ALL'" (click)="reservationDateFilter.set('ALL')">Todas</button>
+          <button type="button" class="filter-chip" [class.activo]="reservationDateFilter() === 'TODAY'" (click)="reservationDateFilter.set('TODAY')">Hoy</button>
+          <button type="button" class="filter-chip" [class.activo]="reservationDateFilter() === 'TOMORROW'" (click)="reservationDateFilter.set('TOMORROW')">Mañana</button>
+          <button type="button" class="filter-chip" [class.activo]="reservationDateFilter() === 'UPCOMING'" (click)="reservationDateFilter.set('UPCOMING')">Próximas</button>
+        </div>
+
+        <div class="filter-group" role="group" aria-label="Filtrar por estado">
+          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'ACTIVE'" (click)="setReservationStatusFilter('ACTIVE')">Activas</button>
+          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'CONFIRMED'" (click)="setReservationStatusFilter('CONFIRMED')">Confirmadas</button>
+          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'PARTIAL_CHECKIN'" (click)="setReservationStatusFilter('PARTIAL_CHECKIN')">Parciales</button>
+          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'COMPLETED_CHECKIN'" (click)="setReservationStatusFilter('COMPLETED_CHECKIN')">Completas</button>
+          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'INACTIVE'" (click)="setReservationStatusFilter('INACTIVE')">Canceladas / No asistió</button>
+        </div>
       </div>
 
       <div class="res-grid">
-        @for (r of reservations(); track r.id) {
-          <article class="res-card">
+        @for (r of filteredReservations(); track r.id) {
+          <article class="res-card" [attr.data-status]="r.status">
             <div class="res-head">
-              <div>
-                <strong>{{ r.reservationCode }} · {{ r.contactName }}</strong>
-                <small>{{ r.reservationDateTime | date:'dd/MM HH:mm' }} · {{ r.tableNumber || r.zonePreference || 'Sin mesa' }}</small>
+              <div class="res-title-block">
+                <div class="res-code-row">
+                  <span class="res-time-pill">{{ r.reservationDateTime | date:'dd/MM HH:mm' }}</span>
+                  <strong class="res-code">{{ r.reservationCode }}</strong>
+                  @if (reservationTiming(r); as timing) {
+                    <span class="res-timing" [attr.data-tone]="timing.tone">{{ timing.label }}</span>
+                  }
+                </div>
+                <strong class="res-contact-name">{{ r.contactName }}</strong>
               </div>
               <span class="res-status" [attr.data-status]="r.status">
-                {{ r.checkedInCount }}/{{ r.guests.length }} adentro · {{ r.status }}
+                {{ statusLabel(r.status) }}
               </span>
             </div>
 
-            <ul class="guest-checklist">
-              @for (g of r.guests; track g.id) {
-                <li [class.checked]="g.checkedIn">
-                  <span>
-                    {{ g.guestName }}
-                    @if (g.documentNumber) { <small>({{ g.documentNumber }})</small> }
-                    @if (g.isHost) { <small class="tag-host">Titular</small> }
-                  </span>
-                  @if (g.checkedIn) {
-                    <span class="tag-in">✓ {{ g.checkedInAt | date:'HH:mm' }}</span>
-                  } @else {
-                    <button
-                      type="button"
-                      class="btn-exito btn-sm"
-                      [disabled]="busy() || r.status === 'CANCELLED' || r.status === 'NO_SHOW'"
-                      (click)="checkInGuest(r.id, g.id)">
-                      Check-in
-                    </button>
-                  }
-                </li>
+            <div class="res-meta-row">
+              <span class="meta-pill">
+                🪑 {{ r.tableNumber || 'Sin mesa' }}
+                @if (r.status === 'CONFIRMED' && r.checkedInCount === 0) {
+                  <button type="button" class="btn-link-inline" (click)="openReassignTableModal(r)">⇄ Cambiar</button>
+                }
+              </span>
+              @if (r.zonePreference) {
+                <span class="meta-pill">📍 {{ r.zonePreference }}</span>
               }
-            </ul>
+              @if (r.contactPhone) {
+                <span class="meta-pill">
+                  <a class="phone-link" [href]="'tel:' + r.contactPhone">📞 {{ r.contactPhone }}</a>
+                  <button type="button" class="btn-link-inline" title="Copiar teléfono" (click)="copyPhone(r.contactPhone)">Copiar</button>
+                </span>
+              }
+            </div>
 
-            @if (r.status === 'CONFIRMED' && r.checkedInCount === 0) {
-              <div class="res-foot">
-                <button type="button" class="btn-peligro btn-sm" (click)="cancelReservation(r.id)">Cancelar Reserva</button>
+            @if (r.notes) {
+              <div class="res-notes">📝 {{ r.notes }}</div>
+            }
+
+            <div class="res-progress-row">
+              <span>Asistencia: <strong>{{ r.checkedInCount }} / {{ r.guests.length }}</strong> adentro</span>
+              <div class="res-progress-bar">
+                <div class="res-progress-fill" [style.width.%]="r.guests.length ? (r.checkedInCount * 100 / r.guests.length) : 0"></div>
+              </div>
+              @if (r.status !== 'CANCELLED' && r.status !== 'NO_SHOW' && (r.guests.length - r.checkedInCount) >= 2) {
+                <button type="button" class="btn-exito btn-sm" [disabled]="busy()" (click)="checkInAllGuests(r.id)">
+                  ✓ Ingresar todos
+                </button>
+              }
+            </div>
+
+            @if (r.status === 'COMPLETED_CHECKIN') {
+              <button type="button" class="btn-secundario btn-sm res-toggle-btn" (click)="toggleReservationExpanded(r.id)">
+                {{ isReservationExpanded(r) ? '▲ Ocultar lista de invitados' : '▼ Ver lista de invitados (' + r.guests.length + ')' }}
+              </button>
+            }
+
+            @if (isReservationExpanded(r)) {
+              <ul class="guest-checklist">
+                @for (g of r.guests; track g.id) {
+                  <li [class.checked]="g.checkedIn">
+                    <span>
+                      {{ g.guestName }}
+                      @if (g.documentNumber) { <small>({{ g.documentNumber }})</small> }
+                      @if (g.isHost) { <small class="tag-host">Titular</small> }
+                    </span>
+                    @if (g.checkedIn) {
+                      <span class="tag-in">✓ {{ g.checkedInAt | date:'HH:mm' }}</span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn-exito btn-sm"
+                        [disabled]="busy() || r.status === 'CANCELLED' || r.status === 'NO_SHOW'"
+                        (click)="checkInGuest(r.id, g.id)">
+                        Check-in
+                      </button>
+                    }
+                  </li>
+                }
+              </ul>
+            }
+
+            @if (addingGuestForId() === r.id) {
+              <div class="add-guest-inline">
+                <input type="text" maxlength="100" placeholder="Nombre del invitado *" [ngModel]="newGuestName()" (ngModelChange)="newGuestName.set($event)" />
+                <input type="text" maxlength="15" placeholder="DNI (opcional)" [ngModel]="newGuestDni()" (ngModelChange)="newGuestDni.set($event)" />
+                <button type="button" class="btn-primario btn-sm" [disabled]="busy() || !newGuestName().trim()" (click)="submitAddGuest(r.id)">Añadir</button>
+                <button type="button" class="btn-secundario btn-sm" (click)="addingGuestForId.set(null)">✕</button>
               </div>
             }
+
+            <div class="res-foot">
+              <div class="res-foot-left">
+                <button type="button" class="btn-secundario btn-sm" (click)="openReservationQr(r)">🪪 QR</button>
+                @if (r.status !== 'CANCELLED' && r.status !== 'NO_SHOW' && r.guests.length < 20) {
+                  <button type="button" class="btn-secundario btn-sm" (click)="openAddGuest(r.id)">+ Invitado</button>
+                }
+              </div>
+
+              @if (r.status === 'CONFIRMED' && r.checkedInCount === 0) {
+                @if (pendingAction()?.reservationId === r.id) {
+                  <div class="confirm-inline">
+                    <span>{{ pendingAction()?.type === 'CANCEL' ? '¿Cancelar?' : '¿Marcar No asistió?' }}</span>
+                    <button type="button" class="btn-peligro btn-sm" [disabled]="busy()" (click)="confirmPendingAction()">Sí</button>
+                    <button type="button" class="btn-secundario btn-sm" (click)="pendingAction.set(null)">No</button>
+                  </div>
+                } @else {
+                  <div class="res-foot-right">
+                    <button type="button" class="btn-secundario btn-sm" (click)="requestReservationAction(r.id, 'NO_SHOW')">No asistió</button>
+                    <button type="button" class="btn-peligro btn-sm" (click)="requestReservationAction(r.id, 'CANCEL')">Cancelar</button>
+                  </div>
+                }
+              }
+            </div>
           </article>
         } @empty {
-          <p class="vacio">No hay reservas activas con ese criterio.</p>
+          <div class="empty-state-door res-empty-span">
+            <span>📋</span>
+            <p>No hay reservas que coincidan con los filtros actuales.</p>
+          </div>
         }
       </div>
     </section>
@@ -133,7 +295,7 @@
           @for (t of recentTickets(); track t.id) {
             <div class="mini-ticket">
               <span><strong>{{ t.ticketCode }}</strong> · {{ t.tierName }} @if (t.attendeeName) { ({{ t.attendeeName }}) }</span>
-              <span class="t-status" [attr.data-status]="t.status">{{ t.status }}</span>
+              <span class="t-status" [attr.data-status]="t.status">{{ statusLabel(t.status) }}</span>
             </div>
           }
         </div>
@@ -142,6 +304,17 @@
       <!-- Venta rápida de entradas en puerta -->
       <section class="door-card">
         <h3>🎫 Emitir / Vender Entradas</h3>
+        @if (availableTiers().length === 0) {
+          <div class="empty-state-door">
+            <span>🎟️</span>
+            <p>No hay un evento activo con tarifas disponibles.</p>
+            @if (auth.esAdmin()) {
+              <button type="button" class="btn-primario btn-sm" (click)="activeTab.set('EVENTS'); showCreateEventModal.set(true)">
+                + Crear evento ahora
+              </button>
+            }
+          </div>
+        } @else {
         @if (!hasOpenShift()) {
           <div class="alerta-turno">
             <span>Para vender entradas pagadas necesitas un turno abierto en Caja Puerta.</span>
@@ -204,10 +377,11 @@
                   <img [src]="item.qrDataUrl" alt="QR Entrada" />
                 }
                 <strong>{{ item.ticket.ticketCode }}</strong>
-                <small>{{ item.ticket.tierName }} · {{ item.ticket.status }}</small>
+                <small>{{ statusLabel(item.ticket.tierName) }} · {{ statusLabel(item.ticket.status) }}</small>
               </div>
             }
           </div>
+        }
         }
       </section>
     </div>
@@ -215,7 +389,48 @@
 
   @if (activeTab() === 'EVENTS' && auth.esAdmin()) {
     <section class="door-card">
-      <h3>🎉 Crear Nuevo Evento</h3>
+      <div class="events-header-row">
+        <div>
+          <h3>🎉 Eventos y Tarifas</h3>
+          <p class="events-sub">Cada evento tiene su propia landing pública (/evento/:id) personalizable con colores y portada.</p>
+        </div>
+        <button type="button" class="btn-primario btn-sm" (click)="showCreateEventModal.set(true)">+ Nuevo Evento</button>
+      </div>
+
+      <div class="events-list">
+        @for (ev of events(); track ev.id) {
+          <div class="event-row">
+            <div>
+              <strong>{{ ev.name }}</strong>
+              <small>{{ ev.eventDate }} {{ ev.startTime }} · Aforo {{ ev.currentAttendance }}/{{ ev.maxCapacity }} · {{ statusLabel(ev.status) }}</small>
+            </div>
+            <div class="event-row-actions">
+              <button type="button" class="btn-secundario btn-sm" (click)="copyEventLink(ev.id)">🔗 Copiar link</button>
+              <a class="btn-secundario btn-sm" [routerLink]="['/evento', ev.id]" target="_blank" rel="noopener">🌐 Ver landing</a>
+              <button type="button" class="btn-secundario btn-sm" (click)="toggleEventStatus(ev)">
+                {{ ev.status === 'ACTIVE' ? 'Cerrar' : 'Activar' }}
+              </button>
+              <button type="button" class="btn-primario btn-sm" (click)="openEventDesigner(ev)">🎨 Editar y diseñar</button>
+            </div>
+          </div>
+        } @empty {
+          <div class="empty-state-door">
+            <span>🎉</span>
+            <p>Aún no hay eventos registrados. Crea el primero para vender entradas y mostrarlo en la web.</p>
+          </div>
+        }
+      </div>
+    </section>
+  }
+</div>
+
+@if (showCreateEventModal() && auth.esAdmin()) {
+  <div class="modal-overlay" (click)="showCreateEventModal.set(false)">
+    <div class="modal-contenido modal-wide" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="modal-head-row">
+        <h3>🎉 Crear Nuevo Evento</h3>
+        <button type="button" class="btn-secundario btn-sm" (click)="showCreateEventModal.set(false)">✕</button>
+      </div>
       <div class="form-grid">
         <label class="campo"><span>Nombre *</span><input type="text" [ngModel]="newEventName()" (ngModelChange)="newEventName.set($event)" placeholder="Ej. Sábado de Salsa & Urbano" /></label>
         <label class="campo"><span>Fecha *</span><input type="date" [ngModel]="newEventDate()" (ngModelChange)="newEventDate.set($event)" /></label>
@@ -225,62 +440,87 @@
         <label class="campo"><span>Precio (S/) *</span><input type="number" appEditableNumber min="0" step="1" [ngModel]="newTierPrice()" (ngModelChange)="newTierPrice.set(+$event)" /></label>
         <label class="campo"><span>Cupo tarifa *</span><input type="number" appEditableNumber min="1" [ngModel]="newTierQuota()" (ngModelChange)="newTierQuota.set(+$event)" /></label>
       </div>
-      <button type="button" class="btn-primario" [disabled]="busy() || !newEventName().trim()" (click)="createEvent()">
-        Crear Evento
-      </button>
-
-      <h4>Eventos Registrados</h4>
-      <div class="events-list">
-        @for (ev of events(); track ev.id) {
-          <div class="event-row">
-            <div>
-              <strong>{{ ev.name }}</strong>
-              <small>{{ ev.eventDate }} {{ ev.startTime }} · Aforo {{ ev.currentAttendance }}/{{ ev.maxCapacity }} · {{ ev.status }}</small>
-            </div>
-            <button type="button" class="btn-secundario btn-sm" (click)="toggleEventStatus(ev)">
-              {{ ev.status === 'ACTIVE' ? 'Cerrar Evento' : 'Activar' }}
-            </button>
-            <button type="button" class="btn-secundario btn-sm" (click)="managedEventId.set(ev.id); editingTier.set(null)">Editar evento y tarifas</button>
-          </div>
-        }
+      <div class="modal-botones">
+        <button type="button" class="btn-secundario" (click)="showCreateEventModal.set(false)">Cancelar</button>
+        <button type="button" class="btn-primario" [disabled]="busy() || !newEventName().trim()" (click)="createEvent()">Crear Evento</button>
       </div>
-      @if (managedEvent(); as event) {
-        <h4>Editar {{ event.name }}</h4>
-        <div class="form-grid">
-          <label class="campo"><span>Nombre</span><input #eventName type="text" maxlength="120" [value]="event.name" /></label>
-          <label class="campo"><span>Descripción</span><input #eventDescription type="text" maxlength="250" [value]="event.description ?? ''" /></label>
-          <label class="campo"><span>Fecha</span><input #eventDate type="date" [value]="event.eventDate" /></label>
-          <label class="campo"><span>Hora de inicio</span><input #eventStart type="time" [value]="event.startTime.slice(0, 5)" /></label>
-          <label class="campo"><span>Hora de fin</span><input #eventEnd type="time" [value]="event.endTime?.slice(0, 5) ?? ''" /></label>
-          <label class="campo"><span>Aforo</span><input #eventCapacity type="number" appEditableNumber min="1" [value]="event.maxCapacity" /></label>
+    </div>
+  </div>
+}
+
+@if (managedEvent(); as event) {
+  <div class="modal-overlay" (click)="managedEventId.set(null)">
+    <div class="modal-contenido modal-wide" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="modal-head-row">
+        <h3>Editar {{ event.name }}</h3>
+        <button type="button" class="btn-secundario btn-sm" (click)="managedEventId.set(null)">✕</button>
+      </div>
+      <div class="form-grid">
+        <label class="campo"><span>Nombre</span><input #eventName type="text" maxlength="120" [value]="event.name" /></label>
+        <label class="campo"><span>Descripción</span><input #eventDescription type="text" maxlength="250" [value]="event.description ?? ''" /></label>
+        <label class="campo"><span>Fecha</span><input #eventDate type="date" [value]="event.eventDate" /></label>
+        <label class="campo"><span>Hora de inicio</span><input #eventStart type="time" [value]="event.startTime.slice(0, 5)" /></label>
+        <label class="campo"><span>Hora de fin</span><input #eventEnd type="time" [value]="event.endTime?.slice(0, 5) ?? ''" /></label>
+        <label class="campo"><span>Aforo</span><input #eventCapacity type="number" appEditableNumber min="1" [value]="event.maxCapacity" /></label>
+      </div>
+      <!-- Diseñador visual tipo mini-Canva -->
+      <div class="designer-box">
+        <h4>🎨 Diseño de Landing Pública (/evento/{{ event.id }})</h4>
+        <div class="designer-presets">
+          @for (p of landingPresets; track p.name) {
+            <button type="button" class="btn-secundario btn-sm" (click)="applyLandingPreset(p)">
+              <span class="preset-dot" [style.background]="p.accent"></span> {{ p.name }}
+            </button>
+          }
         </div>
-        <button type="button" class="btn-primario" [disabled]="busy()" (click)="saveEventDetails(event.id, {
-          name: eventName.value, description: eventDescription.value, eventDate: eventDate.value,
-          startTime: eventStart.value, endTime: eventEnd.value, maxCapacity: eventCapacity.valueAsNumber
-        })">Guardar evento</button>
-        <h4>Tarifas</h4>
-        @for (tier of event.tiers; track tier.id) {
-          <div class="event-row">
-            <span>{{ tier.name }} · S/ {{ tier.price | number:'1.2-2' }} · {{ tier.soldCount }}/{{ tier.totalQuota }} emitidas</span>
+        <div class="form-grid">
+          <label class="campo"><span>Etiqueta / Badge</span><input type="text" maxlength="60" [ngModel]="editThemeBadge()" (ngModelChange)="editThemeBadge.set($event)" /></label>
+          <label class="campo"><span>Subtítulo del flyer</span><input type="text" maxlength="160" [ngModel]="editThemeSubtitle()" (ngModelChange)="editThemeSubtitle.set($event)" /></label>
+          <label class="campo"><span>URL imagen portada (opcional)</span><input type="url" maxlength="300" placeholder="https://..." [ngModel]="editCoverUrl()" (ngModelChange)="editCoverUrl.set($event)" /></label>
+        </div>
+        <div class="color-pickers">
+          <label class="color-field"><span>Fondo</span><input type="color" [ngModel]="editThemeBg()" (ngModelChange)="editThemeBg.set($event)" /></label>
+          <label class="color-field"><span>Acento / Botón</span><input type="color" [ngModel]="editThemeAccent()" (ngModelChange)="editThemeAccent.set($event)" /></label>
+          <label class="color-field"><span>Texto</span><input type="color" [ngModel]="editThemeText()" (ngModelChange)="editThemeText.set($event)" /></label>
+        </div>
+        <div class="designer-preview" [style.background]="editThemeBg()" [style.color]="editThemeText()">
+          <span class="preview-badge" [style.background]="editThemeAccent()">{{ editThemeBadge() || '🎉 Evento' }}</span>
+          <strong>{{ eventName.value || event.name }}</strong>
+          <small>{{ editThemeSubtitle() || 'Vista previa del encabezado público' }}</small>
+        </div>
+      </div>
+
+      <button type="button" class="btn-primario" [disabled]="busy()" (click)="saveEventDetails(event.id, {
+        name: eventName.value, description: eventDescription.value, eventDate: eventDate.value,
+        startTime: eventStart.value, endTime: eventEnd.value, maxCapacity: eventCapacity.valueAsNumber
+      })">Guardar evento y diseño</button>
+
+      <h4>Tarifas</h4>
+      @for (tier of event.tiers; track tier.id) {
+        <div class="event-row">
+          <span>{{ tier.name }} · S/ {{ tier.price | number:'1.2-2' }} · {{ tier.soldCount }}/{{ tier.totalQuota }} emitidas</span>
+          <div class="event-row-actions">
             <button type="button" class="btn-secundario btn-sm" (click)="editingTier.set(tier)">Editar tarifa</button>
             <button type="button" class="btn-secundario btn-sm" [disabled]="busy()" (click)="toggleTier(event.id, tier)">{{ tier.active ? 'Desactivar' : 'Activar' }}</button>
           </div>
-        }
-        <div class="form-grid">
-          <label class="campo"><span>Nombre de tarifa</span><input #tierName type="text" maxlength="60" [value]="editingTier()?.name ?? ''" /></label>
-          <label class="campo"><span>Precio (S/)</span><input #tierPrice type="number" appEditableNumber min="0" step="0.01" [value]="editingTier()?.price ?? 0" /></label>
-          <label class="campo"><span>Cupo</span><input #tierQuota type="number" appEditableNumber min="1" [value]="editingTier()?.totalQuota ?? 1" /></label>
         </div>
-        <button type="button" class="btn-primario" [disabled]="busy()" (click)="saveTier(event.id, tierName.value, tierPrice.valueAsNumber, tierQuota.valueAsNumber)">
-          {{ editingTier() ? 'Guardar tarifa' : 'Añadir tarifa' }}
-        </button>
+      }
+      <div class="form-grid">
+        <label class="campo"><span>Nombre de tarifa</span><input #tierName type="text" maxlength="60" [value]="editingTier()?.name ?? ''" /></label>
+        <label class="campo"><span>Precio (S/)</span><input #tierPrice type="number" appEditableNumber min="0" step="0.01" [value]="editingTier()?.price ?? 0" /></label>
+        <label class="campo"><span>Cupo</span><input #tierQuota type="number" appEditableNumber min="1" [value]="editingTier()?.totalQuota ?? 1" /></label>
+      </div>
+      <div class="modal-botones">
         @if (editingTier()) {
           <button type="button" class="btn-secundario" (click)="editingTier.set(null)">Cancelar edición</button>
         }
-      }
-    </section>
-  }
-</div>
+        <button type="button" class="btn-primario" [disabled]="busy()" (click)="saveTier(event.id, tierName.value, tierPrice.valueAsNumber, tierQuota.valueAsNumber)">
+          {{ editingTier() ? 'Guardar tarifa' : 'Añadir tarifa' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}
 
 @if (openingDoor(); as opening) {
   <div class="modal-overlay">
@@ -288,6 +528,132 @@
       <h3 id="door-opening-title">Apertura de Caja Puerta</h3>
       <app-cash-opening-form [openingChecklist]="opening.checklist" [saving]="busy()"
                              (submitted)="confirmDoorOpening($event)" (cancelled)="openingDoor.set(null)" />
+    </div>
+  </div>
+}
+
+@if (reassigningReservation(); as targetRes) {
+  <div class="modal-overlay" (click)="reassigningReservation.set(null)">
+    <div class="modal-contenido" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="modal-head-row">
+        <h3>⇄ Cambiar Mesa · {{ targetRes.reservationCode }}</h3>
+        <button type="button" class="btn-secundario btn-sm" (click)="reassigningReservation.set(null)">✕</button>
+      </div>
+      <p class="modal-sub">Grupo de {{ targetRes.partySize }} persona(s) · {{ targetRes.reservationDateTime | date:'dd/MM HH:mm' }}</p>
+      @if (loadingDoorTables()) {
+        <p>Consultando mesas disponibles...</p>
+      } @else {
+        <label class="campo">
+          <span>Selecciona la nueva mesa</span>
+          <select [ngModel]="selectedReassignMesaId()" (ngModelChange)="selectedReassignMesaId.set(+$event)">
+            @for (t of doorTables(); track t.id) {
+              <option [ngValue]="t.id" [disabled]="!t.available || t.capacity < targetRes.partySize">
+                {{ t.tableNumber }} (Cap: {{ t.capacity }} · {{ t.tableStatus }}) {{ t.available ? '' : '— Reservada' }}
+              </option>
+            }
+          </select>
+        </label>
+      }
+      <div class="modal-botones">
+        <button type="button" class="btn-secundario" (click)="reassigningReservation.set(null)">Cancelar</button>
+        <button type="button" class="btn-primario" [disabled]="busy() || !selectedReassignMesaId()" (click)="confirmReassignTable()">Guardar mesa</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (qrModalReservation(); as qrModal) {
+  <div class="modal-overlay" (click)="qrModalReservation.set(null)">
+    <div class="modal-contenido modal-qr-pass" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="modal-head-row">
+        <h3>🪪 Pase QR · {{ qrModal.reservation.reservationCode }}</h3>
+        <button type="button" class="btn-secundario btn-sm" (click)="qrModalReservation.set(null)">✕</button>
+      </div>
+      <p>{{ qrModal.reservation.contactName }} · {{ qrModal.reservation.reservationDateTime | date:'dd/MM HH:mm' }} · {{ qrModal.reservation.tableNumber || 'Sin mesa' }}</p>
+      @if (qrModal.qrDataUrl; as qrSrc) {
+        <img [src]="qrSrc" alt="QR de reserva" class="qr-modal-img" />
+      }
+      <div class="modal-botones">
+        @if (qrModal.qrDataUrl; as qrSrc) {
+          <a class="btn-primario" [href]="qrSrc" [download]="qrModal.reservation.reservationCode + '.png'">Descargar QR</a>
+        }
+        <button type="button" class="btn-secundario" (click)="qrModalReservation.set(null)">Cerrar</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (showCreateReservationModal()) {
+  <div class="modal-overlay" (click)="showCreateReservationModal.set(false)">
+    <div class="modal-contenido modal-wide" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <div class="modal-head-row">
+        <h3>📋 Nueva Reserva en Puerta</h3>
+        <button type="button" class="btn-secundario btn-sm" (click)="showCreateReservationModal.set(false)">✕</button>
+      </div>
+      <div class="form-grid">
+        <label class="campo">
+          <span>Nombre del titular *</span>
+          <input type="text" maxlength="100" [ngModel]="resContactName()" (ngModelChange)="syncCreateResHostName($event)" placeholder="Ej. Camila Torres" />
+        </label>
+        <label class="campo">
+          <span>Teléfono *</span>
+          <input type="tel" maxlength="25" [ngModel]="resContactPhone()" (ngModelChange)="resContactPhone.set($event)" placeholder="Ej. 999888777" />
+        </label>
+        <label class="campo">
+          <span>Fecha y hora *</span>
+          <input type="datetime-local" [ngModel]="resDateTime()" (ngModelChange)="onCreateResDateTimeChange($event)" />
+        </label>
+        <label class="campo">
+          <span>Personas *</span>
+          <input type="number" appEditableNumber min="1" max="20" [ngModel]="resPartySize()" (ngModelChange)="onCreateResPartySizeChange($event)" />
+        </label>
+        <label class="campo">
+          <span>Zona</span>
+          <select [ngModel]="resZone()" (ngModelChange)="resZone.set($event)">
+            @for (z of resZones; track z) {
+              <option [value]="z">{{ z }}</option>
+            }
+          </select>
+        </label>
+        <label class="campo">
+          <span>Mesa</span>
+          <select [disabled]="loadingCreateResTables()" [ngModel]="resMesaId()" (ngModelChange)="resMesaId.set($event)">
+            <option [ngValue]="null">Asignación automática disponible</option>
+            @for (t of createResTables(); track t.id) {
+              <option [ngValue]="t.id" [disabled]="!t.available || t.capacity < resPartySize()">
+                {{ t.tableNumber }} (Cap: {{ t.capacity }} · {{ t.tableStatus }}) {{ t.available ? '' : '— Reservada' }}
+              </option>
+            }
+          </select>
+        </label>
+      </div>
+
+      <div class="occasion-inline">
+        <span>Ocasión / Notas:</span>
+        <div class="designer-presets">
+          @for (occ of resOccasions; track occ) {
+            <button type="button" class="btn-secundario btn-sm" (click)="resNotes.set(occ)">{{ occ }}</button>
+          }
+        </div>
+        <input type="text" maxlength="200" placeholder="Notas especiales..." [ngModel]="resNotes()" (ngModelChange)="resNotes.set($event)" />
+      </div>
+
+      <div class="create-res-guests">
+        <strong>Lista de asistentes ({{ resGuests().length }})</strong>
+        @for (g of resGuests(); track $index) {
+          <div class="add-guest-inline">
+            <input type="text" maxlength="100" [placeholder]="$index === 0 ? 'Nombre titular *' : 'Invitado #' + ($index + 1) + ' *'"
+                   [ngModel]="g.guestName" (ngModelChange)="updateCreateResGuest($index, 'guestName', $event)" />
+            <input type="text" maxlength="15" placeholder="DNI (opcional)"
+                   [ngModel]="g.documentNumber" (ngModelChange)="updateCreateResGuest($index, 'documentNumber', $event)" />
+          </div>
+        }
+      </div>
+
+      <div class="modal-botones">
+        <button type="button" class="btn-secundario" (click)="showCreateReservationModal.set(false)">Cancelar</button>
+        <button type="button" class="btn-primario" [disabled]="busy()" (click)="submitDoorReservation()">Guardar Reserva</button>
+      </div>
     </div>
   </div>
 }

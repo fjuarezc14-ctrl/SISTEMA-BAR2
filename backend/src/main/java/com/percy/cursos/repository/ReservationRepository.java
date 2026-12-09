@@ -24,6 +24,8 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
 
     List<Reservation> findByStatusInOrderByReservationDateTimeAsc(List<ReservationStatus> statuses);
 
+    List<Reservation> findAllByOrderByReservationDateTimeAsc();
+
     // Reservas activas que ocupan una mesa dentro de la ventana de solapamiento [from, to]
     @Query("SELECT r FROM Reservation r WHERE r.mesa.id = :mesaId "
             + "AND r.status IN ('CONFIRMED', 'PARTIAL_CHECKIN', 'COMPLETED_CHECKIN') "
@@ -41,11 +43,13 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
             @Param("from") LocalDateTime from,
             @Param("to") LocalDateTime to);
 
-    // Búsqueda rápida en puerta por código, nombre de contacto o nombre de cualquier invitado
+    // Búsqueda rápida en puerta por código, nombre de contacto, teléfono, invitado o DNI
     @Query("SELECT DISTINCT r FROM Reservation r LEFT JOIN r.guests g "
             + "WHERE LOWER(r.reservationCode) LIKE LOWER(CONCAT('%', :q, '%')) "
             + "OR LOWER(r.contactName) LIKE LOWER(CONCAT('%', :q, '%')) "
+            + "OR LOWER(r.contactPhone) LIKE LOWER(CONCAT('%', :q, '%')) "
             + "OR LOWER(g.guestName) LIKE LOWER(CONCAT('%', :q, '%')) "
+            + "OR LOWER(g.documentNumber) LIKE LOWER(CONCAT('%', :q, '%')) "
             + "ORDER BY r.reservationDateTime ASC")
     List<Reservation> searchDoorReservations(@Param("q") String query);
 }

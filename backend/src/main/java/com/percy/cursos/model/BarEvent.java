@@ -57,6 +57,24 @@ public class BarEvent {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "theme_badge", length = 60)
+    private String themeBadge;
+
+    @Column(name = "theme_subtitle", length = 160)
+    private String themeSubtitle;
+
+    @Column(name = "theme_accent_color", length = 20)
+    private String themeAccentColor;
+
+    @Column(name = "theme_bg_color", length = 20)
+    private String themeBgColor;
+
+    @Column(name = "theme_text_color", length = 20)
+    private String themeTextColor;
+
+    @Column(name = "cover_image_url", length = 300)
+    private String coverImageUrl;
+
     @OneToMany(mappedBy = "event", cascade = CascadeType.ALL, orphanRemoval = true)
     private List<TicketTier> tiers = new ArrayList<>();
 
@@ -118,4 +136,22 @@ public class BarEvent {
 
     public Long getVersion() { return version; }
     public void setVersion(Long version) { this.version = version; }
+
+    public String getThemeBadge() { return themeBadge; }
+    public void setThemeBadge(String themeBadge) { this.themeBadge = themeBadge; }
+
+    public String getThemeSubtitle() { return themeSubtitle; }
+    public void setThemeSubtitle(String themeSubtitle) { this.themeSubtitle = themeSubtitle; }
+
+    public String getThemeAccentColor() { return themeAccentColor; }
+    public void setThemeAccentColor(String themeAccentColor) { this.themeAccentColor = themeAccentColor; }
+
+    public String getThemeBgColor() { return themeBgColor; }
+    public void setThemeBgColor(String themeBgColor) { this.themeBgColor = themeBgColor; }
+
+    public String getThemeTextColor() { return themeTextColor; }
+    public void setThemeTextColor(String themeTextColor) { this.themeTextColor = themeTextColor; }
+
+    public String getCoverImageUrl() { return coverImageUrl; }
+    public void setCoverImageUrl(String coverImageUrl) { this.coverImageUrl = coverImageUrl; }
 }
