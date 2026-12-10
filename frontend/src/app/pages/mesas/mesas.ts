@@ -53,10 +53,14 @@ export class Mesas implements OnInit, OnDestroy {
   private sincronizando = false;
   private intervaloVivo: ReturnType<typeof setInterval> | null = null;
 
-  // Estado del modal de nueva mesa (solo Admin)
+  // Estado del modal de nueva/editar mesa (solo Admin)
   modalCrear = signal<boolean>(false);
+  editandoMesaId = signal<number | null>(null);
   nuevoNumero = signal<string>('');
   nuevaCapacidad = signal<number>(4);
+  nuevaCapacidadMaxima = signal<number>(6);
+  nuevaZona = signal<string>('Salón Principal');
+  nuevoReservable = signal<boolean>(true);
   guardando = signal<boolean>(false);
 
   // Modal para trasladar o fusionar la cuenta de una mesa con otra
@@ -404,34 +408,64 @@ export class Mesas implements OnInit, OnDestroy {
 
   // Abrir modal de creación
   abrirModalCrear(): void {
+    this.editandoMesaId.set(null);
     this.nuevoNumero.set(`Mesa ${this.mesas().length + 1}`);
     this.nuevaCapacidad.set(4);
+    this.nuevaCapacidadMaxima.set(6);
+    this.nuevaZona.set('Salón Principal');
+    this.nuevoReservable.set(true);
     this.modalCrear.set(true);
   }
 
-  // Guardar nueva mesa (solo Admin)
+  abrirModalEditar(mesa: Mesa): void {
+    this.editandoMesaId.set(mesa.id);
+    this.nuevoNumero.set(mesa.numeroMesa);
+    this.nuevaCapacidad.set(mesa.capacidad);
+    this.nuevaCapacidadMaxima.set(mesa.capacidadMaxima ?? mesa.capacidad);
+    this.nuevaZona.set(mesa.zoneName ?? 'Salón Principal');
+    this.nuevoReservable.set(mesa.reservable ?? true);
+    this.modalCrear.set(true);
+  }
+
+  // Guardar nueva o editada mesa (solo Admin)
   guardarNuevaMesa(): void {
     if (!this.nuevoNumero().trim()) return;
     const cap = Number(this.nuevaCapacidad());
+    const capMax = Number(this.nuevaCapacidadMaxima()) || cap;
     if (!Number.isInteger(cap) || cap < 1) {
       this.notif.mostrar('La capacidad debe ser un número entero mayor o igual a 1.');
+      return;
+    }
+    if (capMax < cap) {
+      this.notif.mostrar('El aforo máximo en grupo no puede ser menor a la capacidad sentados.');
       return;
     }
     this.guardando.set(true);
     const dto: MesaDTO = {
       numeroMesa: this.nuevoNumero().trim(),
       capacidad: cap,
+      capacidadMaxima: capMax,
+      zoneName: this.nuevaZona().trim() || null,
+      reservable: this.nuevoReservable(),
     };
-    this.mesaService.crear(dto).subscribe({
-      next: (creada) => {
-        this.mesas.update((list) => [...list, creada]);
+    const editId = this.editandoMesaId();
+    const request$ = editId != null ? this.mesaService.actualizar(editId, dto) : this.mesaService.crear(dto);
+    request$.subscribe({
+      next: (guardada) => {
+        if (editId != null) {
+          this.actualizarMesaEnLista(guardada);
+          this.notif.mostrar(`Mesa ${guardada.numeroMesa} actualizada.`);
+        } else {
+          this.mesas.update((list) => [...list, guardada]);
+          this.notif.mostrar(`Mesa ${guardada.numeroMesa} creada en el plano.`);
+        }
         this.modalCrear.set(false);
+        this.editandoMesaId.set(null);
         this.guardando.set(false);
-        this.notif.mostrar(`Mesa ${creada.numeroMesa} creada en el plano.`);
       },
       error: (e) => {
         this.guardando.set(false);
-        this.mostrarError(e, 'Error al crear la mesa.');
+        this.mostrarError(e, editId != null ? 'Error al actualizar la mesa.' : 'Error al crear la mesa.');
       },
     });
   }

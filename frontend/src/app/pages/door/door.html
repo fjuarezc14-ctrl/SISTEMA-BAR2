@@ -124,6 +124,9 @@
 
         <div class="filter-group" role="group" aria-label="Filtrar por estado">
           <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'ACTIVE'" (click)="setReservationStatusFilter('ACTIVE')">Activas</button>
+          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'PENDING_APPROVAL'" (click)="setReservationStatusFilter('PENDING_APPROVAL')">
+            Por aprobar @if (reservationKpis().approvalCount > 0) { ({{ reservationKpis().approvalCount }}) }
+          </button>
           <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'CONFIRMED'" (click)="setReservationStatusFilter('CONFIRMED')">Confirmadas</button>
           <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'PARTIAL_CHECKIN'" (click)="setReservationStatusFilter('PARTIAL_CHECKIN')">Parciales</button>
           <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'COMPLETED_CHECKIN'" (click)="setReservationStatusFilter('COMPLETED_CHECKIN')">Completas</button>
@@ -153,12 +156,20 @@
             <div class="res-meta-row">
               <span class="meta-pill">
                 🪑 {{ r.tableNumber || 'Sin mesa' }}
-                @if (r.status === 'CONFIRMED' && r.checkedInCount === 0) {
-                  <button type="button" class="btn-link-inline" (click)="openReassignTableModal(r)">⇄ Cambiar</button>
+                @if ((r.status === 'CONFIRMED' || r.status === 'PENDING_APPROVAL') && r.checkedInCount === 0) {
+                  <button type="button" class="btn-link-inline" (click)="openReassignTableModal(r, r.status === 'PENDING_APPROVAL' ? 'APPROVE' : 'REASSIGN')">
+                    {{ r.status === 'PENDING_APPROVAL' ? '✓ Aprobar / Asignar' : '⇄ Cambiar' }}
+                  </button>
                 }
               </span>
               @if (r.zonePreference) {
                 <span class="meta-pill">📍 {{ r.zonePreference }}</span>
+              }
+              @if (r.occasion) {
+                <span class="meta-pill">{{ r.occasion === 'Cumpleaños' ? '🎂' : '🎉' }} {{ r.occasion }}</span>
+              }
+              @if (r.minConsumption && r.minConsumption > 0) {
+                <span class="meta-pill">🍾 Mín. S/ {{ r.minConsumption }}</span>
               }
               @if (r.contactPhone) {
                 <span class="meta-pill">
@@ -536,27 +547,46 @@
   <div class="modal-overlay" (click)="reassigningReservation.set(null)">
     <div class="modal-contenido" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
       <div class="modal-head-row">
-        <h3>⇄ Cambiar Mesa · {{ targetRes.reservationCode }}</h3>
+        <h3>{{ reassignMode() === 'APPROVE' ? '✓ Aprobar y Asignar Mesa(s)' : '⇄ Cambiar Mesa(s)' }} · {{ targetRes.reservationCode }}</h3>
         <button type="button" class="btn-secundario btn-sm" (click)="reassigningReservation.set(null)">✕</button>
       </div>
-      <p class="modal-sub">Grupo de {{ targetRes.partySize }} persona(s) · {{ targetRes.reservationDateTime | date:'dd/MM HH:mm' }}</p>
+      <p class="modal-sub">
+        Grupo de {{ targetRes.partySize }} persona(s) · {{ targetRes.zonePreference || 'Cualquier zona' }} · {{ targetRes.reservationDateTime | date:'dd/MM HH:mm' }}
+      </p>
       @if (loadingDoorTables()) {
         <p>Consultando mesas disponibles...</p>
       } @else {
-        <label class="campo">
-          <span>Selecciona la nueva mesa</span>
-          <select [ngModel]="selectedReassignMesaId()" (ngModelChange)="selectedReassignMesaId.set(+$event)">
-            @for (t of doorTables(); track t.id) {
-              <option [ngValue]="t.id" [disabled]="!t.available || t.capacity < targetRes.partySize">
-                {{ t.tableNumber }} (Cap: {{ t.capacity }} · {{ t.tableStatus }}) {{ t.available ? '' : '— Reservada' }}
-              </option>
-            }
-          </select>
-        </label>
+        <p style="font-size:0.9rem;margin-bottom:8px;">
+          Selecciona 1 o varias mesas (Aforo acumulado: <strong>{{ selectedTablesCapacity() }}</strong> / {{ targetRes.partySize }} pers.)
+        </p>
+        <div style="max-height:220px;overflow:auto;display:grid;gap:6px;margin-bottom:12px;">
+          @for (t of doorTables(); track t.id) {
+            <label style="display:flex;align-items:center;gap:8px;padding:6px 8px;border:1px solid var(--borde,#333);border-radius:8px;opacity:{{ t.available ? '1' : '0.5' }};">
+              <input type="checkbox"
+                [disabled]="!t.available"
+                [checked]="selectedReassignMesaIds().includes(t.id)"
+                (change)="toggleReassignMesa(t.id)" />
+              <span>
+                <strong>{{ t.tableNumber }}</strong> ({{ t.zoneName || 'Salón' }}) · Sentados {{ t.capacity }} / Máx {{ t.maxCapacity ?? t.capacity }}
+                {{ t.available ? '' : '— Reservada' }}
+              </span>
+            </label>
+          }
+        </div>
+        @if (reassignMode() === 'APPROVE') {
+          <label class="campo">
+            <span>Consumo mínimo sugerido (S/, opcional)</span>
+            <input type="number" appEditableNumber min="0" step="10" [ngModel]="approvalMinConsumption()" (ngModelChange)="approvalMinConsumption.set($event)" />
+          </label>
+        }
       }
       <div class="modal-botones">
         <button type="button" class="btn-secundario" (click)="reassigningReservation.set(null)">Cancelar</button>
-        <button type="button" class="btn-primario" [disabled]="busy() || !selectedReassignMesaId()" (click)="confirmReassignTable()">Guardar mesa</button>
+        <button type="button" class="btn-primario"
+          [disabled]="busy() || selectedReassignMesaIds().length === 0 || selectedTablesCapacity() < targetRes.partySize"
+          (click)="confirmReassignTable()">
+          {{ reassignMode() === 'APPROVE' ? 'Aprobar Reserva' : 'Guardar mesa(s)' }}
+        </button>
       </div>
     </div>
   </div>

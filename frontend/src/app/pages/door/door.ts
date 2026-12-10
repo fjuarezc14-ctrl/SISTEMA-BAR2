@@ -46,17 +46,25 @@ export class Door implements OnInit, OnDestroy {
   hasOpenShift = signal<boolean>(false);
   reservationQuery = signal<string>('');
   reservationDateFilter = signal<'TODAY' | 'TOMORROW' | 'UPCOMING' | 'ALL'>('ALL');
-  reservationStatusFilter = signal<'ACTIVE' | 'CONFIRMED' | 'PARTIAL_CHECKIN' | 'COMPLETED_CHECKIN' | 'INACTIVE'>('ACTIVE');
+  reservationStatusFilter = signal<'ACTIVE' | 'PENDING_APPROVAL' | 'CONFIRMED' | 'PARTIAL_CHECKIN' | 'COMPLETED_CHECKIN' | 'INACTIVE'>('ACTIVE');
   showReservationScanner = signal<boolean>(false);
   expandedReservationIds = signal<Set<number>>(new Set());
   pendingAction = signal<{ reservationId: number; type: 'CANCEL' | 'NO_SHOW' } | null>(null);
   busy = signal<boolean>(false);
 
-  // Gestión de mesa, invitado adicional y QR de reserva en puerta
+  // Gestión de mesa(s), aprobación, invitado adicional y QR de reserva en puerta
   reassigningReservation = signal<ReservationResponse | null>(null);
+  reassignMode = signal<'REASSIGN' | 'APPROVE'>('REASSIGN');
   doorTables = signal<DoorAvailableTable[]>([]);
   loadingDoorTables = signal<boolean>(false);
-  selectedReassignMesaId = signal<number | null>(null);
+  selectedReassignMesaIds = signal<number[]>([]);
+  approvalMinConsumption = signal<number | null>(null);
+  selectedTablesCapacity = computed(() => {
+    const ids = new Set(this.selectedReassignMesaIds());
+    return this.doorTables()
+      .filter((t) => ids.has(t.id))
+      .reduce((acc, t) => acc + (t.maxCapacity ?? t.capacity), 0);
+  });
 
   addingGuestForId = signal<number | null>(null);
   newGuestName = signal<string>('');
@@ -159,7 +167,7 @@ export class Door implements OnInit, OnDestroy {
     return list.filter((r) => {
       const statusOk =
         statusFilter === 'ACTIVE'
-          ? r.status === 'CONFIRMED' || r.status === 'PARTIAL_CHECKIN' || r.status === 'COMPLETED_CHECKIN'
+          ? r.status === 'PENDING_APPROVAL' || r.status === 'CONFIRMED' || r.status === 'PARTIAL_CHECKIN' || r.status === 'COMPLETED_CHECKIN'
           : statusFilter === 'INACTIVE'
             ? r.status === 'CANCELLED' || r.status === 'NO_SHOW'
             : r.status === statusFilter;
@@ -177,6 +185,7 @@ export class Door implements OnInit, OnDestroy {
     const active = all.filter((r) => r.status === 'CONFIRMED' || r.status === 'PARTIAL_CHECKIN' || r.status === 'COMPLETED_CHECKIN');
     return {
       todayCount: active.filter((r) => this.isSameLocalDate(r.reservationDateTime, 0)).length,
+      approvalCount: all.filter((r) => r.status === 'PENDING_APPROVAL').length,
       pendingCount: all.filter((r) => r.status === 'CONFIRMED').length,
       inProgressCount: all.filter((r) => r.status === 'PARTIAL_CHECKIN' || r.status === 'COMPLETED_CHECKIN').length,
       guestsCheckedIn: active.reduce((acc, r) => acc + r.checkedInCount, 0),
@@ -231,7 +240,7 @@ export class Door implements OnInit, OnDestroy {
     this.searchReservations();
   }
 
-  setReservationStatusFilter(filter: 'ACTIVE' | 'CONFIRMED' | 'PARTIAL_CHECKIN' | 'COMPLETED_CHECKIN' | 'INACTIVE'): void {
+  setReservationStatusFilter(filter: 'ACTIVE' | 'PENDING_APPROVAL' | 'CONFIRMED' | 'PARTIAL_CHECKIN' | 'COMPLETED_CHECKIN' | 'INACTIVE'): void {
     const wasInactive = this.includeInactiveReservations();
     this.reservationStatusFilter.set(filter);
     if (wasInactive !== this.includeInactiveReservations()) {
@@ -318,9 +327,14 @@ export class Door implements OnInit, OnDestroy {
     });
   }
 
-  openReassignTableModal(r: ReservationResponse): void {
+  openReassignTableModal(r: ReservationResponse, mode: 'REASSIGN' | 'APPROVE' = 'REASSIGN'): void {
+    this.reassignMode.set(mode);
     this.reassigningReservation.set(r);
-    this.selectedReassignMesaId.set(r.mesaId);
+    const currentIds = r.assignedTables?.length
+      ? r.assignedTables.map((t) => t.id)
+      : (r.mesaId != null ? [r.mesaId] : []);
+    this.selectedReassignMesaIds.set(currentIds);
+    this.approvalMinConsumption.set(r.minConsumption ?? null);
     this.loadingDoorTables.set(true);
     this.doorTables.set([]);
     this.doorService.getDoorTableAvailability(r.reservationDateTime, r.id).subscribe({
@@ -335,21 +349,35 @@ export class Door implements OnInit, OnDestroy {
     });
   }
 
+  toggleReassignMesa(mesaId: number): void {
+    this.selectedReassignMesaIds.update((ids) =>
+      ids.includes(mesaId) ? ids.filter((id) => id !== mesaId) : [...ids, mesaId]
+    );
+  }
+
   confirmReassignTable(): void {
     const r = this.reassigningReservation();
-    const mesaId = this.selectedReassignMesaId();
-    if (!r || !mesaId || this.busy()) return;
+    const mesaIds = this.selectedReassignMesaIds();
+    if (!r || mesaIds.length === 0 || this.busy()) return;
     this.busy.set(true);
-    this.doorService.reassignReservationTable(r.id, mesaId).subscribe({
+    const req$ = this.reassignMode() === 'APPROVE'
+      ? this.doorService.approveReservation(r.id, mesaIds, this.approvalMinConsumption())
+      : this.doorService.reassignReservationTables(r.id, mesaIds);
+    req$.subscribe({
       next: (updated) => {
         this.busy.set(false);
         this.reassigningReservation.set(null);
         this.reservations.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
-        this.notif.mostrar(`Mesa actualizada a ${updated.tableNumber}`, 'exito');
+        this.notif.mostrar(
+          this.reassignMode() === 'APPROVE'
+            ? `Reserva ${updated.reservationCode} aprobada (${updated.tableNumber})`
+            : `Mesa(s) actualizadas a ${updated.tableNumber}`,
+          'exito'
+        );
       },
       error: (err) => {
         this.busy.set(false);
-        this.showError(err, 'No se pudo reasignar la mesa');
+        this.showError(err, this.reassignMode() === 'APPROVE' ? 'No se pudo aprobar la reserva' : 'No se pudo reasignar');
       },
     });
   }
@@ -855,6 +883,7 @@ export class Door implements OnInit, OnDestroy {
 
   statusLabel(status: string): string {
     switch (status) {
+      case 'PENDING_APPROVAL': return 'Por aprobar';
       case 'CONFIRMED': return 'Confirmada';
       case 'PARTIAL_CHECKIN': return 'Ingreso parcial';
       case 'COMPLETED_CHECKIN': return 'Completa';

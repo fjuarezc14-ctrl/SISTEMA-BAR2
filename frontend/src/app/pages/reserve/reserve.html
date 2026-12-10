@@ -1,10 +1,10 @@
 <div class="reserve-page">
   <header class="reserve-header">
     <div class="brand">
-      <img src="logo.svg" alt="JaranaBar" width="40" height="40" />
+      <img src="logo.svg" alt="JaranaBar" width="42" height="42" />
       <div>
         <h1>JaranaBar</h1>
-        <span>Restobar · Coctelería de autor · Música en vivo</span>
+        <span>Restobar · Coctelería de autor · Discoteca</span>
       </div>
     </div>
     <div class="header-actions">
@@ -20,169 +20,392 @@
 
   @if (createdPass(); as pass) {
     <section class="pass-card">
-      <span class="pass-badge">✓ Reserva Confirmada</span>
-      <h2>{{ pass.reservationCode }}</h2>
-      <p>{{ pass.reservationDateTime | date:'dd/MM/yyyy HH:mm' }} · {{ pass.partySize }} persona(s) · {{ pass.zonePreference }}</p>
-      @if (pass.tableNumber) {
-        <p><strong>Mesa asignada:</strong> {{ pass.tableNumber }}</p>
+      @if (pass.status === 'PENDING_APPROVAL') {
+        <span class="pass-badge pass-badge-pending">⏳ Solicitud Recibida · Por Confirmar</span>
+      } @else {
+        <span class="pass-badge">✓ Reserva Confirmada</span>
+      }
+
+      <div class="pass-code-wrap">
+        <small>Código de pase</small>
+        <h2>{{ pass.reservationCode }}</h2>
+      </div>
+
+      <!-- Resumen principal con fecha, apertura y hora límite configuradas por el dueño -->
+      <div class="pass-schedule-box">
+        <p class="pass-schedule-main">
+          🎉 Tu reserva fue hecha para el <strong>{{ formatLongDateEs(pass.reservationDateTime) }}</strong>.
+        </p>
+        <p class="pass-schedule-hours">
+          🕘 Abrimos a las <strong>{{ formatTime12h(pass.openingTime || '21:30') }}</strong> y tienen hasta las
+          <strong>{{ formatTime12h(pass.arrivalCutoffTime || '23:00') }}</strong> para llegar.
+        </p>
+        <p class="pass-schedule-warning">
+          ⚠️ {{ pass.noShowPolicyText || 'Si no llegan hasta la hora límite, la mesa será liberada para otro cliente.' }}
+        </p>
+      </div>
+
+      <div class="pass-meta-grid">
+        <div class="pass-meta-item">
+          <span>Personas</span>
+          <strong>{{ pass.partySize }} persona(s)</strong>
+        </div>
+        <div class="pass-meta-item">
+          <span>Zona / Mesa</span>
+          <strong>{{ pass.zonePreference || 'Salón' }}@if (pass.tableNumber) { · {{ pass.tableNumber }} }</strong>
+        </div>
+        @if (pass.occasion) {
+          <div class="pass-meta-item">
+            <span>Motivo</span>
+            <strong>{{ pass.occasion }}</strong>
+          </div>
+        }
+        <div class="pass-meta-item">
+          <span>Reserva / Consumo</span>
+          @if (pass.minConsumption && pass.minConsumption > 0) {
+            <strong>Consumo mín. S/ {{ pass.minConsumption | number:'1.2-2' }}</strong>
+          } @else {
+            <strong>Sin costo (solo consumo)</strong>
+          }
+        </div>
+      </div>
+
+      @if (pass.status === 'PENDING_APPROVAL' && !pass.tableNumber) {
+        <p class="guests-hint">El local confirmará tus mesas y aforo a la brevedad.</p>
+      }
+      @if (pass.coverPricePerPerson && pass.coverPricePerPerson > 0) {
+        <p class="guests-hint">🎫 <strong>Evento en fecha:</strong> Entrada desde S/ {{ pass.coverPricePerPerson | number:'1.2-2' }} por persona.</p>
       }
 
       @if (passQrDataUrl(); as qrSrc) {
-        <img [src]="qrSrc" alt="QR de Reserva" class="pass-qr" />
+        <div class="pass-qr-frame">
+          <img [src]="qrSrc" alt="QR de Reserva" class="pass-qr" />
+          <small>Presenta este QR en puerta</small>
+        </div>
       }
-
       @if (qrError()) {
         <p role="status">No se pudo dibujar el QR. En puerta puedes presentar el código de reserva que aparece arriba.</p>
       }
+
       <div class="pass-guests">
-        <strong>Lista de Asistentes (presentar en puerta):</strong>
-        <ul>
-          @for (g of pass.guests; track g.id) {
-            <li>{{ g.guestName }} @if (g.documentNumber) { <small>· {{ g.documentNumber }}</small> }</li>
+        <div class="pass-guests-head">
+          <strong>Lista de Asistentes ({{ pass.guests.length }} / {{ pass.partySize }})</strong>
+          @if (!editingPassGuests() && (pass.status === 'CONFIRMED' || pass.status === 'PENDING_APPROVAL')) {
+            <button type="button" class="btn-secundario" (click)="openEditPassGuests()">✏️ Completar / Editar lista</button>
           }
-        </ul>
+        </div>
+
+        @if (editingPassGuests()) {
+          <div class="guests-list" style="margin-top:10px;">
+            @for (g of guests(); track $index) {
+              <div class="guest-row">
+                <span class="guest-idx">#{{ $index + 1 }}</span>
+                <input type="text" maxlength="100" [placeholder]="$index === 0 ? 'Titular *' : 'Nombre invitado'"
+                  [ngModel]="g.guestName" (ngModelChange)="updateGuest($index, 'guestName', $event)" />
+                <input type="text" maxlength="15" placeholder="DNI (opcional)"
+                  [ngModel]="g.documentNumber" (ngModelChange)="updateGuest($index, 'documentNumber', $event)" />
+              </div>
+            }
+          </div>
+          <div style="display:flex;gap:8px;margin-top:10px;">
+            <button type="button" class="btn-primario" [disabled]="submitting()" (click)="saveUpdatedGuests()">Guardar lista</button>
+            <button type="button" class="btn-secundario" (click)="editingPassGuests.set(false)">Cancelar</button>
+          </div>
+        } @else {
+          <ul>
+            @for (g of pass.guests; track g.id) {
+              <li>{{ g.guestName }} @if (g.documentNumber) { <small>· {{ g.documentNumber }}</small> }</li>
+            }
+          </ul>
+        }
       </div>
 
-      <p class="pass-note">Tolerancia de llegada: {{ pass.graceMinutes }} minutos. Tu grupo puede ingresar por partes con este mismo código.</p>
+      <div class="pass-rules-box">
+        @if (pass.dressCodeText) {
+          <p><strong>👔 Vestimenta:</strong> {{ pass.dressCodeText }}</p>
+        }
+        @if (pass.entryRulesText) {
+          <p><strong>🪪 Ingreso:</strong> {{ pass.entryRulesText }}</p>
+        }
+      </div>
+
+      @if (copiedNotice()) {
+        <p role="status" class="copied-toast">{{ copiedNotice() }}</p>
+      }
 
       <div class="pass-actions">
+        <button type="button" class="btn-primario" (click)="copyWhatsAppSummary()">📲 Copiar resumen para WhatsApp</button>
         @if (passQrDataUrl(); as source) {
-          <a class="btn-secundario" [href]="source" [download]="pass.reservationCode + '.png'">Descargar QR</a>
+          <a class="btn-secundario" [href]="source" [download]="pass.reservationCode + '.png'">⬇ Descargar QR</a>
         }
-        <button type="button" class="btn-primario" (click)="printPass()">🖨 Imprimir / Guardar PDF</button>
+        <button type="button" class="btn-secundario" (click)="printPass()">🖨 Imprimir / PDF</button>
         <button type="button" class="btn-secundario" (click)="newReservation()">Hacer otra reserva</button>
       </div>
     </section>
   } @else {
-    <!-- Hero editorial -->
+    <!-- Hero editorial con horario del local y reglas claras -->
     <section class="hero-card">
       <div class="hero-copy">
-        <span class="hero-pill">✨ Reservas directas del restobar</span>
-        <h2>Reserva tu mesa para hoy o cualquier día</h2>
-        <p>Elige tu zona favorita, arma tu lista de invitados y recibe tu pase QR al instante para ingresar sin filas.</p>
+        <span class="hero-pill">
+          🌙 {{ openDaysSummary() }} · Desde {{ formatTime12h(policy()?.openingTime || '21:30') }}
+        </span>
+        <h2>Reserva tu mesa en segundos</h2>
+        <p>{{ policy()?.defaultPricingNotice || 'Reserva sin costo · Solo el consumo que realicen' }}</p>
       </div>
       <div class="hero-highlights">
-        <div><strong>3 zonas</strong><span>Salón, Terraza y VIP</span></div>
-        <div><strong>Pase QR</strong><span>Ingreso ágil en puerta</span></div>
-        <div><strong>Sin filas</strong><span>Lista nominal incluida</span></div>
+        <div>
+          <strong>⏰ Llegada límite</strong>
+          <span>Hasta {{ formatTime12h(policy()?.arrivalCutoffTime || '23:00') }}</span>
+        </div>
+        <div>
+          <strong>🪪 Ingreso</strong>
+          <span>{{ policy()?.entryRulesText || 'DNI físico obligatorio (+18)' }}</span>
+        </div>
+        <div>
+          <strong>👔 Vestimenta</strong>
+          <span>{{ policy()?.dressCodeText || 'Sport elegante' }}</span>
+        </div>
       </div>
     </section>
 
-    <!-- Formulario de Reserva de Mesa -->
+    <!-- Formulario por pasos -->
     <section id="reserve-form" class="reserve-form-card">
+      <div class="stepper" aria-label="Progreso de reserva">
+        <div class="step-pill" [class.activo]="step() === 1" [class.completado]="step() > 1">
+          <span>1</span> Día y Zona
+        </div>
+        <div class="step-line" [class.completado]="step() > 1"></div>
+        <div class="step-pill" [class.activo]="step() === 2" [class.completado]="step() > 2">
+          <span>2</span> Tus Datos
+        </div>
+        <div class="step-line" [class.completado]="step() > 2"></div>
+        <div class="step-pill" [class.activo]="step() === 3">
+          <span>3</span> Invitados
+        </div>
+      </div>
+
       <div class="form-head">
         <div>
-          <h3>🪑 Reserva tu Mesa</h3>
-          <p>Completa tus datos y recibe tu código QR de ingreso</p>
+          <h3>{{ step() === 1 ? 'Elige tu noche y zona' : step() === 2 ? 'Responsable y motivo' : 'Lista de invitados' }}</h3>
+          <p>Completa tu reserva en menos de 1 minuto y obtén tu pase QR</p>
         </div>
       </div>
 
-      <!-- Selector visual de Zona -->
-      <div class="zone-picker">
-        <span class="zone-label">Elige tu zona favorita</span>
-        <div class="zone-grid">
-          @for (z of zones; track z.id) {
-            <button
-              type="button"
-              class="zone-card"
-              [class.activo]="zonePreference() === z.id"
-              (click)="zonePreference.set(z.id)">
-              <span class="zone-icon">{{ z.icon }}</span>
-              <strong>{{ z.id }}</strong>
-              <small>{{ z.desc }}</small>
-            </button>
-          }
-        </div>
-      </div>
+      @if (step() === 1) {
+        <!-- Selector de días disponibles configurados por el dueño -->
+        <div class="day-picker-section">
+          <div class="day-picker-head">
+            <span class="zone-label">1. ¿Qué día nos visitas? *</span>
+            <small class="schedule-chip">
+              🕘 Apertura {{ formatTime12h(policy()?.openingTime || '21:30') }} · ⏰ Límite {{ formatTime12h(policy()?.arrivalCutoffTime || '23:00') }}
+            </small>
+          </div>
 
-      <div class="grid-2">
-        <label class="campo">
-          <span>Fecha y hora *</span>
-          <input type="datetime-local" [ngModel]="reservationDateTime()" (ngModelChange)="onDateTimeChange($event)" />
-        </label>
-
-        <label class="campo">
-          <span>Cantidad de personas *</span>
-          <input type="number" appEditableNumber min="1" max="20" [ngModel]="partySize()" (ngModelChange)="onPartySizeChange($event)" />
-        </label>
-
-        <label class="campo">
-          <span>Nombre del titular *</span>
-          <input type="text" maxlength="100" placeholder="Ej. Camila Torres" [ngModel]="contactName()" (ngModelChange)="syncHostName($event)" />
-        </label>
-
-        <label class="campo">
-          <span>Teléfono de contacto *</span>
-          <input type="tel" maxlength="25" placeholder="Ej. 999888777" [ngModel]="contactPhone()" (ngModelChange)="contactPhone.set($event)" />
-        </label>
-
-        <label class="campo campo-full">
-          <span>Mesa preferida (opcional)</span>
-          <select [disabled]="loadingTables()" [ngModel]="selectedMesaId()" (ngModelChange)="selectedMesaId.set($event)">
-            <option [ngValue]="null">Cualquier mesa disponible</option>
-            @for (t of tables(); track t.id) {
-              <option [ngValue]="t.id" [disabled]="!t.available || t.capacity < partySize()">
-                {{ t.tableNumber }} (Cap: {{ t.capacity }}) {{ t.available ? '' : '— Ocupada en ese horario' }}
-              </option>
+          <div class="day-grid">
+            @for (d of availableDates(); track d.isoDate) {
+              <button
+                type="button"
+                class="day-card"
+                [class.activo]="selectedDateIso() === d.isoDate"
+                (click)="selectDay(d.isoDate)">
+                @if (d.relativeTag) {
+                  <span class="day-tag">{{ d.relativeTag }}</span>
+                }
+                <span class="day-name">{{ d.dayName }}</span>
+                <strong class="day-num">{{ d.dayNumber }} {{ d.monthShort }}</strong>
+                <small class="day-hour">Desde {{ formatTime12h(policy()?.openingTime || '21:30') }}</small>
+              </button>
             }
-          </select>
+          </div>
+
+          <div class="schedule-banner">
+            <span>🕘 Abrimos a las <strong>{{ formatTime12h(policy()?.openingTime || '21:30') }}</strong> y tienen hasta las <strong>{{ formatTime12h(policy()?.arrivalCutoffTime || '23:00') }}</strong> para llegar.</span>
+            <small>{{ policy()?.noShowPolicyText || 'Si no llegan hasta la hora límite, la mesa será liberada para otro cliente.' }}</small>
+          </div>
+        </div>
+
+        <!-- Cantidad de personas -->
+        <div class="party-section">
+          <span class="zone-label">2. ¿Cuántas personas son? *</span>
+          <div class="party-controls">
+            <div class="party-stepper">
+              <button type="button" class="btn-step" (click)="stepPartySize(-1)" [disabled]="partySize() <= 1" aria-label="Reducir personas">−</button>
+              <input type="number" appEditableNumber min="1" [max]="policy()?.maxPartySize ?? 40"
+                [ngModel]="partySize()" (ngModelChange)="onPartySizeChange($event)" aria-label="Cantidad de personas" />
+              <button type="button" class="btn-step" (click)="stepPartySize(1)" [disabled]="partySize() >= (policy()?.maxPartySize ?? 40)" aria-label="Aumentar personas">+</button>
+            </div>
+            <div class="party-presets">
+              @for (preset of partyPresets; track preset) {
+                @if (preset <= (policy()?.maxPartySize ?? 40)) {
+                  <button type="button" class="preset-chip" [class.activo]="partySize() === preset" (click)="onPartySizeChange(preset)">
+                    {{ preset }} pers.
+                  </button>
+                }
+              }
+            </div>
+          </div>
+        </div>
+
+        @if (dateBlocked()) {
+          <div class="error-box">🚫 {{ blockReason() || 'Fecha cerrada por evento privado.' }}</div>
+        }
+
+        @if (eventNotice(); as ev) {
+          <div class="event-banner">
+            🎉 <strong>Evento programado ese día:</strong> {{ ev.eventName }}
+            @if (ev.startingCoverPrice > 0) {
+              · Entrada desde <strong>S/ {{ ev.startingCoverPrice | number:'1.2-2' }}</strong> por persona.
+            }
+          </div>
+        }
+
+        <div class="zone-picker">
+          <span class="zone-label">3. Elige tu zona o salón</span>
+          <div class="zone-grid">
+            @for (z of zones(); track z.id) {
+              <button
+                type="button"
+                class="zone-card"
+                [class.activo]="zonePreference() === z.name"
+                [disabled]="!z.available"
+                (click)="zonePreference.set(z.name)">
+                <div class="zone-card-top">
+                  <span class="zone-icon">{{ z.icon }}</span>
+                  @if (zonePreference() === z.name) {
+                    <span class="zone-check">✓</span>
+                  }
+                </div>
+                <strong>{{ z.name }}</strong>
+                <small>{{ z.description }}</small>
+                @if (!z.available) {
+                  <small class="zone-blocked">{{ z.blockedReason || 'Sin capacidad disponible' }}</small>
+                } @else if (z.minConsumption > 0) {
+                  <small class="zone-price">Consumo mín. sugerido: S/ {{ z.minConsumption }}</small>
+                } @else {
+                  <small class="zone-price">Sin costo · Solo consumo</small>
+                }
+              </button>
+            }
+          </div>
           @if (availabilityError()) {
             <small role="status">No se pudo consultar la disponibilidad.</small>
             <button type="button" class="btn-secundario" (click)="loadAvailability()">Reintentar</button>
           }
-        </label>
-      </div>
-
-      <div class="occasion-wrap">
-        <span class="zone-label">¿Celebras algo especial?</span>
-        <div class="occasion-chips">
-          @for (occ of occasions; track occ) {
-            <button type="button" class="occasion-chip" [class.activo]="notes() === occ" (click)="applyOccasion(occ)">
-              {{ occ }}
-            </button>
-          }
         </div>
-        <input type="text" maxlength="200" placeholder="Notas especiales (ej. mesa cerca al DJ, torta sorpresa...)"
-          [ngModel]="notes()" (ngModelChange)="notes.set($event)" />
-      </div>
 
-      <div class="guests-section">
-        <h3>Lista de Asistentes ({{ guests().length }})</h3>
-        <p class="guests-hint">Puerta validará el ingreso individual conforme vayan llegando.</p>
-        <div class="guests-list">
-          @for (g of guests(); track $index) {
-            <div class="guest-row">
-              <span class="guest-idx">#{{ $index + 1 }}</span>
-              <label class="visually-hidden" [attr.for]="'reserve-guest-name-' + $index">Nombre del asistente {{ $index + 1 }}</label>
-              <input
-                [id]="'reserve-guest-name-' + $index"
-                type="text"
-                maxlength="100"
-                [placeholder]="$index === 0 ? 'Nombre del titular *' : 'Nombre completo del invitado *'"
-                [ngModel]="g.guestName"
-                (ngModelChange)="updateGuest($index, 'guestName', $event)"
-              />
-              <label class="visually-hidden" [attr.for]="'reserve-guest-dni-' + $index">DNI del asistente {{ $index + 1 }} (opcional)</label>
-              <input
-                [id]="'reserve-guest-dni-' + $index"
-                type="text"
-                maxlength="15"
-                placeholder="DNI (opcional)"
-                [ngModel]="g.documentNumber"
-                (ngModelChange)="updateGuest($index, 'documentNumber', $event)"
-              />
+        <div class="booking-summary-bar">
+          <span>📅 <strong>{{ selectedDateLabel() }}</strong></span>
+          <span>🕘 {{ formatTime12h(policy()?.openingTime || '21:30') }}</span>
+          <span>👥 {{ partySize() }} pers.</span>
+          <span>📍 {{ zonePreference() }}</span>
+        </div>
+
+        @if (willRequireApproval()) {
+          <p class="guests-hint">
+            ⏳ Para grupos de más de {{ policy()?.autoConfirmMaxPartySize ?? 8 }} personas o salones privados, la solicitud queda sujeta a confirmación del encargado para asignar mesas juntas.
+          </p>
+        } @else {
+          <p class="guests-hint">✓ Confirmación inmediata con pase QR al finalizar.</p>
+        }
+
+        @if (errorMsg()) {
+          <div class="error-box">⚠ {{ errorMsg() }}</div>
+        }
+
+        <button type="button" class="btn-primario btn-submit" [disabled]="loadingTables() || dateBlocked()" (click)="goToStep(2)">
+          Continuar con mis datos →
+        </button>
+      }
+
+      @if (step() === 2) {
+        <div class="grid-2">
+          <label class="campo">
+            <span>Nombre del titular *</span>
+            <input type="text" maxlength="100" placeholder="Ej. Camila Torres" [ngModel]="contactName()" (ngModelChange)="syncHostName($event)" />
+          </label>
+
+          <label class="campo">
+            <span>WhatsApp / Teléfono *</span>
+            <input type="tel" maxlength="25" placeholder="Ej. 999888777" [ngModel]="contactPhone()" (ngModelChange)="contactPhone.set($event)" />
+          </label>
+        </div>
+
+        <div class="occasion-wrap">
+          <span class="zone-label">Motivo de la reserva (especificar si celebran cumpleaños)</span>
+          <div class="occasion-chips">
+            @for (occ of occasions; track occ) {
+              <button type="button" class="occasion-chip" [class.activo]="occasion() === occ" (click)="applyOccasion(occ)">
+                {{ occ }}
+              </button>
+            }
+          </div>
+          @if (occasion() === 'Cumpleaños' && policy()?.birthdayPerkText) {
+            <small class="guests-hint">🎂 {{ policy()?.birthdayPerkText }}</small>
+          }
+          <input type="text" maxlength="200" placeholder="Notas especiales (ej. mesa cerca al DJ, torta sorpresa...)"
+            [ngModel]="notes()" (ngModelChange)="notes.set($event)" />
+        </div>
+
+        @if (errorMsg()) {
+          <div class="error-box">⚠ {{ errorMsg() }}</div>
+        }
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <button type="button" class="btn-secundario" (click)="goToStep(1)">← Atrás</button>
+          <button type="button" class="btn-primario" style="flex:1;" (click)="goToStep(3)">Continuar a lista de invitados →</button>
+        </div>
+      }
+
+      @if (step() === 3) {
+        <div class="guests-section">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <h3>Lista de Asistentes ({{ partySize() }} personas)</h3>
+            <button type="button" class="btn-secundario" (click)="showBulkPaste.set(!showBulkPaste())">
+              📋 Pegar lista desde WhatsApp
+            </button>
+          </div>
+
+          <label class="checkbox-later">
+            <input type="checkbox" [ngModel]="completeListLater()" (ngModelChange)="completeListLater.set($event)" />
+            <span>Completar o editar el resto de la lista después (solo registro al titular ahora)</span>
+          </label>
+
+          @if (showBulkPaste()) {
+            <div class="bulk-paste-box">
+              <p class="guests-hint">Pega un nombre por línea y lo cargaremos automáticamente:</p>
+              <textarea rows="5" [ngModel]="bulkListText()" (ngModelChange)="bulkListText.set($event)"
+                placeholder="Joshua Pérez&#10;Camila Torres&#10;Luis Gómez"></textarea>
+              <button type="button" class="btn-primario" style="margin-top:8px;" (click)="applyBulkList()">Cargar nombres</button>
+            </div>
+          }
+
+          @if (!completeListLater()) {
+            <div class="guests-list">
+              @for (g of guests(); track $index) {
+                <div class="guest-row">
+                  <span class="guest-idx">#{{ $index + 1 }}</span>
+                  <input type="text" maxlength="100"
+                    [placeholder]="$index === 0 ? 'Nombre del titular *' : 'Nombre completo del invitado *'"
+                    [ngModel]="g.guestName" (ngModelChange)="updateGuest($index, 'guestName', $event)" />
+                  <input type="text" maxlength="15" placeholder="DNI (opcional)"
+                    [ngModel]="g.documentNumber" (ngModelChange)="updateGuest($index, 'documentNumber', $event)" />
+                </div>
+              }
             </div>
           }
         </div>
-      </div>
 
-      @if (errorMsg()) {
-        <div class="error-box">⚠ {{ errorMsg() }}</div>
+        @if (errorMsg()) {
+          <div class="error-box">⚠ {{ errorMsg() }}</div>
+        }
+
+        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
+          <button type="button" class="btn-secundario" (click)="goToStep(2)">← Atrás</button>
+          <button type="button" class="btn-primario btn-submit" style="flex:1;" [disabled]="submitting()" (click)="submit()">
+            {{ submitting() ? 'Registrando...' : (willRequireApproval() ? 'Enviar Solicitud de Reserva' : 'Confirmar Reserva y Obtener Pase QR') }}
+          </button>
+        </div>
       }
-
-      <button type="button" class="btn-primario btn-submit" [disabled]="submitting()" (click)="submit()">
-        {{ submitting() ? 'Generando Pase QR...' : 'Confirmar Reserva y Obtener Pase QR' }}
-      </button>
     </section>
   }
 </div>

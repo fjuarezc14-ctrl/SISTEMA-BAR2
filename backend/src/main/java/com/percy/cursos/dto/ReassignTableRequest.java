@@ -1,10 +1,10 @@
 package com.percy.cursos.dto;
 
-import jakarta.validation.constraints.NotNull;
+import java.util.List;
 
 /**
- * Solicitud para reasignar la mesa de una reserva desde el control de Puerta.
+ * Solicitud para reasignar una o varias mesas a una reserva desde el control de Puerta.
  */
 public record ReassignTableRequest(
-        @NotNull(message = "Debes seleccionar una mesa")
-        Integer mesaId) {}
+        Integer mesaId,
+        List<Integer> mesaIds) {}

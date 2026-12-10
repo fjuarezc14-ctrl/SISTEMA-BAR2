@@ -45,6 +45,8 @@ describe('Módulo Puerta - Reservas', () => {
     checkInAllGuests: ReturnType<typeof vi.fn>;
     markReservationNoShow: ReturnType<typeof vi.fn>;
     cancelReservation: ReturnType<typeof vi.fn>;
+    createDoorReservation: ReturnType<typeof vi.fn>;
+    addReservationGuest: ReturnType<typeof vi.fn>;
   };
 
   beforeEach(() => {
@@ -55,6 +57,8 @@ describe('Módulo Puerta - Reservas', () => {
       checkInAllGuests: vi.fn().mockReturnValue(of(makeReservation({ status: 'COMPLETED_CHECKIN', checkedInCount: 2 }))),
       markReservationNoShow: vi.fn().mockReturnValue(of(makeReservation({ status: 'NO_SHOW' }))),
       cancelReservation: vi.fn().mockReturnValue(of(makeReservation({ status: 'CANCELLED' }))),
+      createDoorReservation: vi.fn().mockReturnValue(of(makeReservation())),
+      addReservationGuest: vi.fn().mockReturnValue(of(makeReservation())),
     };
 
     TestBed.configureTestingModule({
@@ -132,5 +136,51 @@ describe('Módulo Puerta - Reservas', () => {
     page.confirmPendingAction();
     expect(doorServiceMock.markReservationNoShow).toHaveBeenCalledWith(7);
     expect(page.pendingAction()).toBeNull();
+  });
+
+  it('casos borde: filtros TOMORROW/UPCOMING, timing null/early/neutral, colapso de completas y validaciones vacías', () => {
+    const today = new Date();
+    const yesterday = new Date(today.getTime() - 24 * 60 * 60 * 1000);
+    const tomorrow = new Date(today.getTime() + 24 * 60 * 60 * 1000);
+    const pad = (n: number) => String(n).padStart(2, '0');
+    const fmt = (d: Date) =>
+      `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00:00`;
+
+    page.reservations.set([
+      makeReservation({ id: 10, reservationDateTime: fmt(yesterday), status: 'CONFIRMED' }),
+      makeReservation({ id: 11, reservationDateTime: fmt(today), status: 'CONFIRMED' }),
+      makeReservation({ id: 12, reservationDateTime: fmt(tomorrow), status: 'CONFIRMED' }),
+    ]);
+
+    page.reservationDateFilter.set('TOMORROW');
+    expect(page.filteredReservations().map((r) => r.id)).toEqual([12]);
+
+    page.reservationDateFilter.set('UPCOMING');
+    expect(page.filteredReservations().map((r) => r.id)).toEqual([11, 12]);
+
+    // Timing: null si no es CONFIRMED, early si >4h, neutral si 16m-4h
+    expect(page.reservationTiming(makeReservation({ status: 'PARTIAL_CHECKIN' }))).toBeNull();
+    expect(page.reservationTiming(makeReservation({ reservationDateTime: new Date(Date.now() + 300 * 60000).toISOString() }))?.tone).toBe('early');
+    const neutral = page.reservationTiming(makeReservation({ reservationDateTime: new Date(Date.now() + 90 * 60000).toISOString() }));
+    expect(neutral?.tone).toBe('neutral');
+    expect(neutral?.label).toContain('1h');
+
+    // Colapso de reservas COMPLETED_CHECKIN
+    const completed = makeReservation({ id: 99, status: 'COMPLETED_CHECKIN' });
+    expect(page.isReservationExpanded(completed)).toBe(false);
+    page.toggleReservationExpanded(99);
+    expect(page.isReservationExpanded(completed)).toBe(true);
+    page.toggleReservationExpanded(99);
+    expect(page.isReservationExpanded(completed)).toBe(false);
+
+    // Validaciones vacías no llaman al backend
+    page.resContactName.set('   ');
+    page.resContactPhone.set('999888777');
+    page.submitDoorReservation();
+    expect(doorServiceMock.createDoorReservation).not.toHaveBeenCalled();
+
+    page.newGuestName.set('   ');
+    page.submitAddGuest(11);
+    expect(doorServiceMock.addReservationGuest).not.toHaveBeenCalled();
   });
 });

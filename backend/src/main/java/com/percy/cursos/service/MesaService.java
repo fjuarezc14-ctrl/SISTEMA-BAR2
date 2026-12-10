@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.dto.MesaDTO;
+import com.percy.cursos.exception.BadRequestException;
 import com.percy.cursos.exception.ConflictException;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.DetallePedido;
@@ -69,6 +70,9 @@ public class MesaService {
         Mesa mesa = new Mesa();
         mesa.setNumeroMesa(dto.getNumeroMesa());
         mesa.setCapacidad(dto.getCapacidad());
+        mesa.setCapacidadMaxima(resolveMaxCapacity(dto.getCapacidad(), dto.getCapacidadMaxima()));
+        mesa.setZoneName(cleanZoneName(dto.getZoneName()));
+        mesa.setReservable(dto.getReservable() != null ? dto.getReservable() : Boolean.TRUE);
         mesa.setEstado("LIBRE");
 
         return mesaRepository.save(mesa);
@@ -83,11 +87,36 @@ public class MesaService {
 
         mesa.setNumeroMesa(dto.getNumeroMesa());
         mesa.setCapacidad(dto.getCapacidad());
+        mesa.setCapacidadMaxima(resolveMaxCapacity(dto.getCapacidad(), dto.getCapacidadMaxima()));
+        if (dto.getZoneName() != null) {
+            mesa.setZoneName(cleanZoneName(dto.getZoneName()));
+        }
+        if (dto.getReservable() != null) {
+            mesa.setReservable(dto.getReservable());
+        }
         if (dto.getEstado() != null) {
             mesa.setEstado(dto.getEstado());
         }
 
         return mesaRepository.save(mesa);
+    }
+
+    private Integer resolveMaxCapacity(Integer capacidad, Integer capacidadMaxima) {
+        if (capacidadMaxima == null) {
+            return capacidad;
+        }
+        if (capacidad != null && capacidadMaxima < capacidad) {
+            throw new BadRequestException("El aforo máximo no puede ser menor a la capacidad sentados");
+        }
+        return capacidadMaxima;
+    }
+
+    private String cleanZoneName(String raw) {
+        if (raw == null || raw.isBlank()) {
+            return null;
+        }
+        String trimmed = raw.trim();
+        return trimmed.length() > 50 ? trimmed.substring(0, 50) : trimmed;
     }
 
     public void eliminar(Integer id) {

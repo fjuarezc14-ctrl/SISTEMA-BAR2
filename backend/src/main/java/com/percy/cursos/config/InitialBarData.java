@@ -21,6 +21,8 @@ import com.percy.cursos.model.Producto;
 import com.percy.cursos.model.Proveedor;
 import com.percy.cursos.model.Reservation;
 import com.percy.cursos.model.ReservationGuest;
+import com.percy.cursos.model.ReservationPolicy;
+import com.percy.cursos.model.ReservationZone;
 import com.percy.cursos.model.Rol;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.repository.BarEventRepository;
@@ -28,7 +30,9 @@ import com.percy.cursos.repository.CategoriaRepository;
 import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.ProductoRepository;
 import com.percy.cursos.repository.ProveedorRepository;
+import com.percy.cursos.repository.ReservationPolicyRepository;
 import com.percy.cursos.repository.ReservationRepository;
+import com.percy.cursos.repository.ReservationZoneRepository;
 import com.percy.cursos.repository.RolRepository;
 import com.percy.cursos.repository.UsuarioRepository;
 import com.percy.cursos.service.CompraService;
@@ -49,6 +53,8 @@ public class InitialBarData {
     private final ProductoRepository products;
     private final ProveedorRepository suppliers;
     private final ReservationRepository reservations;
+    private final ReservationZoneRepository reservationZones;
+    private final ReservationPolicyRepository reservationPolicies;
     private final BarEventRepository events;
     private final CompraService purchases;
     private final EventAndTicketService tickets;
@@ -57,7 +63,8 @@ public class InitialBarData {
 
     public InitialBarData(RolRepository roles, UsuarioRepository users, MesaRepository tables,
             CategoriaRepository categories, ProductoRepository products, ProveedorRepository suppliers,
-            ReservationRepository reservations, BarEventRepository events, CompraService purchases,
+            ReservationRepository reservations, ReservationZoneRepository reservationZones,
+            ReservationPolicyRepository reservationPolicies, BarEventRepository events, CompraService purchases,
             EventAndTicketService tickets, PasswordEncoder encoder, Environment env, PinLookup pins) {
         this.pins = pins;
         this.roles = roles;
@@ -67,6 +74,8 @@ public class InitialBarData {
         this.products = products;
         this.suppliers = suppliers;
         this.reservations = reservations;
+        this.reservationZones = reservationZones;
+        this.reservationPolicies = reservationPolicies;
         this.events = events;
         this.purchases = purchases;
         this.tickets = tickets;
@@ -86,6 +95,7 @@ public class InitialBarData {
         boolean demoExtras = demoScenario && env.getProperty("app.seed.demo-extras", Boolean.class, true);
 
         seedRoles();
+        seedReservationConfig();
         Usuario admin = firstStaff ? seedStaff(demoStaff) : null;
         List<Mesa> room = emptyRoom ? seedRoom() : List.of();
         List<Proveedor> vendors = (emptySuppliers && demoExtras) ? seedSuppliers() : List.of();
@@ -148,17 +158,49 @@ public class InitialBarData {
         users.save(new Usuario(name, username, encoder.encode(password), pins.digest(pin.equals(adminPin) ? "6666" : pin), role));
     }
 
+    private void seedReservationConfig() {
+        if (reservationPolicies.count() == 0) {
+            reservationPolicies.save(new ReservationPolicy());
+        }
+        if (reservationZones.count() == 0) {
+            reservationZones.saveAll(List.of(
+                    new ReservationZone(MAIN_ROOM, "🍸", "Cerca a la barra y pista", BigDecimal.ZERO, false, 1),
+                    new ReservationZone(TERRACE, "🌿", "Ambiente abierto y fresco", BigDecimal.ZERO, false, 2),
+                    new ReservationZone(VIP, "✨", "Boxes privados y vista preferencial", new BigDecimal("350.00"), true, 3),
+                    new ReservationZone("Catedral", "🏛️", "Salón privado para celebraciones y grupos grandes",
+                            new BigDecimal("500.00"), true, 4)));
+        }
+    }
+
     private List<Mesa> seedRoom() {
-        return tables.saveAll(List.of(
-                new Mesa(MAIN_ROOM + " 01", 4, "LIBRE"),
-                new Mesa(MAIN_ROOM + " 02", 2, "LIBRE"),
-                new Mesa(MAIN_ROOM + " 03", 6, "LIBRE"),
-                new Mesa(MAIN_ROOM + " 04", 4, "LIBRE"),
-                new Mesa(TERRACE + " 01", 4, "LIBRE"),
-                new Mesa(TERRACE + " 02", 6, "LIBRE"),
-                new Mesa(TERRACE + " 03", 2, "LIBRE"),
-                new Mesa(VIP + " 01", 8, "LIBRE"),
-                new Mesa(VIP + " 02", 6, "LIBRE")));
+        Mesa m1 = new Mesa(MAIN_ROOM + " 01", 4, "LIBRE");
+        m1.setZoneName(MAIN_ROOM);
+        m1.setCapacidadMaxima(6);
+        Mesa m2 = new Mesa(MAIN_ROOM + " 02", 2, "LIBRE");
+        m2.setZoneName(MAIN_ROOM);
+        m2.setCapacidadMaxima(4);
+        Mesa m3 = new Mesa(MAIN_ROOM + " 03", 6, "LIBRE");
+        m3.setZoneName(MAIN_ROOM);
+        m3.setCapacidadMaxima(10);
+        Mesa m4 = new Mesa(MAIN_ROOM + " 04", 4, "LIBRE");
+        m4.setZoneName(MAIN_ROOM);
+        m4.setCapacidadMaxima(6);
+        Mesa t1 = new Mesa(TERRACE + " 01", 4, "LIBRE");
+        t1.setZoneName(TERRACE);
+        t1.setCapacidadMaxima(6);
+        Mesa t2 = new Mesa(TERRACE + " 02", 6, "LIBRE");
+        t2.setZoneName(TERRACE);
+        t2.setCapacidadMaxima(10);
+        Mesa t3 = new Mesa(TERRACE + " 03", 2, "LIBRE");
+        t3.setZoneName(TERRACE);
+        t3.setCapacidadMaxima(4);
+        Mesa v1 = new Mesa(VIP + " 01", 8, "LIBRE");
+        v1.setZoneName(VIP);
+        v1.setCapacidadMaxima(14);
+        Mesa v2 = new Mesa(VIP + " 02", 6, "LIBRE");
+        v2.setZoneName(VIP);
+        v2.setCapacidadMaxima(12);
+        return tables.saveAll(List.of(m1, m2, m3, m4, t1, t2, t3, v1, v2));
     }
 
     private List<Proveedor> seedSuppliers() {

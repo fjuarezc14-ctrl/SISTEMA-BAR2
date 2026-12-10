@@ -10,8 +10,11 @@ import {
   IssueTicketsPayload,
   PublicReservationAvailability,
   PublicReservationPayload,
+  ReservationDateBlockConfig,
   ReservationGuestInput,
+  ReservationPolicySummary,
   ReservationResponse,
+  ReservationZoneConfig,
   ScanTicketResponse,
 } from '../models/reservation-door.model';
 
@@ -24,11 +27,13 @@ export class ReservationDoorService {
   private publicResApi = `${environment.apiUrl}/v1/public/reservations`;
   private eventsApi = `${environment.apiUrl}/v1/events`;
   private doorApi = `${environment.apiUrl}/v1/door`;
+  private configApi = `${environment.apiUrl}/v1/admin/reservation-config`;
 
   // --- Público (Reservas Web sin WhatsApp) ---
-  getAvailability(dateTime?: string): Observable<PublicReservationAvailability> {
+  getAvailability(dateTime?: string, partySize?: number): Observable<PublicReservationAvailability> {
     let params = new HttpParams();
     if (dateTime) params = params.set('dateTime', dateTime);
+    if (partySize != null) params = params.set('partySize', String(partySize));
     return this.http.get<PublicReservationAvailability>(`${this.publicResApi}/availability`, { params });
   }
 
@@ -38,6 +43,10 @@ export class ReservationDoorService {
 
   getPublicPass(token: string): Observable<ReservationResponse> {
     return this.http.get<ReservationResponse>(`${this.publicResApi}/${encodeURIComponent(token)}`);
+  }
+
+  updatePublicGuests(token: string, guests: ReservationGuestInput[]): Observable<ReservationResponse> {
+    return this.http.put<ReservationResponse>(`${this.publicResApi}/${encodeURIComponent(token)}/guests`, { guests });
   }
 
   listPublicEvents(): Observable<BarEventResponse[]> {
@@ -118,11 +127,59 @@ export class ReservationDoorService {
     );
   }
 
-  reassignReservationTable(reservationId: number, mesaId: number): Observable<ReservationResponse> {
+  reassignReservationTables(reservationId: number, mesaIds: number[]): Observable<ReservationResponse> {
     return this.http.patch<ReservationResponse>(
       `${this.doorApi}/reservations/${reservationId}/table`,
-      { mesaId }
+      { mesaId: mesaIds[0] ?? null, mesaIds }
     );
+  }
+
+  approveReservation(
+    reservationId: number,
+    mesaIds?: number[],
+    minConsumption?: number | null
+  ): Observable<ReservationResponse> {
+    return this.http.post<ReservationResponse>(
+      `${this.doorApi}/reservations/${reservationId}/approve`,
+      { mesaIds: mesaIds && mesaIds.length > 0 ? mesaIds : null, minConsumption: minConsumption ?? null }
+    );
+  }
+
+  // --- Configuración de Reservas (Admin) ---
+  getReservationPolicy(): Observable<ReservationPolicySummary> {
+    return this.http.get<ReservationPolicySummary>(`${this.configApi}/policy`);
+  }
+
+  updateReservationPolicy(policy: ReservationPolicySummary): Observable<ReservationPolicySummary> {
+    return this.http.put<ReservationPolicySummary>(`${this.configApi}/policy`, policy);
+  }
+
+  listReservationZones(): Observable<ReservationZoneConfig[]> {
+    return this.http.get<ReservationZoneConfig[]>(`${this.configApi}/zones`);
+  }
+
+  createReservationZone(zone: Omit<ReservationZoneConfig, 'id'>): Observable<ReservationZoneConfig> {
+    return this.http.post<ReservationZoneConfig>(`${this.configApi}/zones`, zone);
+  }
+
+  updateReservationZone(id: number, zone: Omit<ReservationZoneConfig, 'id'>): Observable<ReservationZoneConfig> {
+    return this.http.put<ReservationZoneConfig>(`${this.configApi}/zones/${id}`, zone);
+  }
+
+  deleteReservationZone(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.configApi}/zones/${id}`);
+  }
+
+  listDateBlocks(): Observable<ReservationDateBlockConfig[]> {
+    return this.http.get<ReservationDateBlockConfig[]>(`${this.configApi}/blocks`);
+  }
+
+  createDateBlock(payload: { blockDate: string; zoneId: number | null; reason: string }): Observable<ReservationDateBlockConfig> {
+    return this.http.post<ReservationDateBlockConfig>(`${this.configApi}/blocks`, payload);
+  }
+
+  deleteDateBlock(id: number): Observable<void> {
+    return this.http.delete<void>(`${this.configApi}/blocks/${id}`);
   }
 
   markReservationNoShow(reservationId: number): Observable<ReservationResponse> {

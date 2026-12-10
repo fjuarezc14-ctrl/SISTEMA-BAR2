@@ -73,6 +73,7 @@ public class SecurityConfig {
                     // Lectura pública y envío de pedidos/reservas para clientes (kiosco QR y reservas web)
                     .requestMatchers(HttpMethod.GET, "/api/v1/public/**").permitAll()
                     .requestMatchers(HttpMethod.POST, "/api/v1/public/kiosk/**", "/api/v1/public/reservations/**").permitAll()
+                    .requestMatchers(HttpMethod.PUT, "/api/v1/public/reservations/*/guests").permitAll()
                     // Todo lo demás exige token JWT válido
                     .anyRequest().authenticated())
             .exceptionHandling(handling -> handling

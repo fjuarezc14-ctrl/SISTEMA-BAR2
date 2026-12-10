@@ -1,5 +1,6 @@
 package com.percy.cursos.model;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,6 +14,8 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.JoinTable;
+import jakarta.persistence.ManyToMany;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
@@ -53,8 +56,25 @@ public class Reservation {
     @JoinColumn(name = "mesa_id")
     private Mesa mesa;
 
+    /** Mesas asignadas a la reserva (permite combinaciones como Mesa 02 + Mesa 04). */
+    @ManyToMany
+    @JoinTable(
+            name = "reservation_tables",
+            joinColumns = @JoinColumn(name = "reservation_id"),
+            inverseJoinColumns = @JoinColumn(name = "mesa_id"))
+    private List<Mesa> assignedTables = new ArrayList<>();
+
     @Column(name = "zone_preference", length = 50)
     private String zonePreference;
+
+    @Column(length = 50)
+    private String occasion;
+
+    @Column(name = "min_consumption", precision = 10, scale = 2)
+    private BigDecimal minConsumption;
+
+    @Column(name = "cover_price_per_person", precision = 10, scale = 2)
+    private BigDecimal coverPricePerPerson;
 
     @Column(length = 200)
     private String notes;
@@ -125,8 +145,31 @@ public class Reservation {
     public Mesa getMesa() { return mesa; }
     public void setMesa(Mesa mesa) { this.mesa = mesa; }
 
+    public List<Mesa> getAssignedTables() { return assignedTables; }
+    public void setAssignedTables(List<Mesa> assignedTables) {
+        this.assignedTables = assignedTables != null ? new ArrayList<>(assignedTables) : new ArrayList<>();
+        this.mesa = this.assignedTables.isEmpty() ? null : this.assignedTables.get(0);
+    }
+
+    /** Devuelve todas las mesas asociadas sin duplicados (retrocompatible con reservas de 1 sola mesa). */
+    public List<Mesa> getEffectiveTables() {
+        if (assignedTables != null && !assignedTables.isEmpty()) {
+            return assignedTables;
+        }
+        return mesa != null ? List.of(mesa) : List.of();
+    }
+
     public String getZonePreference() { return zonePreference; }
     public void setZonePreference(String zonePreference) { this.zonePreference = zonePreference; }
+
+    public String getOccasion() { return occasion; }
+    public void setOccasion(String occasion) { this.occasion = occasion; }
+
+    public BigDecimal getMinConsumption() { return minConsumption; }
+    public void setMinConsumption(BigDecimal minConsumption) { this.minConsumption = minConsumption; }
+
+    public BigDecimal getCoverPricePerPerson() { return coverPricePerPerson; }
+    public void setCoverPricePerPerson(BigDecimal coverPricePerPerson) { this.coverPricePerPerson = coverPricePerPerson; }
 
     public String getNotes() { return notes; }
     public void setNotes(String notes) { this.notes = notes; }

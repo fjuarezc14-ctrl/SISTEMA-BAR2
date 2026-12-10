@@ -24,8 +24,13 @@ import org.springframework.test.web.servlet.MockMvc;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.percy.cursos.model.Mesa;
+import com.percy.cursos.model.Reservation;
+import com.percy.cursos.model.ReservationGuest;
+import com.percy.cursos.model.ReservationPolicy;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.repository.MesaRepository;
+import com.percy.cursos.repository.ReservationPolicyRepository;
+import com.percy.cursos.repository.ReservationRepository;
 import com.percy.cursos.repository.TableSessionRepository;
 import com.percy.cursos.repository.UsuarioRepository;
 
@@ -47,6 +52,12 @@ class ReservationsAndDoorIntegrationTest {
     private MesaRepository mesaRepository;
 
     @Autowired
+    private ReservationRepository reservationRepository;
+
+    @Autowired
+    private ReservationPolicyRepository policyRepository;
+
+    @Autowired
     private TableSessionRepository tableSessionRepository;
 
     @Autowired
@@ -66,6 +77,14 @@ class ReservationsAndDoorIntegrationTest {
         }
         adminToken = login("admin", "admin123");
         hostToken = login(HOST_USER, HOST_PASS);
+
+        // Permite todos los días para pruebas de flujo general; el test 7 valida días específicos
+        ReservationPolicy policy = policyRepository.findById(ReservationPolicy.SINGLETON_ID)
+                .orElseGet(ReservationPolicy::new);
+        policy.setOpenDays("MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY,SATURDAY,SUNDAY");
+        policy.setOpeningTime("21:30");
+        policy.setArrivalCutoffTime("23:00");
+        policyRepository.save(policy);
     }
 
     @AfterEach
@@ -357,7 +376,8 @@ class ReservationsAndDoorIntegrationTest {
                                 + "\"reservationDateTime\":\"" + futureResDt + "\",\"partySize\":20,"
                                 + "\"mesaId\":null,"
                                 + "\"guests\":" + buildGuestsJson(20) + "}"))
-                .andExpect(status().isConflict());
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_APPROVAL"));
     }
 
     @Test
@@ -473,6 +493,281 @@ class ReservationsAndDoorIntegrationTest {
                         .header("Authorization", "Bearer " + hostToken))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[?(@.id == " + noShowId + ")].status").value("NO_SHOW"));
+    }
+
+    @Test
+    @DisplayName("5. Casos borde Puerta: tolerancia vencida, capacidad al añadir invitado, solapamiento al reasignar, NO_SHOW parcial y RBAC")
+    void doorReservationEdgeCases() throws Exception {
+        Mesa mesaExpired = mesaRepository.save(new Mesa("EDGE-EXP-" + UUID.randomUUID().toString().substring(0, 4), 2, "LIBRE"));
+        Mesa mesaCap2 = mesaRepository.save(new Mesa("EDGE-2-" + UUID.randomUUID().toString().substring(0, 4), 2, "LIBRE"));
+        Mesa mesaCap4A = mesaRepository.save(new Mesa("EDGE-4A-" + UUID.randomUUID().toString().substring(0, 4), 4, "LIBRE"));
+        Mesa mesaCap4B = mesaRepository.save(new Mesa("EDGE-4B-" + UUID.randomUUID().toString().substring(0, 4), 4, "LIBRE"));
+
+        // 1. Reserva con tolerancia vencida (hace 45 min, grace=30) -> check-in-all debe dar 409
+        Reservation expiredRes = new Reservation();
+        expiredRes.setContactName("Tardón Edge");
+        expiredRes.setContactPhone("911222333");
+        expiredRes.setReservationDateTime(LocalDateTime.now().minusMinutes(45));
+        expiredRes.setPartySize(1);
+        expiredRes.setMesa(mesaExpired);
+        expiredRes.setGraceMinutes(30);
+        expiredRes.addGuest(new ReservationGuest("Tardón Edge", null, true));
+        expiredRes = reservationRepository.save(expiredRes);
+
+        mvc.perform(post("/api/v1/door/reservations/" + expiredRes.getId() + "/check-in-all")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isConflict());
+
+        // 2. Reserva en mesaCap2 con 1 persona, check-in -> COMPLETED_CHECKIN; añadir 2do invitado -> vuelve a PARTIAL_CHECKIN; añadir 3ro -> 409 (excede cap 2)
+        LocalDateTime dt = LocalDateTime.now().plusHours(1).withSecond(0).withNano(0);
+        String res1Body = mvc.perform(post("/api/v1/door/reservations")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contactName\":\"Titular Edge\",\"contactPhone\":\"922333444\","
+                                + "\"reservationDateTime\":\"" + dt + "\",\"partySize\":1,\"mesaId\":" + mesaCap2.getId() + ","
+                                + "\"guests\":[{\"guestName\":\"Titular Edge\",\"isHost\":true}]}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        int res1Id = mapper.readTree(res1Body).get("id").asInt();
+
+        mvc.perform(post("/api/v1/door/reservations/" + res1Id + "/check-in-all")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED_CHECKIN"));
+
+        // Idempotencia de check-in-all cuando ya está COMPLETED_CHECKIN -> 200 OK sin error
+        mvc.perform(post("/api/v1/door/reservations/" + res1Id + "/check-in-all")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.checkedInCount").value(1));
+
+        // Añadir 2do invitado -> cabe en mesaCap2 y pasa a PARTIAL_CHECKIN
+        mvc.perform(post("/api/v1/door/reservations/" + res1Id + "/guests")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"guestName\":\"Segundo Edge\",\"isHost\":false}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PARTIAL_CHECKIN"))
+                .andExpect(jsonPath("$.partySize").value(2));
+
+        // Añadir 3er invitado -> excede capacidad de mesaCap2 -> 409 Conflict
+        mvc.perform(post("/api/v1/door/reservations/" + res1Id + "/guests")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"guestName\":\"Tercero Edge\",\"isHost\":false}"))
+                .andExpect(status().isConflict());
+
+        // No se puede marcar NO_SHOW ni reasignar mesa si ya tiene ingresos (PARTIAL_CHECKIN) -> 409
+        mvc.perform(post("/api/v1/door/reservations/" + res1Id + "/no-show")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isConflict());
+        mvc.perform(patch("/api/v1/door/reservations/" + res1Id + "/table")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mesaId\":" + mesaCap4A.getId() + "}"))
+                .andExpect(status().isConflict());
+
+        // 3. Solapamiento al reasignar mesa: resA en mesaCap4A y resB en mesaCap4B a la misma hora -> reasignar resB a mesaCap4A -> 409
+        mvc.perform(post("/api/v1/door/reservations")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contactName\":\"Grupo A\",\"contactPhone\":\"933444555\","
+                                + "\"reservationDateTime\":\"" + dt.plusHours(2) + "\",\"partySize\":2,\"mesaId\":" + mesaCap4A.getId() + ","
+                                + "\"guests\":[{\"guestName\":\"Grupo A\",\"isHost\":true},{\"guestName\":\"A2\",\"isHost\":false}]}"))
+                .andExpect(status().isCreated());
+
+        String resBBody = mvc.perform(post("/api/v1/door/reservations")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"contactName\":\"Grupo B\",\"contactPhone\":\"944555666\","
+                                + "\"reservationDateTime\":\"" + dt.plusHours(2) + "\",\"partySize\":2,\"mesaId\":" + mesaCap4B.getId() + ","
+                                + "\"guests\":[{\"guestName\":\"Grupo B\",\"isHost\":true},{\"guestName\":\"B2\",\"isHost\":false}]}"))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        int resBId = mapper.readTree(resBBody).get("id").asInt();
+
+        mvc.perform(patch("/api/v1/door/reservations/" + resBId + "/table")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"mesaId\":" + mesaCap4A.getId() + "}"))
+                .andExpect(status().isConflict());
+
+        // 4. Cancelar resB y verificar que check-in-all sobre reserva CANCELLED retorna 409
+        mvc.perform(post("/api/v1/door/reservations/" + resBId + "/cancel")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        mvc.perform(post("/api/v1/door/reservations/" + resBId + "/check-in-all")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isConflict());
+
+        // 5. RBAC: un mesero no tiene acceso a /api/v1/door/reservations -> 403 Forbidden
+        String waiterUser = "mesero_edge_" + UUID.randomUUID().toString().substring(0, 4);
+        usuarioRepository.save(new Usuario("Mesero Edge", waiterUser, passwordEncoder.encode("mesero123"), null, "ROLE_MESERO"));
+        String waiterToken = login(waiterUser, "mesero123");
+        mvc.perform(get("/api/v1/door/reservations")
+                        .header("Authorization", "Bearer " + waiterToken))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("Grupo grande con lista diferida entra en PENDING_APPROVAL, se aprueba con múltiples mesas y check-in ocupa todas")
+    void largeGroupPendingApprovalMultiTableAndPublicGuestUpdate() throws Exception {
+        Mesa catedral02 = new Mesa("CATEDRAL-02-" + UUID.randomUUID().toString().substring(0, 4), 8, "LIBRE");
+        catedral02.setCapacidadMaxima(12);
+        catedral02.setZoneName("Catedral");
+        catedral02 = mesaRepository.save(catedral02);
+
+        Mesa catedral04 = new Mesa("CATEDRAL-04-" + UUID.randomUUID().toString().substring(0, 4), 8, "LIBRE");
+        catedral04.setCapacidadMaxima(13);
+        catedral04.setZoneName("Catedral");
+        catedral04 = mesaRepository.save(catedral04);
+
+        LocalDateTime eventAt = LocalDateTime.now().plusHours(1).withMinute(0).withSecond(0).withNano(0);
+        String createBody = """
+                {
+                  "contactName": "Joshua Pérez",
+                  "contactPhone": "977720318",
+                  "reservationDateTime": "%s",
+                  "partySize": 15,
+                  "zonePreference": "Catedral",
+                  "occasion": "Cumpleaños",
+                  "guests": [{"guestName": "Joshua Pérez", "isHost": true}]
+                }
+                """.formatted(eventAt.toString());
+
+        String createdJson = mvc.perform(post("/api/v1/public/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("PENDING_APPROVAL"))
+                .andExpect(jsonPath("$.occasion").value("Cumpleaños"))
+                .andExpect(jsonPath("$.guests.length()").value(1))
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode createdNode = mapper.readTree(createdJson);
+        int reservationId = createdNode.get("id").asInt();
+        String qrToken = createdNode.get("qrToken").asText();
+
+        // Actualizar lista de invitados usando el enlace público con qrToken
+        String updateGuestsBody = """
+                {
+                  "guests": [
+                    {"guestName": "Joshua Pérez", "documentNumber": "70011223", "isHost": true},
+                    {"guestName": "Camila Torres", "documentNumber": "70011224", "isHost": false}
+                  ]
+                }
+                """;
+        mvc.perform(put("/api/v1/public/reservations/" + qrToken + "/guests")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateGuestsBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.guests.length()").value(2));
+
+        // Host/Admin aprueba asignando ambas mesas (02 + 04) y consumo mínimo S/ 500
+        String approveBody = """
+                {
+                  "mesaIds": [%d, %d],
+                  "minConsumption": 500.00
+                }
+                """.formatted(catedral02.getId(), catedral04.getId());
+        mvc.perform(post("/api/v1/door/reservations/" + reservationId + "/approve")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(approveBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.assignedTables.length()").value(2))
+                .andExpect(jsonPath("$.minConsumption").value(500.0));
+
+        // Check-in en puerta debe ocupar ambas mesas asignadas
+        mvc.perform(post("/api/v1/door/reservations/" + reservationId + "/check-in-all")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("COMPLETED_CHECKIN"));
+
+        assertEquals("OCUPADA", mesaRepository.findById(catedral02.getId()).orElseThrow().getEstado());
+        assertEquals("OCUPADA", mesaRepository.findById(catedral04.getId()).orElseThrow().getEstado());
+    }
+
+    @Test
+    @DisplayName("7. Horario de discoteca configurable por dueño: bloquea días cerrados y aplica hora límite")
+    void clubScheduleConfigAndArrivalCutoff() throws Exception {
+        String policyPayload = """
+                {
+                  "autoConfirmMaxPartySize": 8,
+                  "maxPartySize": 40,
+                  "defaultGraceMinutes": 30,
+                  "defaultPricingNotice": "Reserva sin costo",
+                  "dressCodeText": "Sport elegante",
+                  "entryRulesText": "DNI físico +18",
+                  "birthdayPerkText": "Detalle de cumpleaños",
+                  "openDays": ["FRIDAY", "SATURDAY"],
+                  "openingTime": "21:30",
+                  "arrivalCutoffTime": "23:00",
+                  "noShowPolicyText": "Tienen hasta las 23:00 para llegar o se libera la mesa."
+                }
+                """;
+        mvc.perform(put("/api/v1/admin/reservation-config/policy")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(policyPayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openingTime").value("21:30"))
+                .andExpect(jsonPath("$.arrivalCutoffTime").value("23:00"));
+
+        Mesa mesa = mesaRepository.save(new Mesa("VIP-HOR-" + UUID.randomUUID().toString().substring(0, 4), 4, "LIBRE"));
+        LocalDate nextTuesday = LocalDate.now().plusDays(1);
+        while (nextTuesday.getDayOfWeek() != java.time.DayOfWeek.TUESDAY) {
+            nextTuesday = nextTuesday.plusDays(1);
+        }
+        LocalDate nextFriday = LocalDate.now().plusDays(1);
+        while (nextFriday.getDayOfWeek() != java.time.DayOfWeek.FRIDAY) {
+            nextFriday = nextFriday.plusDays(1);
+        }
+
+        // Martes cerrado -> 409 Conflict
+        String closedBody = """
+                {
+                  "contactName": "Cliente Martes",
+                  "contactPhone": "999111222",
+                  "reservationDateTime": "%sT21:30:00",
+                  "partySize": 2,
+                  "mesaId": %d,
+                  "zonePreference": "Salón Principal",
+                  "guests": [
+                    {"guestName": "Cliente Martes", "isHost": true}
+                  ]
+                }
+                """.formatted(nextTuesday, mesa.getId());
+        mvc.perform(post("/api/v1/public/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(closedBody))
+                .andExpect(status().isConflict());
+
+        // Viernes abierto -> 201 Created con horario y hora límite 23:00
+        String openBody = """
+                {
+                  "contactName": "Cliente Viernes",
+                  "contactPhone": "999333444",
+                  "reservationDateTime": "%sT21:30:00",
+                  "partySize": 2,
+                  "mesaId": %d,
+                  "zonePreference": "Salón Principal",
+                  "guests": [
+                    {"guestName": "Cliente Viernes", "isHost": true}
+                  ]
+                }
+                """.formatted(nextFriday, mesa.getId());
+        mvc.perform(post("/api/v1/public/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(openBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.openingTime").value("21:30"))
+                .andExpect(jsonPath("$.arrivalCutoffTime").value("23:00"))
+                .andExpect(jsonPath("$.noShowPolicyText").value("Tienen hasta las 23:00 para llegar o se libera la mesa."))
+                .andExpect(jsonPath("$.arrivalDeadline").value(nextFriday + "T23:00:00"));
     }
 
     private String buildGuestsJson(int count) {

@@ -38,7 +38,9 @@ import com.percy.cursos.repository.IssuedTicketRepository;
 import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.ProductoRepository;
 import com.percy.cursos.repository.ProveedorRepository;
+import com.percy.cursos.repository.ReservationPolicyRepository;
 import com.percy.cursos.repository.ReservationRepository;
+import com.percy.cursos.repository.ReservationZoneRepository;
 import com.percy.cursos.repository.RolRepository;
 import com.percy.cursos.repository.TicketTierRepository;
 import com.percy.cursos.repository.UsuarioRepository;
@@ -53,6 +55,8 @@ class InitialBarDataTest {
     private final ProductoRepository products = mock(ProductoRepository.class);
     private final ProveedorRepository suppliers = mock(ProveedorRepository.class);
     private final ReservationRepository reservations = mock(ReservationRepository.class);
+    private final ReservationZoneRepository reservationZones = mock(ReservationZoneRepository.class);
+    private final ReservationPolicyRepository reservationPolicies = mock(ReservationPolicyRepository.class);
     private final BarEventRepository events = mock(BarEventRepository.class);
     private final CompraRepository invoices = mock(CompraRepository.class);
     private final TicketTierRepository tiers = mock(TicketTierRepository.class);
@@ -63,7 +67,7 @@ class InitialBarDataTest {
     private final com.percy.cursos.security.PinLookup pins = new com.percy.cursos.security.PinLookup(
             java.util.Base64.getEncoder().encodeToString(new byte[32]));
     private final InitialBarData seed = new InitialBarData(roles, users, tables, categories, products, suppliers,
-            reservations, events, new CompraService(invoices, suppliers, products, null),
+            reservations, reservationZones, reservationPolicies, events, new CompraService(invoices, suppliers, products, null),
             new EventAndTicketService(events, tiers, issued, null, null), encoder, env, pins);
 
     @BeforeEach

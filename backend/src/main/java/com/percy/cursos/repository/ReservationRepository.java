@@ -26,8 +26,9 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
 
     List<Reservation> findAllByOrderByReservationDateTimeAsc();
 
-    // Reservas activas que ocupan una mesa dentro de la ventana de solapamiento [from, to]
-    @Query("SELECT r FROM Reservation r WHERE r.mesa.id = :mesaId "
+    // Reservas activas que ocupan una mesa (como mesa principal o dentro de assignedTables) en [from, to]
+    @Query("SELECT DISTINCT r FROM Reservation r LEFT JOIN r.assignedTables t "
+            + "WHERE (r.mesa.id = :mesaId OR t.id = :mesaId) "
             + "AND r.status IN ('CONFIRMED', 'PARTIAL_CHECKIN', 'COMPLETED_CHECKIN') "
             + "AND r.reservationDateTime >= :from AND r.reservationDateTime <= :to")
     List<Reservation> findOverlappingForTable(
@@ -36,7 +37,8 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
             @Param("to") LocalDateTime to);
 
     // Reservas activas en una ventana horaria para calcular mesas disponibles
-    @Query("SELECT r FROM Reservation r WHERE r.mesa IS NOT NULL "
+    @Query("SELECT DISTINCT r FROM Reservation r LEFT JOIN FETCH r.assignedTables "
+            + "WHERE (r.mesa IS NOT NULL OR SIZE(r.assignedTables) > 0) "
             + "AND r.status IN ('CONFIRMED', 'PARTIAL_CHECKIN', 'COMPLETED_CHECKIN') "
             + "AND r.reservationDateTime >= :from AND r.reservationDateTime <= :to")
     List<Reservation> findActiveTableReservationsBetween(

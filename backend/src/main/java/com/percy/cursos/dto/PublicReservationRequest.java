@@ -27,19 +27,24 @@ public record PublicReservationRequest(
 
         @NotNull(message = "La cantidad de personas es obligatoria")
         @Min(value = 1, message = "Mínimo 1 persona")
-        @Max(value = 20, message = "Máximo 20 personas por reserva")
+        @Max(value = 40, message = "Máximo 40 personas por reserva")
         Integer partySize,
 
         Integer mesaId,
 
+        List<Integer> mesaIds,
+
         @Size(max = 50, message = "La zona preferida no debe exceder 50 caracteres")
         String zonePreference,
+
+        @Size(max = 50, message = "El motivo no debe exceder 50 caracteres")
+        String occasion,
 
         @Size(max = 200, message = "Las notas no deben exceder 200 caracteres")
         String notes,
 
         @NotEmpty(message = "Debes incluir al menos el nombre del titular en la lista de invitados")
-        @Size(max = 20)
+        @Size(max = 40)
         List<@NotNull @Valid GuestInput> guests) {
 
     public record GuestInput(

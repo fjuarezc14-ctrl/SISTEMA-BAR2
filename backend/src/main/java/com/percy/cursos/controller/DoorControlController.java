@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import com.percy.cursos.dto.ApproveReservationRequest;
 import com.percy.cursos.dto.DoorTableAvailabilityResponse;
 import com.percy.cursos.dto.IssueTicketsRequest;
 import com.percy.cursos.dto.IssuedTicketResponse;
@@ -109,7 +110,21 @@ public class DoorControlController {
             @PathVariable Integer reservationId,
             @Valid @RequestBody ReassignTableRequest req,
             Authentication authentication) {
-        return ResponseEntity.ok(reservationService.reassignTable(reservationId, req.mesaId(), resolveUser(authentication)));
+        List<Integer> ids = (req.mesaIds() != null && !req.mesaIds().isEmpty())
+                ? req.mesaIds()
+                : (req.mesaId() != null ? List.of(req.mesaId()) : List.of());
+        return ResponseEntity.ok(reservationService.reassignTables(reservationId, ids, resolveUser(authentication)));
+    }
+
+    @PostMapping("/reservations/{reservationId}/approve")
+    public ResponseEntity<ReservationResponse> approveReservation(
+            @PathVariable Integer reservationId,
+            @RequestBody(required = false) ApproveReservationRequest req,
+            Authentication authentication) {
+        List<Integer> ids = req != null ? req.mesaIds() : null;
+        java.math.BigDecimal minConsumption = req != null ? req.minConsumption() : null;
+        return ResponseEntity.ok(reservationService.approveReservation(
+                reservationId, ids, minConsumption, resolveUser(authentication)));
     }
 
     @PostMapping("/reservations/{reservationId}/no-show")

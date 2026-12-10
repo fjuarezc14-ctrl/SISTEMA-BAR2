@@ -15,6 +15,10 @@
        [attr.aria-current]="section() === 'payment-methods' ? 'page' : null">
       📱 QRs Yape / Plin
     </a>
+    <a class="tab-btn" routerLink="/settings/reservations" routerLinkActive="activo"
+       [attr.aria-current]="section() === 'reservations' ? 'page' : null">
+      🗓️ Reservas y Zonas
+    </a>
   </nav>
 
   <!-- ================= CAJAS ================= -->
@@ -201,6 +205,188 @@
       <div class="modal-botones">
         <button type="button" class="btn-secundario" (click)="registerToDelete.set(null)">Cancelar</button>
         <button type="button" class="btn btn-peligro" [disabled]="saving()" (click)="confirmDelete()">Eliminar</button>
+      </div>
+    </div>
+  </div>
+}
+
+<!-- ================= RESERVAS Y ZONAS ================= -->
+@if (section() === 'reservations') {
+  @let p = policyForm();
+  <section class="settings-seccion" style="display:grid;gap:20px;">
+    <article class="tarjeta-qr" style="padding:18px;">
+      <h3>Reglas generales de reservas</h3>
+      <div class="grid-2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px;">
+        <label>
+          <span>Auto-confirmar hasta (personas)</span>
+          <input type="number" appEditableNumber min="1" max="40" [ngModel]="p.autoConfirmMaxPartySize" (ngModelChange)="patchPolicy({ autoConfirmMaxPartySize: $event })" />
+        </label>
+        <label>
+          <span>Máximo por reserva web</span>
+          <input type="number" appEditableNumber min="1" max="100" [ngModel]="p.maxPartySize" (ngModelChange)="patchPolicy({ maxPartySize: $event })" />
+        </label>
+        <label>
+          <span>Tolerancia en puerta (min)</span>
+          <input type="number" appEditableNumber min="5" max="180" [ngModel]="p.defaultGraceMinutes" (ngModelChange)="patchPolicy({ defaultGraceMinutes: $event })" />
+        </label>
+
+        <div style="grid-column:1/-1;padding:12px;border:1px solid var(--color-borde,#e4e0d8);border-radius:12px;background:var(--bg-destacado,#f4f2ee);display:grid;gap:12px;">
+          <div>
+            <strong style="font-size:0.95rem;">Horario de la discoteca y hora límite de llegada</strong>
+            <p class="seccion-desc" style="margin:2px 0 0;">Los clientes solo podrán elegir los días activos; la hora de apertura y límite se aplicarán automáticamente.</p>
+          </div>
+          <div>
+            <span style="display:block;font-size:0.85rem;font-weight:600;margin-bottom:6px;">Días de atención *</span>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;">
+              @for (d of weekDays; track d.key) {
+                <button
+                  type="button"
+                  class="btn-secundario btn-xs"
+                  [style.background]="isOpenDay(d.key) ? 'var(--color-primario, #e0482d)' : ''"
+                  [style.color]="isOpenDay(d.key) ? '#fff' : ''"
+                  [style.borderColor]="isOpenDay(d.key) ? 'var(--color-primario, #e0482d)' : ''"
+                  (click)="toggleOpenDay(d.key)">
+                  {{ d.label }}
+                </button>
+              }
+            </div>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;">
+            <label>
+              <span>Hora de apertura *</span>
+              <input type="time" [ngModel]="p.openingTime" (ngModelChange)="patchPolicy({ openingTime: $event })" />
+            </label>
+            <label>
+              <span>Hora límite de llegada *</span>
+              <input type="time" [ngModel]="p.arrivalCutoffTime" (ngModelChange)="patchPolicy({ arrivalCutoffTime: $event })" />
+            </label>
+          </div>
+          <label>
+            <span>Aviso de liberación de mesa (si llegan después de la hora límite)</span>
+            <input type="text" maxlength="250" [ngModel]="p.noShowPolicyText ?? ''" (ngModelChange)="patchPolicy({ noShowPolicyText: $event })"
+              placeholder="Ej. Si no llegan hasta la hora límite, la mesa será liberada para otro cliente." />
+          </label>
+        </div>
+        <label style="grid-column:1/-1;">
+          <span>Aviso de costo base</span>
+          <input type="text" maxlength="200" [ngModel]="p.defaultPricingNotice" (ngModelChange)="patchPolicy({ defaultPricingNotice: $event })" />
+        </label>
+        <label style="grid-column:1/-1;">
+          <span>Código de vestimenta</span>
+          <input type="text" maxlength="250" [ngModel]="p.dressCodeText" (ngModelChange)="patchPolicy({ dressCodeText: $event })" />
+        </label>
+        <label style="grid-column:1/-1;">
+          <span>Reglas de ingreso (+18 / DNI)</span>
+          <input type="text" maxlength="250" [ngModel]="p.entryRulesText" (ngModelChange)="patchPolicy({ entryRulesText: $event })" />
+        </label>
+        <label style="grid-column:1/-1;">
+          <span>Beneficio o nota de cumpleaños</span>
+          <input type="text" maxlength="200" [ngModel]="p.birthdayPerkText ?? ''" (ngModelChange)="patchPolicy({ birthdayPerkText: $event })" />
+        </label>
+      </div>
+      <div style="margin-top:14px;">
+        <button type="button" class="btn btn-sm" [disabled]="saving()" (click)="savePolicy()">
+          {{ saving() ? 'Guardando...' : 'Guardar reglas' }}
+        </button>
+      </div>
+    </article>
+
+    <article class="tarjeta-qr" style="padding:18px;">
+      <div class="seccion-cabecera">
+        <div>
+          <h3>Zonas y Salones</h3>
+          <p class="seccion-desc">Define consumo mínimo y si la zona requiere aprobación manual del encargado.</p>
+        </div>
+        <button type="button" class="btn btn-sm" (click)="openNewZone()">+ Nueva zona</button>
+      </div>
+      <div class="tabla-scroll" style="margin-top:12px;">
+        <table class="tabla-settings">
+          <thead>
+            <tr>
+              <th>Zona</th>
+              <th>Consumo mínimo</th>
+              <th>Aprobación</th>
+              <th>Estado</th>
+              <th>Acciones</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (z of reservationZones(); track z.id) {
+              <tr>
+                <td>{{ z.icon }} <strong>{{ z.name }}</strong><br><small class="texto-atenuado">{{ z.description }}</small></td>
+                <td>{{ z.minConsumption > 0 ? 'S/ ' + z.minConsumption.toFixed(2) : 'Sin mínimo' }}</td>
+                <td>{{ z.requiresApproval ? 'Requiere aprobación' : 'Automática' }}</td>
+                <td><span class="badge" [class.badge-libre]="z.active" [class.badge-ocupada]="!z.active">{{ z.active ? 'Activa' : 'Inactiva' }}</span></td>
+                <td><button type="button" class="btn-secundario btn-xs" (click)="openEditZone(z)">Editar</button></td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <article class="tarjeta-qr" style="padding:18px;">
+      <h3>Cierres / Bloqueos por fecha</h3>
+      <p class="seccion-desc">Bloquea un salón o todo el local cuando haya un evento privado o mantenimiento.</p>
+      <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end;margin-top:12px;">
+        <label>
+          <span>Fecha</span>
+          <input type="date" [ngModel]="newBlockDate()" (ngModelChange)="newBlockDate.set($event)" />
+        </label>
+        <label>
+          <span>Alcance</span>
+          <select [ngModel]="newBlockZoneId()" (ngModelChange)="newBlockZoneId.set($event)">
+            <option [ngValue]="null">Todo el local</option>
+            @for (z of reservationZones(); track z.id) {
+              <option [ngValue]="z.id">{{ z.name }}</option>
+            }
+          </select>
+        </label>
+        <label style="flex:1;min-width:200px;">
+          <span>Motivo</span>
+          <input type="text" maxlength="160" [ngModel]="newBlockReason()" (ngModelChange)="newBlockReason.set($event)" placeholder="Ej. Evento privado corporativo" />
+        </label>
+        <button type="button" class="btn btn-sm" [disabled]="saving()" (click)="addDateBlock()">Bloquear fecha</button>
+      </div>
+
+      @if (dateBlocks().length > 0) {
+        <ul style="margin-top:14px;display:grid;gap:8px;list-style:none;padding:0;">
+          @for (b of dateBlocks(); track b.id) {
+            <li style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid var(--borde,#333);border-radius:8px;">
+              <span><strong>{{ b.blockDate }}</strong> · {{ b.zoneName }} — {{ b.reason }}</span>
+              <button type="button" class="btn-peligro btn-xs" [disabled]="saving()" (click)="removeDateBlock(b.id)">Quitar</button>
+            </li>
+          }
+        </ul>
+      }
+    </article>
+  </section>
+}
+
+@if (showZoneModal()) {
+  @let zf = zoneForm();
+  <div class="modal-overlay" (click)="showZoneModal.set(false)">
+    <div class="modal-contenido" (click)="$event.stopPropagation()">
+      <h3>{{ zf.id !== null ? 'Editar Zona' : 'Nueva Zona de Reserva' }}</h3>
+      <label>Nombre</label>
+      <input type="text" maxlength="50" [ngModel]="zf.name" (ngModelChange)="patchZoneForm({ name: $event })" />
+      <label>Icono</label>
+      <input type="text" maxlength="16" [ngModel]="zf.icon" (ngModelChange)="patchZoneForm({ icon: $event })" />
+      <label>Descripción</label>
+      <input type="text" maxlength="160" [ngModel]="zf.description ?? ''" (ngModelChange)="patchZoneForm({ description: $event })" />
+      <label>Consumo mínimo sugerido (S/)</label>
+      <input type="number" appEditableNumber min="0" step="10" [ngModel]="zf.minConsumption" (ngModelChange)="patchZoneForm({ minConsumption: $event })" />
+      <label class="check-habilitar">
+        <input type="checkbox" [ngModel]="zf.requiresApproval" (ngModelChange)="patchZoneForm({ requiresApproval: $event })" />
+        Requiere aprobación manual del encargado
+      </label>
+      <label class="check-habilitar">
+        <input type="checkbox" [ngModel]="zf.active" (ngModelChange)="patchZoneForm({ active: $event })" />
+        Zona activa para reservas
+      </label>
+      <div class="modal-botones">
+        <button type="button" class="btn-secundario" (click)="showZoneModal.set(false)">Cancelar</button>
+        <button type="button" class="btn" [disabled]="saving() || !zf.name.trim()" (click)="saveZone()">Guardar</button>
       </div>
     </div>
   </div>

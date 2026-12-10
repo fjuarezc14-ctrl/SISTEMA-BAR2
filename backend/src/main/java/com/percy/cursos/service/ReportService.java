@@ -384,6 +384,7 @@ public class ReportService {
 
     private static String reservationStatusLabel(ReservationStatus status) {
         return switch (status) {
+            case PENDING_APPROVAL -> "Por aprobar";
             case CONFIRMED -> "Confirmada";
             case PARTIAL_CHECKIN -> "Ingreso parcial";
             case COMPLETED_CHECKIN -> "Ingreso completo";

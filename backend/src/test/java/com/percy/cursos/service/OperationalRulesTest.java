@@ -244,7 +244,9 @@ class OperationalRulesTest {
     @Test
     void onlyDoorStaffLookupAcceptsShortReservationCode() {
         var reservations = mock(ReservationRepository.class);
-        var service = new ReservationService(reservations, null, null, null, null, null);
+        var policies = mock(com.percy.cursos.repository.ReservationPolicyRepository.class);
+        when(policies.findById(any())).thenReturn(Optional.empty());
+        var service = new ReservationService(reservations, null, null, null, null, policies, null, null, null);
         var reservation = new Reservation();
         reservation.setReservationCode("RES-ABC123");
         when(reservations.findByReservationCodeIgnoreCase("RES-ABC123")).thenReturn(Optional.of(reservation));

@@ -8,9 +8,15 @@ import { map } from 'rxjs/operators';
 import { extraerErrorApi } from '../../models/api-error';
 import { CashRegisterStatus } from '../../models/cash-register.model';
 import { DigitalChannel, PaymentMethodSetting } from '../../models/payment-method-setting.model';
+import {
+  ReservationDateBlockConfig,
+  ReservationPolicySummary,
+  ReservationZoneConfig,
+} from '../../models/reservation-door.model';
 import { CashRegisterService } from '../../services/cash-register.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { PaymentMethodSettingService } from '../../services/payment-method-setting.service';
+import { ReservationDoorService } from '../../services/reservation-door.service';
 import { SecureImageService } from '../../services/secure-image.service';
 
 import { SETTINGS_SECTIONS, SettingsSection } from './settings-sections';
@@ -55,6 +61,7 @@ const emptyRegisterForm = (): RegisterForm => ({ id: null, code: '', name: '', l
 export class Settings implements OnInit, OnDestroy {
   private cashRegisterService = inject(CashRegisterService);
   private paymentService = inject(PaymentMethodSettingService);
+  private reservationService = inject(ReservationDoorService);
   private secureImage = inject(SecureImageService);
   private notif = inject(NotificacionService);
   private route = inject(ActivatedRoute);
@@ -84,9 +91,51 @@ export class Settings implements OnInit, OnDestroy {
   qrPreviews = signal<Partial<Record<DigitalChannel, string>>>({});
   uploadingChannel = signal<DigitalChannel | null>(null);
 
+  // --- Reservas y Zonas ---
+  protected readonly weekDays = [
+    { key: 'MONDAY', label: 'Lun' },
+    { key: 'TUESDAY', label: 'Mar' },
+    { key: 'WEDNESDAY', label: 'Mié' },
+    { key: 'THURSDAY', label: 'Jue' },
+    { key: 'FRIDAY', label: 'Vie' },
+    { key: 'SATURDAY', label: 'Sáb' },
+    { key: 'SUNDAY', label: 'Dom' },
+  ] as const;
+
+  policyForm = signal<ReservationPolicySummary>({
+    autoConfirmMaxPartySize: 8,
+    maxPartySize: 40,
+    defaultGraceMinutes: 30,
+    defaultPricingNotice: 'Reserva sin costo · Solo el consumo que realicen',
+    dressCodeText: 'Sport elegante · No gorras, no sandalias, no shorts ni ropa deportiva',
+    entryRulesText: 'Portar DNI físico obligatorio (No menores de edad, +18)',
+    birthdayPerkText: 'Si celebras un cumpleaños, indícalo para coordinar un detalle especial',
+    openDays: ['FRIDAY', 'SATURDAY'],
+    openingTime: '21:30',
+    arrivalCutoffTime: '23:00',
+    noShowPolicyText: 'Si no llegan hasta la hora límite, la mesa será liberada para otro cliente.',
+  });
+  reservationZones = signal<ReservationZoneConfig[]>([]);
+  zoneForm = signal<Omit<ReservationZoneConfig, 'id'> & { id: number | null }>({
+    id: null,
+    name: '',
+    icon: '🍸',
+    description: '',
+    minConsumption: 0,
+    requiresApproval: false,
+    active: true,
+    displayOrder: 1,
+  });
+  showZoneModal = signal<boolean>(false);
+  dateBlocks = signal<ReservationDateBlockConfig[]>([]);
+  newBlockDate = signal<string>(new Date().toISOString().slice(0, 10));
+  newBlockZoneId = signal<number | null>(null);
+  newBlockReason = signal<string>('Evento privado');
+
   ngOnInit(): void {
     this.loadRegisters();
     this.loadPaymentSettings();
+    this.loadReservationConfig();
   }
 
   ngOnDestroy(): void {
@@ -319,6 +368,150 @@ export class Settings implements OnInit, OnDestroy {
         this.secureImage.revoke(previous);
       },
       error: () => this.notif.mostrar(`No se pudo mostrar la vista previa del QR de ${setting.channel}.`),
+    });
+  }
+
+  // ---------------------------------------------------------------------------------------------
+  // Reservas, Zonas y Cierres por fecha
+  // ---------------------------------------------------------------------------------------------
+
+  loadReservationConfig(): void {
+    this.reservationService.getReservationPolicy().subscribe({
+      next: (p) => this.policyForm.set(p),
+    });
+    this.reservationService.listReservationZones().subscribe({
+      next: (z) => this.reservationZones.set(z),
+    });
+    this.reservationService.listDateBlocks().subscribe({
+      next: (b) => this.dateBlocks.set(b),
+    });
+  }
+
+  patchPolicy(patch: Partial<ReservationPolicySummary>): void {
+    this.policyForm.update((p) => ({ ...p, ...patch }));
+  }
+
+  isOpenDay(dayKey: string): boolean {
+    return (this.policyForm().openDays ?? []).includes(dayKey);
+  }
+
+  toggleOpenDay(dayKey: string): void {
+    const current = this.policyForm().openDays ?? [];
+    const next = current.includes(dayKey)
+      ? current.filter((d) => d !== dayKey)
+      : [...current, dayKey];
+    this.patchPolicy({ openDays: next });
+  }
+
+  savePolicy(): void {
+    const form = this.policyForm();
+    if (!form.openDays || form.openDays.length === 0) {
+      this.notif.mostrar('Selecciona al menos un día de atención para la discoteca.');
+      return;
+    }
+    if (!form.openingTime || !form.arrivalCutoffTime) {
+      this.notif.mostrar('Define la hora de apertura y la hora límite de llegada.');
+      return;
+    }
+    this.saving.set(true);
+    this.reservationService.updateReservationPolicy(form).subscribe({
+      next: (saved) => {
+        this.policyForm.set(saved);
+        this.saving.set(false);
+        this.notif.mostrar('Reglas de reservas actualizadas.');
+      },
+      error: (e) => {
+        this.saving.set(false);
+        this.notif.mostrar(extraerErrorApi(e, 'No se pudo guardar las reglas de reservas.') ?? 'No se pudo guardar las reglas de reservas.');
+      },
+    });
+  }
+
+  openNewZone(): void {
+    this.zoneForm.set({
+      id: null,
+      name: '',
+      icon: '🏛️',
+      description: '',
+      minConsumption: 0,
+      requiresApproval: false,
+      active: true,
+      displayOrder: this.reservationZones().length + 1,
+    });
+    this.showZoneModal.set(true);
+  }
+
+  openEditZone(z: ReservationZoneConfig): void {
+    this.zoneForm.set({ ...z });
+    this.showZoneModal.set(true);
+  }
+
+  patchZoneForm(patch: Partial<Omit<ReservationZoneConfig, 'id'> & { id: number | null }>): void {
+    this.zoneForm.update((f) => ({ ...f, ...patch }));
+  }
+
+  saveZone(): void {
+    const f = this.zoneForm();
+    if (!f.name.trim()) return;
+    this.saving.set(true);
+    const payload: Omit<ReservationZoneConfig, 'id'> = {
+      name: f.name.trim(),
+      icon: f.icon.trim() || '🍸',
+      description: f.description?.trim() || '',
+      minConsumption: Number(f.minConsumption) || 0,
+      requiresApproval: f.requiresApproval,
+      active: f.active,
+      displayOrder: Number(f.displayOrder) || 0,
+    };
+    const req$ = f.id != null
+      ? this.reservationService.updateReservationZone(f.id, payload)
+      : this.reservationService.createReservationZone(payload);
+    req$.subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.showZoneModal.set(false);
+        this.loadReservationConfig();
+        this.notif.mostrar('Zona de reserva guardada.');
+      },
+      error: (e) => {
+        this.saving.set(false);
+        this.notif.mostrar(extraerErrorApi(e, 'No se pudo guardar la zona.') ?? 'No se pudo guardar la zona.');
+      },
+    });
+  }
+
+  addDateBlock(): void {
+    if (!this.newBlockDate() || !this.newBlockReason().trim()) return;
+    this.saving.set(true);
+    this.reservationService.createDateBlock({
+      blockDate: this.newBlockDate(),
+      zoneId: this.newBlockZoneId(),
+      reason: this.newBlockReason().trim(),
+    }).subscribe({
+      next: (created) => {
+        this.dateBlocks.update((list) => [...list, created]);
+        this.saving.set(false);
+        this.notif.mostrar('Fecha bloqueada para reservas.');
+      },
+      error: (e) => {
+        this.saving.set(false);
+        this.notif.mostrar(extraerErrorApi(e, 'No se pudo crear el bloqueo.') ?? 'No se pudo crear el bloqueo.');
+      },
+    });
+  }
+
+  removeDateBlock(id: number): void {
+    this.saving.set(true);
+    this.reservationService.deleteDateBlock(id).subscribe({
+      next: () => {
+        this.dateBlocks.update((list) => list.filter((b) => b.id !== id));
+        this.saving.set(false);
+        this.notif.mostrar('Bloqueo eliminado.');
+      },
+      error: (e) => {
+        this.saving.set(false);
+        this.notif.mostrar(extraerErrorApi(e, 'No se pudo eliminar el bloqueo.') ?? 'No se pudo eliminar el bloqueo.');
+      },
     });
   }
 }

@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.percy.cursos.dto.PublicReservationAvailabilityResponse;
 import com.percy.cursos.dto.PublicReservationRequest;
 import com.percy.cursos.dto.ReservationResponse;
+import com.percy.cursos.dto.UpdateReservationGuestsRequest;
 import com.percy.cursos.service.ReservationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -34,8 +36,9 @@ public class PublicReservationController {
 
     @GetMapping("/availability")
     public ResponseEntity<PublicReservationAvailabilityResponse> availability(
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dateTime) {
-        return ResponseEntity.ok(reservationService.getAvailability(dateTime));
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dateTime,
+            @RequestParam(required = false) Integer partySize) {
+        return ResponseEntity.ok(reservationService.getAvailability(dateTime, partySize));
     }
 
     @PostMapping
@@ -49,5 +52,12 @@ public class PublicReservationController {
     @GetMapping("/{token}")
     public ResponseEntity<ReservationResponse> getPass(@PathVariable String token) {
         return ResponseEntity.ok(reservationService.getPublicByToken(token));
+    }
+
+    @PutMapping("/{token}/guests")
+    public ResponseEntity<ReservationResponse> updateGuests(
+            @PathVariable String token,
+            @Valid @RequestBody UpdateReservationGuestsRequest req) {
+        return ResponseEntity.ok(reservationService.updatePublicGuests(token, req.guests()));
     }
 }

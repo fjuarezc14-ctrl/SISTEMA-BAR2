@@ -3,7 +3,7 @@ package com.percy.cursos.dto;
 import java.util.List;
 
 /**
- * Disponibilidad de mesas para reservas en Puerta, incluyendo el estado actual en salón.
+ * Disponibilidad de mesas para reservas en Puerta, incluyendo zona, aforo y estado actual.
  */
 public record DoorTableAvailabilityResponse(
         String requestedDateTime,
@@ -13,6 +13,8 @@ public record DoorTableAvailabilityResponse(
             Integer id,
             String tableNumber,
             Integer capacity,
+            Integer maxCapacity,
+            String zoneName,
             boolean available,
             String tableStatus) {}
 }

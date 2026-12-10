@@ -26,6 +26,18 @@ public class Mesa {
     @Column(nullable = false)
     private Integer capacidad;
 
+    /** Aforo máximo flexible en grupo (considerando asistentes de pie). */
+    @Column(name = "capacidad_maxima")
+    private Integer capacidadMaxima;
+
+    /** Zona o salón al que pertenece la mesa (ej. Salón Principal, Catedral, Terraza, Box VIP). */
+    @Column(name = "zone_name", length = 50)
+    private String zoneName;
+
+    /** Si la mesa puede ser reservada desde la web pública. */
+    @Column(name = "reservable")
+    private Boolean reservable = Boolean.TRUE;
+
     @Column(nullable = false, length = 20)
     private String estado = "LIBRE";
 
@@ -51,6 +63,12 @@ public class Mesa {
         if (this.qrEnabled == null) {
             this.qrEnabled = Boolean.TRUE;
         }
+        if (this.reservable == null) {
+            this.reservable = Boolean.TRUE;
+        }
+        if (this.capacidadMaxima == null && this.capacidad != null) {
+            this.capacidadMaxima = this.capacidad;
+        }
     }
 
     public Mesa() {}
@@ -69,6 +87,22 @@ public class Mesa {
 
     public Integer getCapacidad() { return capacidad; }
     public void setCapacidad(Integer capacidad) { this.capacidad = capacidad; }
+
+    public Integer getCapacidadMaxima() { return capacidadMaxima; }
+    public void setCapacidadMaxima(Integer capacidadMaxima) { this.capacidadMaxima = capacidadMaxima; }
+
+    public int getCapacidadMaximaEfectiva() {
+        if (capacidadMaxima != null && capacidadMaxima > 0) {
+            return capacidadMaxima;
+        }
+        return capacidad != null ? capacidad : 0;
+    }
+
+    public String getZoneName() { return zoneName; }
+    public void setZoneName(String zoneName) { this.zoneName = zoneName; }
+
+    public boolean isReservable() { return reservable == null || reservable; }
+    public void setReservable(Boolean reservable) { this.reservable = reservable; }
 
     public String getEstado() { return estado; }
     public void setEstado(String estado) {

@@ -2,12 +2,72 @@ export interface AvailableTable {
   id: number;
   tableNumber: string;
   capacity: number;
+  maxCapacity?: number;
+  zoneName?: string;
   available: boolean;
+}
+
+export interface EventNotice {
+  eventId: number;
+  eventName: string;
+  startTime: string | null;
+  startingCoverPrice: number;
+}
+
+export interface ReservationPolicySummary {
+  autoConfirmMaxPartySize: number;
+  maxPartySize: number;
+  defaultGraceMinutes: number;
+  defaultPricingNotice: string;
+  dressCodeText: string;
+  entryRulesText: string;
+  birthdayPerkText: string | null;
+  openDays: string[];
+  openingTime: string;
+  arrivalCutoffTime: string;
+  noShowPolicyText: string | null;
+}
+
+export interface ZoneAvailability {
+  id: number;
+  name: string;
+  icon: string;
+  description: string | null;
+  minConsumption: number;
+  requiresApproval: boolean;
+  available: boolean;
+  blockedReason: string | null;
+  maxAvailableCapacity: number;
 }
 
 export interface PublicReservationAvailability {
   requestedDateTime: string;
+  dateBlocked: boolean;
+  blockReason: string | null;
+  eventNotice: EventNotice | null;
+  policy: ReservationPolicySummary;
+  zones: ZoneAvailability[];
   tables: AvailableTable[];
+}
+
+export interface ReservationZoneConfig {
+  id: number;
+  name: string;
+  icon: string;
+  description: string | null;
+  minConsumption: number;
+  requiresApproval: boolean;
+  active: boolean;
+  displayOrder: number;
+}
+
+export interface ReservationDateBlockConfig {
+  id: number;
+  blockDate: string;
+  zoneId: number | null;
+  zoneName: string;
+  reason: string;
+  active: boolean;
 }
 
 export interface DoorAvailableTable extends AvailableTable {
@@ -31,9 +91,17 @@ export interface PublicReservationPayload {
   reservationDateTime: string;
   partySize: number;
   mesaId: number | null;
+  mesaIds?: number[];
   zonePreference?: string;
+  occasion?: string;
   notes?: string;
   guests: ReservationGuestInput[];
+}
+
+export interface AssignedTableView {
+  id: number;
+  tableNumber: string;
+  zoneName: string;
 }
 
 export interface ReservationGuestView {
@@ -52,13 +120,23 @@ export interface ReservationResponse {
   contactName: string;
   contactPhone: string;
   reservationDateTime: string;
+  arrivalDeadline?: string;
   partySize: number;
   mesaId: number | null;
   tableNumber: string | null;
+  assignedTables?: AssignedTableView[];
   zonePreference: string | null;
+  occasion?: string | null;
+  minConsumption?: number | null;
+  coverPricePerPerson?: number | null;
   notes: string | null;
   status: string;
   graceMinutes: number;
+  openingTime?: string | null;
+  arrivalCutoffTime?: string | null;
+  noShowPolicyText?: string | null;
+  dressCodeText?: string | null;
+  entryRulesText?: string | null;
   checkedInCount: number;
   createdAt: string;
   guests: ReservationGuestView[];
