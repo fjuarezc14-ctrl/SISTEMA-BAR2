@@ -16,6 +16,14 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
 
     Optional<Reservation> findByReservationCodeIgnoreCase(String reservationCode);
 
+    Optional<Reservation> findByReservationCodeIgnoreCaseAndContactPhone(String reservationCode, String contactPhone);
+
+    boolean existsByContactPhoneAndReservationDateTimeBetweenAndStatusIn(
+            String contactPhone,
+            LocalDateTime from,
+            LocalDateTime to,
+            List<ReservationStatus> statuses);
+
     Optional<Reservation> findByQrToken(String qrToken);
 
     @Modifying

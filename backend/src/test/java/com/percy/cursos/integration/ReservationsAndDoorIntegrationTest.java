@@ -340,10 +340,11 @@ class ReservationsAndDoorIntegrationTest {
         // 2. Reserva para dentro de 3 días -> check-in hoy debe dar 409 Conflict
         Mesa mesa = mesaRepository.save(new Mesa("RES-FUT-" + UUID.randomUUID().toString().substring(0, 5), 4, "LIBRE"));
         LocalDateTime futureResDt = LocalDateTime.now().plusDays(3).withSecond(0).withNano(0);
+        String futurePhone = "9" + String.format("%08d", Math.abs(UUID.randomUUID().hashCode()) % 100000000);
         String futureResBody = mvc.perform(post("/api/v1/public/reservations")
                         .with(r -> { r.setRemoteAddr("10.0.0.31"); return r; })
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"contactName\":\"Carlos\",\"contactPhone\":\"999111222\","
+                        .content("{\"contactName\":\"Carlos\",\"contactPhone\":\"" + futurePhone + "\","
                                 + "\"reservationDateTime\":\"" + futureResDt + "\",\"partySize\":1,"
                                 + "\"mesaId\":" + mesa.getId() + ","
                                 + "\"guests\":[{\"guestName\":\"Carlos\",\"documentNumber\":\"11112222\",\"isHost\":true}]}"))
@@ -358,10 +359,12 @@ class ReservationsAndDoorIntegrationTest {
                 .andExpect(status().isConflict());
 
         // 3. Reserva con "Cualquier mesa disponible" (mesaId=null) sin capacidad real -> 409 Conflict
+        String anyTablePhone = "9" + String.format("%08d", Math.abs(UUID.randomUUID().hashCode()) % 100000000);
+        String largeGroupPhone = "9" + String.format("%08d", Math.abs(UUID.randomUUID().hashCode()) % 100000000);
         mvc.perform(post("/api/v1/public/reservations")
                         .with(r -> { r.setRemoteAddr("10.0.0.32"); return r; })
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"contactName\":\"Grupo Grande\",\"contactPhone\":\"999333444\","
+                        .content("{\"contactName\":\"Grupo Grande\",\"contactPhone\":\"" + anyTablePhone + "\","
                                 + "\"reservationDateTime\":\"" + futureResDt + "\",\"partySize\":2,"
                                 + "\"mesaId\":null,"
                                 + "\"guests\":[{\"guestName\":\"Ana\",\"documentNumber\":\"22223333\",\"isHost\":true},"
@@ -372,7 +375,7 @@ class ReservationsAndDoorIntegrationTest {
         mvc.perform(post("/api/v1/public/reservations")
                         .with(r -> { r.setRemoteAddr("10.0.0.33"); return r; })
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"contactName\":\"Sin Mesa\",\"contactPhone\":\"999333555\","
+                        .content("{\"contactName\":\"Sin Mesa\",\"contactPhone\":\"" + largeGroupPhone + "\","
                                 + "\"reservationDateTime\":\"" + futureResDt + "\",\"partySize\":20,"
                                 + "\"mesaId\":null,"
                                 + "\"guests\":" + buildGuestsJson(20) + "}"))
@@ -747,10 +750,11 @@ class ReservationsAndDoorIntegrationTest {
                 .andExpect(status().isConflict());
 
         // Viernes abierto -> 201 Created con horario y hora límite 23:00
+        String fridayPhone = "9" + String.format("%08d", Math.abs(UUID.randomUUID().hashCode()) % 100000000);
         String openBody = """
                 {
                   "contactName": "Cliente Viernes",
-                  "contactPhone": "999333444",
+                  "contactPhone": "%s",
                   "reservationDateTime": "%sT21:30:00",
                   "partySize": 2,
                   "mesaId": %d,
@@ -759,15 +763,58 @@ class ReservationsAndDoorIntegrationTest {
                     {"guestName": "Cliente Viernes", "isHost": true}
                   ]
                 }
-                """.formatted(nextFriday, mesa.getId());
-        mvc.perform(post("/api/v1/public/reservations")
+                """.formatted(fridayPhone, nextFriday, mesa.getId());
+        String fridayJson = mvc.perform(post("/api/v1/public/reservations")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(openBody))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.openingTime").value("21:30"))
                 .andExpect(jsonPath("$.arrivalCutoffTime").value("23:00"))
                 .andExpect(jsonPath("$.noShowPolicyText").value("Tienen hasta las 23:00 para llegar o se libera la mesa."))
-                .andExpect(jsonPath("$.arrivalDeadline").value(nextFriday + "T23:00:00"));
+                .andExpect(jsonPath("$.arrivalDeadline").value(nextFriday + "T23:00:00"))
+                .andReturn().getResponse().getContentAsString();
+
+        JsonNode fridayNode = mapper.readTree(fridayJson);
+        String fridayCode = fridayNode.get("reservationCode").asText();
+        String fridayToken = fridayNode.get("qrToken").asText();
+
+        // Mismo teléfono intentando reservar otra mesa el mismo día -> 409 Conflict
+        Mesa otraMesa = mesaRepository.save(new Mesa("VIP-DUP-" + UUID.randomUUID().toString().substring(0, 4), 4, "LIBRE"));
+        String dupBody = """
+                {
+                  "contactName": "Cliente Viernes",
+                  "contactPhone": "%s",
+                  "reservationDateTime": "%sT21:30:00",
+                  "partySize": 2,
+                  "mesaId": %d,
+                  "zonePreference": "Salón Principal",
+                  "guests": [
+                    {"guestName": "Cliente Viernes", "isHost": true}
+                  ]
+                }
+                """.formatted(fridayPhone, nextFriday, otraMesa.getId());
+        mvc.perform(post("/api/v1/public/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(dupBody))
+                .andExpect(status().isConflict());
+
+        // Consulta pública por código + teléfono -> 200 OK
+        mvc.perform(get("/api/v1/public/reservations/lookup")
+                        .param("code", fridayCode)
+                        .param("phone", fridayPhone))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.reservationCode").value(fridayCode));
+
+        // Cancelación pública libera la mesa y permite reservar nuevamente
+        mvc.perform(post("/api/v1/public/reservations/" + fridayToken + "/cancel"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        mvc.perform(post("/api/v1/public/reservations")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(openBody))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("CONFIRMED"));
     }
 
     private String buildGuestsJson(int count) {

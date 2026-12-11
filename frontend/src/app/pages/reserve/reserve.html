@@ -9,7 +9,9 @@
     </div>
     <div class="header-actions">
       @if (!createdPass()) {
-        <button type="button" class="btn-primario btn-nav-cta" (click)="scrollTo('reserve-form')">Reservar mesa</button>
+        <button type="button" class="btn-secundario btn-nav-lookup" (click)="showLookup.set(!showLookup())">
+          {{ showLookup() ? '✕ Cerrar' : '🔍 Ver mi reserva' }}
+        </button>
       }
       <button type="button" class="btn-tema-pub" (click)="tema.alternar()"
         [attr.aria-label]="tema.esOscuro() ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro'">
@@ -18,10 +20,33 @@
     </div>
   </header>
 
+  @if (!createdPass() && showLookup()) {
+    <section class="lookup-card" aria-label="Consultar reserva existente">
+      <div class="lookup-head">
+        <strong>🔍 Consultar mi reserva existente</strong>
+        <small>Ingresa tu código (ej. RES-123ABC) y el teléfono con el que reservaste.</small>
+      </div>
+      <div class="lookup-fields">
+        <input type="text" maxlength="20" placeholder="Código (ej. RES-123ABC)"
+          [ngModel]="lookupCode()" (ngModelChange)="lookupCode.set($event)" />
+        <input type="tel" maxlength="25" placeholder="Teléfono / WhatsApp"
+          [ngModel]="lookupPhone()" (ngModelChange)="lookupPhone.set($event)" />
+        <button type="button" class="btn-primario" [disabled]="lookupLoading()" (click)="searchExistingReservation()">
+          {{ lookupLoading() ? 'Buscando...' : 'Buscar pase' }}
+        </button>
+      </div>
+      @if (lookupError()) {
+        <div class="error-box">⚠ {{ lookupError() }}</div>
+      }
+    </section>
+  }
+
   @if (createdPass(); as pass) {
     <section class="pass-card">
       @if (pass.status === 'PENDING_APPROVAL') {
         <span class="pass-badge pass-badge-pending">⏳ Solicitud Recibida · Por Confirmar</span>
+      } @else if (pass.status === 'CANCELLED') {
+        <span class="pass-badge pass-badge-cancelled">✕ Reserva Cancelada</span>
       } @else {
         <span class="pass-badge">✓ Reserva Confirmada</span>
       }
@@ -134,13 +159,35 @@
       }
 
       <div class="pass-actions">
-        <button type="button" class="btn-primario" (click)="copyWhatsAppSummary()">📲 Copiar resumen para WhatsApp</button>
+        <a class="btn-primario" [href]="whatsAppShareUrl()" target="_blank" rel="noopener">📲 Enviar por WhatsApp</a>
+        <button type="button" class="btn-secundario" (click)="copyWhatsAppSummary()">📋 Copiar resumen</button>
+        <button type="button" class="btn-secundario" (click)="downloadCalendarEvent()">📅 Agregar al calendario</button>
         @if (passQrDataUrl(); as source) {
           <a class="btn-secundario" [href]="source" [download]="pass.reservationCode + '.png'">⬇ Descargar QR</a>
         }
         <button type="button" class="btn-secundario" (click)="printPass()">🖨 Imprimir / PDF</button>
         <button type="button" class="btn-secundario" (click)="newReservation()">Hacer otra reserva</button>
       </div>
+
+      @if (pass.status === 'CONFIRMED' || pass.status === 'PENDING_APPROVAL') {
+        <div class="pass-cancel-wrap">
+          @if (!confirmingCancel()) {
+            <button type="button" class="btn-cancel-link" (click)="confirmingCancel.set(true)">
+              ¿No podrás asistir? Cancelar reserva
+            </button>
+          } @else {
+            <div class="cancel-confirm-box">
+              <span>¿Seguro que deseas cancelar? Tus mesas se liberarán de inmediato.</span>
+              <div style="display:flex;gap:8px;justify-content:center;flex-wrap:wrap;">
+                <button type="button" class="btn-peligro-sm" [disabled]="submitting()" (click)="cancelCurrentReservation()">
+                  {{ submitting() ? 'Cancelando...' : 'Sí, cancelar reserva' }}
+                </button>
+                <button type="button" class="btn-secundario" (click)="confirmingCancel.set(false)">Volver</button>
+              </div>
+            </div>
+          }
+        </div>
+      }
     </section>
   } @else {
     <!-- Hero editorial con horario del local y reglas claras -->
@@ -260,7 +307,7 @@
         }
 
         <div class="zone-picker">
-          <span class="zone-label">3. Elige tu zona o salón</span>
+          <span class="zone-label">3. Elige tu zona o salón *</span>
           <div class="zone-grid">
             @for (z of zones(); track z.id) {
               <button
@@ -280,7 +327,7 @@
                 @if (!z.available) {
                   <small class="zone-blocked">{{ z.blockedReason || 'Sin capacidad disponible' }}</small>
                 } @else if (z.minConsumption > 0) {
-                  <small class="zone-price">Consumo mín. sugerido: S/ {{ z.minConsumption }}</small>
+                  <small class="zone-price">Consumo mín. sugerido: <span class="nowrap">S/ {{ z.minConsumption }}</span></small>
                 } @else {
                   <small class="zone-price">Sin costo · Solo consumo</small>
                 }
@@ -318,6 +365,13 @@
       }
 
       @if (step() === 2) {
+        <div class="booking-summary-bar">
+          <span>📅 <strong>{{ selectedDateLabel() }}</strong></span>
+          <span>🕘 {{ formatTime12h(policy()?.openingTime || '21:30') }}</span>
+          <span>👥 {{ partySize() }} pers.</span>
+          <span>📍 {{ zonePreference() }}</span>
+        </div>
+
         <div class="grid-2">
           <label class="campo">
             <span>Nombre del titular *</span>
@@ -342,7 +396,7 @@
           @if (occasion() === 'Cumpleaños' && policy()?.birthdayPerkText) {
             <small class="guests-hint">🎂 {{ policy()?.birthdayPerkText }}</small>
           }
-          <input type="text" maxlength="200" placeholder="Notas especiales (ej. mesa cerca al DJ, torta sorpresa...)"
+          <input type="text" maxlength="200" placeholder="Notas (ej. mesa cerca al DJ...)"
             [ngModel]="notes()" (ngModelChange)="notes.set($event)" />
         </div>
 
@@ -350,13 +404,20 @@
           <div class="error-box">⚠ {{ errorMsg() }}</div>
         }
 
-        <div style="display:flex;gap:10px;flex-wrap:wrap;">
+        <div class="form-actions">
           <button type="button" class="btn-secundario" (click)="goToStep(1)">← Atrás</button>
-          <button type="button" class="btn-primario" style="flex:1;" (click)="goToStep(3)">Continuar a lista de invitados →</button>
+          <button type="button" class="btn-primario btn-submit" style="flex:1;" (click)="goToStep(3)">Continuar a lista de invitados →</button>
         </div>
       }
 
       @if (step() === 3) {
+        <div class="booking-summary-bar">
+          <span>📅 <strong>{{ selectedDateLabel() }}</strong></span>
+          <span>🕘 {{ formatTime12h(policy()?.openingTime || '21:30') }}</span>
+          <span>👥 {{ partySize() }} pers.</span>
+          <span>📍 {{ zonePreference() }}</span>
+        </div>
+
         <div class="guests-section">
           <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
             <h3>Lista de Asistentes ({{ partySize() }} personas)</h3>
@@ -385,7 +446,7 @@
                 <div class="guest-row">
                   <span class="guest-idx">#{{ $index + 1 }}</span>
                   <input type="text" maxlength="100"
-                    [placeholder]="$index === 0 ? 'Nombre del titular *' : 'Nombre completo del invitado *'"
+                    [placeholder]="$index === 0 ? 'Nombre del titular *' : 'Nombre del invitado *'"
                     [ngModel]="g.guestName" (ngModelChange)="updateGuest($index, 'guestName', $event)" />
                   <input type="text" maxlength="15" placeholder="DNI (opcional)"
                     [ngModel]="g.documentNumber" (ngModelChange)="updateGuest($index, 'documentNumber', $event)" />
@@ -399,7 +460,7 @@
           <div class="error-box">⚠ {{ errorMsg() }}</div>
         }
 
-        <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;">
+        <div class="form-actions">
           <button type="button" class="btn-secundario" (click)="goToStep(2)">← Atrás</button>
           <button type="button" class="btn-primario btn-submit" style="flex:1;" [disabled]="submitting()" (click)="submit()">
             {{ submitting() ? 'Registrando...' : (willRequireApproval() ? 'Enviar Solicitud de Reserva' : 'Confirmar Reserva y Obtener Pase QR') }}

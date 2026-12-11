@@ -45,6 +45,15 @@ export class ReservationDoorService {
     return this.http.get<ReservationResponse>(`${this.publicResApi}/${encodeURIComponent(token)}`);
   }
 
+  lookupPublicPass(code: string, phone: string): Observable<ReservationResponse> {
+    const params = new HttpParams().set('code', code.trim()).set('phone', phone.trim());
+    return this.http.get<ReservationResponse>(`${this.publicResApi}/lookup`, { params });
+  }
+
+  cancelPublicReservation(token: string): Observable<ReservationResponse> {
+    return this.http.post<ReservationResponse>(`${this.publicResApi}/${encodeURIComponent(token)}/cancel`, {});
+  }
+
   updatePublicGuests(token: string, guests: ReservationGuestInput[]): Observable<ReservationResponse> {
     return this.http.put<ReservationResponse>(`${this.publicResApi}/${encodeURIComponent(token)}/guests`, { guests });
   }

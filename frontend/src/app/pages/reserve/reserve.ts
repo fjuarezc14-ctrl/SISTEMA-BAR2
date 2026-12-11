@@ -2,7 +2,7 @@ import { EditableNumber } from '../../directives/editable-number';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { ActivatedRoute } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { Subscription } from 'rxjs';
 import { extraerErrorApi } from '../../models/api-error';
 import {
@@ -49,6 +49,7 @@ const MONTH_SHORTS_ES = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago',
 export class Reserve implements OnInit, OnDestroy {
   private service = inject(ReservationDoorService);
   private route = inject(ActivatedRoute);
+  private router = inject(Router);
   protected tema = inject(TemaService);
 
   step = signal<1 | 2 | 3>(1);
@@ -102,7 +103,12 @@ export class Reserve implements OnInit, OnDestroy {
     const tomorrowIso = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
 
     const options: AvailableDateOption[] = [];
+    const openTime = this.policy()?.openingTime || '21:30';
+    const cutoffTime = this.policy()?.arrivalCutoffTime || '23:00';
+    const isPastTodayCutoff = this.isPastCutoffForToday(now, openTime, cutoffTime);
+
     for (let offset = 0; offset < 45 && options.length < 10; offset++) {
+      if (offset === 0 && isPastTodayCutoff) continue;
       const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
       if (!allowedSet.has(d.getDay())) continue;
       const isoDate = `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -148,6 +154,14 @@ export class Reserve implements OnInit, OnDestroy {
   createdPass = signal<ReservationResponse | null>(null);
   passQrDataUrl = signal<string | null>(null);
   editingPassGuests = signal<boolean>(false);
+  confirmingCancel = signal<boolean>(false);
+
+  // Consulta de reserva existente por código + teléfono
+  showLookup = signal<boolean>(false);
+  lookupCode = signal<string>('');
+  lookupPhone = signal<string>('');
+  lookupLoading = signal<boolean>(false);
+  lookupError = signal<string | null>(null);
 
   ngOnInit(): void {
     const token = this.route.snapshot.queryParamMap.get('token');
@@ -260,6 +274,17 @@ export class Reserve implements OnInit, OnDestroy {
 
   stepPartySize(delta: number): void {
     this.onPartySizeChange(this.partySize() + delta);
+  }
+
+  private isPastCutoffForToday(now: Date, openHhmm: string, cutoffHhmm: string): boolean {
+    const [oh, om] = openHhmm.split(':').map(Number);
+    const [ch, cm] = cutoffHhmm.split(':').map(Number);
+    if ([oh, om, ch, cm].some(Number.isNaN)) return false;
+    const cutoffDate = new Date(now.getFullYear(), now.getMonth(), now.getDate(), ch, cm, 0, 0);
+    if (ch < oh || (ch === oh && cm < om)) {
+      cutoffDate.setDate(cutoffDate.getDate() + 1);
+    }
+    return now.getTime() >= cutoffDate.getTime();
   }
 
   formatTime12h(hhmm?: string | null): string {
@@ -464,9 +489,7 @@ export class Reserve implements OnInit, OnDestroy {
     this.editingPassGuests.set(true);
   }
 
-  async copyWhatsAppSummary(): Promise<void> {
-    const p = this.createdPass();
-    if (!p) return;
+  private buildSummaryLines(p: ReservationResponse): string[] {
     const fecha = this.formatLongDateEs(p.reservationDateTime);
     const horaApertura = p.openingTime ? this.formatTime12h(p.openingTime) : '';
     const horaLimite = p.arrivalCutoffTime
@@ -475,10 +498,12 @@ export class Reserve implements OnInit, OnDestroy {
         ? new Date(p.arrivalDeadline).toLocaleTimeString('es-PE', { hour: '2-digit', minute: '2-digit' })
         : '';
     const link = `${window.location.origin}/reserve?token=${encodeURIComponent(p.qrToken)}`;
-    const lines = [
+    return [
       p.status === 'PENDING_APPROVAL'
         ? `⏳ Solicitud de reserva (${p.reservationCode}):`
-        : `✅ Reserva confirmada (${p.reservationCode}):`,
+        : p.status === 'CANCELLED'
+          ? `❌ Reserva cancelada (${p.reservationCode}):`
+          : `✅ Reserva confirmada (${p.reservationCode}):`,
       `- Nombre: ${p.contactName}`,
       `- Fecha: ${fecha}`,
       horaApertura ? `- Apertura del local: ${horaApertura}` : null,
@@ -490,7 +515,13 @@ export class Reserve implements OnInit, OnDestroy {
       p.dressCodeText ? `- Vestimenta: ${p.dressCodeText}` : null,
       p.entryRulesText ? `- Ingreso: ${p.entryRulesText}` : null,
       `- Lista / Pase QR: ${link}`,
-    ].filter(Boolean);
+    ].filter((l): l is string => Boolean(l));
+  }
+
+  async copyWhatsAppSummary(): Promise<void> {
+    const p = this.createdPass();
+    if (!p) return;
+    const lines = this.buildSummaryLines(p);
 
     try {
       await navigator.clipboard.writeText(lines.join('\n'));
@@ -499,6 +530,107 @@ export class Reserve implements OnInit, OnDestroy {
     } catch {
       this.copiedNotice.set('No se pudo copiar automáticamente.');
     }
+  }
+
+  whatsAppShareUrl(): string {
+    const p = this.createdPass();
+    if (!p) return 'https://wa.me/';
+    const text = encodeURIComponent(this.buildSummaryLines(p).join('\n'));
+    return `https://wa.me/?text=${text}`;
+  }
+
+  buildCalendarIcs(p: ReservationResponse): string {
+    const start = new Date(p.reservationDateTime);
+    const end = p.arrivalDeadline
+      ? new Date(p.arrivalDeadline)
+      : new Date(start.getTime() + 90 * 60 * 1000);
+    const fmt = (d: Date) => {
+      const pad = (n: number) => String(n).padStart(2, '0');
+      return `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}T${pad(d.getHours())}${pad(d.getMinutes())}00`;
+    };
+    const cutoffText = this.formatTime12h(p.arrivalCutoffTime || '23:00');
+    const desc = [
+      `Código: ${p.reservationCode}`,
+      `Personas: ${p.partySize}`,
+      `Zona: ${p.zonePreference || 'Salón'}`,
+      `Llegada límite: ${cutoffText}`,
+      p.noShowPolicyText || '',
+    ].filter(Boolean).join('\\n');
+
+    return [
+      'BEGIN:VCALENDAR',
+      'VERSION:2.0',
+      'PRODID:-//JaranaBar//Reservas//ES',
+      'BEGIN:VEVENT',
+      `UID:${p.reservationCode}@jaranabar`,
+      `DTSTART:${fmt(start)}`,
+      `DTEND:${fmt(end)}`,
+      `SUMMARY:Reserva JaranaBar (${p.reservationCode})`,
+      `DESCRIPTION:${desc}`,
+      'END:VEVENT',
+      'END:VCALENDAR',
+    ].join('\r\n');
+  }
+
+  downloadCalendarEvent(): void {
+    const p = this.createdPass();
+    if (!p) return;
+    const ics = this.buildCalendarIcs(p);
+    const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${p.reservationCode}.ics`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  searchExistingReservation(): void {
+    const code = this.lookupCode().trim();
+    const phone = this.lookupPhone().trim();
+    if (!code || !phone) {
+      this.lookupError.set('Ingresa tu código de reserva y teléfono.');
+      return;
+    }
+    this.lookupLoading.set(true);
+    this.lookupError.set(null);
+    this.service.lookupPublicPass(code, phone).subscribe({
+      next: async (res) => {
+        this.lookupLoading.set(false);
+        this.showLookup.set(false);
+        this.createdPass.set(res);
+        this.guests.set(
+          res.guests.map((g) => ({
+            guestName: g.guestName,
+            documentNumber: g.documentNumber ?? '',
+            isHost: g.isHost,
+          }))
+        );
+        await this.generateQr(res.qrToken);
+      },
+      error: (err) => {
+        this.lookupLoading.set(false);
+        this.lookupError.set(extraerErrorApi(err, 'No encontramos una reserva con esos datos.'));
+      },
+    });
+  }
+
+  cancelCurrentReservation(): void {
+    const p = this.createdPass();
+    if (!p || this.submitting()) return;
+    this.submitting.set(true);
+    this.errorMsg.set(null);
+    this.service.cancelPublicReservation(p.qrToken).subscribe({
+      next: (updated) => {
+        this.submitting.set(false);
+        this.confirmingCancel.set(false);
+        this.createdPass.set(updated);
+      },
+      error: (err) => {
+        this.submitting.set(false);
+        this.errorMsg.set(extraerErrorApi(err, 'No se pudo cancelar la reserva.'));
+      },
+    });
   }
 
   private async generateQr(token: string): Promise<void> {
@@ -519,8 +651,10 @@ export class Reserve implements OnInit, OnDestroy {
     this.createdPass.set(null);
     this.passQrDataUrl.set(null);
     this.editingPassGuests.set(false);
+    this.confirmingCancel.set(false);
     this.errorMsg.set(null);
     this.step.set(1);
+    void this.router.navigate([], { relativeTo: this.route, queryParams: {} });
     this.loadAvailability();
   }
 }

@@ -91,4 +91,33 @@ describe('Reservas públicas', () => {
     expect(page.formatTime12h('21:30')).toBe('9:30 PM');
     expect(page.formatTime12h('23:00')).toBe('11:00 PM');
   });
+
+  it('genera contenido válido de calendario .ics para la reserva', () => {
+    const ics = page.buildCalendarIcs({
+      id: 1,
+      reservationCode: 'RES-ABC123',
+      qrToken: 'tok-1',
+      contactName: 'Camila',
+      contactPhone: '999888777',
+      reservationDateTime: '2026-12-18T21:30:00',
+      arrivalDeadline: '2026-12-18T23:00:00',
+      partySize: 4,
+      mesaId: null,
+      tableNumber: null,
+      zonePreference: 'Salón Principal',
+      notes: null,
+      status: 'CONFIRMED',
+      graceMinutes: 90,
+      openingTime: '21:30',
+      arrivalCutoffTime: '23:00',
+      noShowPolicyText: 'Se libera a las 23:00',
+      checkedInCount: 0,
+      createdAt: '2026-12-11T17:00:00',
+      guests: [],
+    });
+    expect(ics).toContain('BEGIN:VCALENDAR');
+    expect(ics).toContain('SUMMARY:Reserva JaranaBar (RES-ABC123)');
+    expect(ics).toContain('DTSTART:20261218T213000');
+    expect(ics).toContain('DTEND:20261218T230000');
+  });
 });

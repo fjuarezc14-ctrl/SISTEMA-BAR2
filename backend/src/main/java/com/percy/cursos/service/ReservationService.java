@@ -168,10 +168,25 @@ public class ReservationService {
     }
 
     private Reservation createReservationInternal(PublicReservationRequest req, boolean fromDoor) {
-        if (req.reservationDateTime().isBefore(LocalDateTime.now())) {
-            throw new BadRequestException("La fecha y hora de la reserva no pueden estar en el pasado");
-        }
         ReservationPolicy policy = getPolicyOrDefault();
+        LocalDateTime now = LocalDateTime.now();
+        if (fromDoor) {
+            if (req.reservationDateTime().isBefore(now)) {
+                throw new BadRequestException("La fecha y hora de la reserva no pueden estar en el pasado");
+            }
+        } else {
+            LocalDate reqDate = req.reservationDateTime().toLocalDate();
+            if (reqDate.isBefore(now.toLocalDate())) {
+                throw new BadRequestException("La fecha de la reserva no puede estar en el pasado");
+            }
+            if (reqDate.equals(now.toLocalDate())) {
+                LocalDateTime cutoffToday = computeCutoffDateTime(reqDate, policy);
+                if (cutoffToday != null && !now.isBefore(cutoffToday)) {
+                    throw new BadRequestException("El horario de reservas web para hoy ya cerró (hora límite: "
+                            + policy.getArrivalCutoffTime() + ")");
+                }
+            }
+        }
         if (req.partySize() > policy.getMaxPartySize()) {
             throw new BadRequestException("El máximo permitido por reserva es de " + policy.getMaxPartySize() + " personas");
         }
@@ -192,6 +207,21 @@ public class ReservationService {
         if (!fromDoor) {
             if (!policy.getOpenDaysList().contains(targetDate.getDayOfWeek().name())) {
                 throw new ConflictException("El local no atiende reservas en el día seleccionado.");
+            }
+            LocalDateTime dayStart = targetDate.atStartOfDay();
+            LocalDateTime dayEnd = targetDate.plusDays(1).atStartOfDay().minusNanos(1);
+            boolean hasActiveForPhone = reservationRepository
+                    .existsByContactPhoneAndReservationDateTimeBetweenAndStatusIn(
+                            contactPhone,
+                            dayStart,
+                            dayEnd,
+                            List.of(
+                                    ReservationStatus.PENDING_APPROVAL,
+                                    ReservationStatus.CONFIRMED,
+                                    ReservationStatus.PARTIAL_CHECKIN));
+            if (hasActiveForPhone) {
+                throw new ConflictException(
+                        "Ya tienes una reserva activa con este teléfono para esa fecha. Puedes consultarla con tu código.");
             }
             List<ReservationDateBlock> blocks = dateBlockRepository.findByBlockDateAndActiveTrue(targetDate);
             blocks.stream().filter(b -> b.getZone() == null).findFirst().ifPresent(b -> {
@@ -332,6 +362,40 @@ public class ReservationService {
         Reservation reservation = reservationRepository.findByQrToken(token.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada"));
         return toResponse(reservation);
+    }
+
+    /**
+     * Consulta pública de pase por código de reserva y teléfono de contacto.
+     */
+    @Transactional(readOnly = true)
+    public ReservationResponse lookupPublicPass(String code, String phone, String clientIp) {
+        rateLimitService.checkAllowed(clientIp);
+        String cleanCode = cleanRequired(code, "Ingresa el código de reserva", 20);
+        String cleanPhone = cleanRequired(phone, "Ingresa el teléfono de contacto", 25);
+        Reservation reservation = reservationRepository
+                .findByReservationCodeIgnoreCaseAndContactPhone(cleanCode, cleanPhone)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "No encontramos una reserva con ese código y teléfono."));
+        return toResponse(reservation);
+    }
+
+    /**
+     * Cancela una reserva desde el enlace público antes de que tenga check-in, liberando sus mesas.
+     */
+    public ReservationResponse cancelPublicReservation(String qrToken) {
+        Reservation reservation = reservationRepository.findByQrToken(qrToken.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada"));
+        if (reservation.getStatus() == ReservationStatus.CANCELLED) {
+            return toResponse(reservation);
+        }
+        if (reservation.getStatus() != ReservationStatus.PENDING_APPROVAL
+                && reservation.getStatus() != ReservationStatus.CONFIRMED) {
+            throw new ConflictException("Esta reserva ya no puede cancelarse desde la web.");
+        }
+        reservation.setStatus(ReservationStatus.CANCELLED);
+        Reservation saved = reservationRepository.save(reservation);
+        log.info("event=reservation_cancelled source=public code={}", saved.getReservationCode());
+        return toResponse(saved);
     }
 
     @Transactional(readOnly = true)
@@ -853,20 +917,22 @@ public class ReservationService {
         if (fromDoor || reservationDateTime == null) {
             return policy.getDefaultGraceMinutes();
         }
+        LocalDateTime cutoffDateTime = computeCutoffDateTime(reservationDateTime.toLocalDate(), policy);
+        if (cutoffDateTime != null && cutoffDateTime.isAfter(reservationDateTime)) {
+            return (int) Math.max(1, Duration.between(reservationDateTime, cutoffDateTime).toMinutes());
+        }
+        return policy.getDefaultGraceMinutes();
+    }
+
+    private LocalDateTime computeCutoffDateTime(LocalDate date, ReservationPolicy policy) {
         try {
             LocalTime open = LocalTime.parse(policy.getOpeningTime());
             LocalTime cutoff = LocalTime.parse(policy.getArrivalCutoffTime());
-            LocalDate date = reservationDateTime.toLocalDate();
-            LocalDateTime cutoffDateTime = cutoff.isBefore(open)
-                    ? date.plusDays(1).atTime(cutoff)
-                    : date.atTime(cutoff);
-            if (cutoffDateTime.isAfter(reservationDateTime)) {
-                return (int) Math.max(1, Duration.between(reservationDateTime, cutoffDateTime).toMinutes());
-            }
+            return cutoff.isBefore(open) ? date.plusDays(1).atTime(cutoff) : date.atTime(cutoff);
         } catch (Exception ex) {
             log.warn("No se pudo calcular la hora límite de llegada: {}", ex.getMessage());
+            return null;
         }
-        return policy.getDefaultGraceMinutes();
     }
 
     private String cleanRequired(String raw, String message, int maxLen) {

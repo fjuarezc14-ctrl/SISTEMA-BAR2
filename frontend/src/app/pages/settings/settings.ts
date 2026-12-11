@@ -395,6 +395,32 @@ export class Settings implements OnInit, OnDestroy {
     return (this.policyForm().openDays ?? []).includes(dayKey);
   }
 
+  formatTime12h(hhmm?: string | null): string {
+    if (!hhmm || !hhmm.includes(':')) return hhmm ?? '';
+    const [hStr, mStr] = hhmm.split(':');
+    const h = Number(hStr);
+    const m = Number(mStr);
+    if (Number.isNaN(h) || Number.isNaN(m)) return hhmm;
+    const suffix = h >= 12 ? 'PM' : 'AM';
+    const hour12 = h % 12 === 0 ? 12 : h % 12;
+    return `${hour12}:${String(m).padStart(2, '0')} ${suffix}`;
+  }
+
+  openDaysPreviewLabel(): string {
+    const fullNames: Record<string, string> = {
+      MONDAY: 'Lunes',
+      TUESDAY: 'Martes',
+      WEDNESDAY: 'Miércoles',
+      THURSDAY: 'Jueves',
+      FRIDAY: 'Viernes',
+      SATURDAY: 'Sábado',
+      SUNDAY: 'Domingo',
+    };
+    const days = (this.policyForm().openDays ?? []).map((k) => fullNames[k]).filter(Boolean);
+    if (days.length === 0) return 'Sin días activos';
+    return days.join(', ');
+  }
+
   toggleOpenDay(dayKey: string): void {
     const current = this.policyForm().openDays ?? [];
     const next = current.includes(dayKey)

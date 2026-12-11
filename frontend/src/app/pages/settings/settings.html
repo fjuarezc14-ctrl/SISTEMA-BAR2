@@ -266,6 +266,12 @@
             <input type="text" maxlength="250" [ngModel]="p.noShowPolicyText ?? ''" (ngModelChange)="patchPolicy({ noShowPolicyText: $event })"
               placeholder="Ej. Si no llegan hasta la hora límite, la mesa será liberada para otro cliente." />
           </label>
+          <div style="padding:10px 12px;border-radius:10px;background:var(--bg-superficie,#fff);border:1px dashed var(--color-borde,#d6d0c4);font-size:0.84rem;display:grid;gap:4px;">
+            <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--texto-atenuado,#78716c);">Vista previa del mensaje para el cliente</span>
+            <span>📅 Días disponibles: <strong>{{ openDaysPreviewLabel() }}</strong></span>
+            <span>🎉 <em>"Tu reserva fue hecha para el Viernes... Abrimos a las <strong>{{ formatTime12h(p.openingTime) }}</strong> y tienen hasta las <strong>{{ formatTime12h(p.arrivalCutoffTime) }}</strong> para llegar."</em></span>
+            <small class="texto-atenuado">⚠️ {{ p.noShowPolicyText || 'Si no llegan hasta la hora límite, la mesa será liberada para otro cliente.' }}</small>
+          </div>
         </div>
         <label style="grid-column:1/-1;">
           <span>Aviso de costo base</span>

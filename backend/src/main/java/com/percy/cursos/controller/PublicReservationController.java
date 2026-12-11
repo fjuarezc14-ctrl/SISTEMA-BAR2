@@ -49,9 +49,22 @@ public class PublicReservationController {
         return ResponseEntity.status(HttpStatus.CREATED).body(reservationService.createPublicReservation(req, ip));
     }
 
+    @GetMapping("/lookup")
+    public ResponseEntity<ReservationResponse> lookup(
+            @RequestParam String code,
+            @RequestParam String phone,
+            HttpServletRequest request) {
+        return ResponseEntity.ok(reservationService.lookupPublicPass(code, phone, request.getRemoteAddr()));
+    }
+
     @GetMapping("/{token}")
     public ResponseEntity<ReservationResponse> getPass(@PathVariable String token) {
         return ResponseEntity.ok(reservationService.getPublicByToken(token));
+    }
+
+    @PostMapping("/{token}/cancel")
+    public ResponseEntity<ReservationResponse> cancel(@PathVariable String token) {
+        return ResponseEntity.ok(reservationService.cancelPublicReservation(token));
     }
 
     @PutMapping("/{token}/guests")
