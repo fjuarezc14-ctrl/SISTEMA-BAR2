@@ -33,11 +33,12 @@
 
 .filtros-pastillas {
   display: inline-flex;
+  flex-wrap: wrap;
   gap: 0.3rem;
   padding: 0.3rem;
   background: var(--bg-superficie);
   border: 1px solid var(--color-borde-suave);
-  border-radius: var(--radio-full);
+  border-radius: 22px;
   box-shadow: var(--sombra-sm);
 }
 
@@ -151,7 +152,7 @@
 
 .dato-extra.aviso { color: var(--color-aviso-texto); }
 
-@media (max-width: 1023.98px) {
+@media (max-width: 1099.98px) {
   .filtros-comprobantes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .filtros-comprobantes .buscador { grid-column: 1 / -1; }
   .filtros-pastillas { grid-column: 1 / -1; width: fit-content; }

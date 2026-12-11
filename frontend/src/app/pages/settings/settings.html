@@ -35,7 +35,7 @@
       </div>
 
       <div class="tabla-scroll" tabindex="0" role="region" aria-label="Cajas registradoras">
-        <table class="tabla-settings">
+        <table class="tabla-settings tabla-ancha">
           <thead>
             <tr>
               <th>Código</th>
@@ -306,7 +306,7 @@
         <button type="button" class="btn btn-sm" (click)="openNewZone()">+ Nueva zona</button>
       </div>
       <div class="tabla-scroll" style="margin-top:12px;">
-        <table class="tabla-settings">
+        <table class="tabla-settings tabla-ancha">
           <thead>
             <tr>
               <th>Zona</th>
@@ -348,7 +348,7 @@
             }
           </select>
         </label>
-        <label style="flex:1;min-width:200px;">
+        <label style="flex:1 1 12rem;min-width:0;">
           <span>Motivo</span>
           <input type="text" maxlength="160" [ngModel]="newBlockReason()" (ngModelChange)="newBlockReason.set($event)" placeholder="Ej. Evento privado corporativo" />
         </label>
@@ -358,8 +358,8 @@
       @if (dateBlocks().length > 0) {
         <ul style="margin-top:14px;display:grid;gap:8px;list-style:none;padding:0;">
           @for (b of dateBlocks(); track b.id) {
-            <li style="display:flex;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid var(--borde,#333);border-radius:8px;">
-              <span><strong>{{ b.blockDate }}</strong> · {{ b.zoneName }} — {{ b.reason }}</span>
+            <li style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid var(--color-borde,#e4e0d8);border-radius:8px;">
+              <span style="min-width:0;flex:1 1 12rem;"><strong>{{ b.blockDate }}</strong> · {{ b.zoneName }} — {{ b.reason }}</span>
               <button type="button" class="btn-peligro btn-xs" [disabled]="saving()" (click)="removeDateBlock(b.id)">Quitar</button>
             </li>
           }

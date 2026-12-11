@@ -13,6 +13,7 @@
   max-width: 920px;
   margin: 0 auto;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
 }
 
@@ -61,8 +62,9 @@
 .ev-hero-content,
 .ev-card,
 .ev-state {
-  padding: 1.5rem;
+  padding: var(--card-padding);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.9rem;
 }
 
@@ -142,12 +144,15 @@
 .ev-field {
   display: grid;
   gap: 0.3rem;
+  min-width: 0;
   font-size: 0.85rem;
 }
 
 .ev-field input,
 .ev-field select,
 .ev-guest-row input {
+  min-width: 0;
+  max-width: 100%;
   padding: 0.6rem 0.75rem;
   border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.22);

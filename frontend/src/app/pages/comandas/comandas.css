@@ -15,7 +15,8 @@
 
 .mesa-selector-barra {
   display: grid;
-  grid-template-columns: minmax(220px, 1.4fr) auto minmax(200px, 1fr);
+  /* Fluido: se reparte en 1, 2 o 3 columnas según el ancho real disponible (nunca desborda) */
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
   align-items: end;
   gap: 0.85rem;
   background: var(--bg-superficie);
@@ -122,6 +123,17 @@
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(180px, 100%), 1fr));
   gap: 1rem;
+}
+
+@media (max-width: 639.98px) {
+  /* Celular: 2 tarjetas por fila para ver más carta sin tanto scroll */
+  .productos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.6rem; }
+  .tarjeta-producto { padding: 0.8rem; }
+  .prod-precio { font-size: 1.05rem; }
+}
+
+@media (max-width: 359.98px) {
+  .productos-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .tarjeta-producto {
@@ -472,28 +484,45 @@
   transform: none;
 }
 
-@media (max-width: 1023.98px) {
-  /* minmax(0, 1fr): el select no impone el ancho de su opción más larga */
-  .mesa-selector-barra {
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-  .busqueda-grupo {
-    grid-column: 1 / -1;
-  }
+@media (max-width: 959.98px) {
   .comandas-layout {
     grid-template-columns: minmax(0, 1fr);
   }
   .ticket-columna {
     position: static;
     max-height: none;
+    scroll-margin-top: calc(var(--alto-appbar) + 1rem);
   }
+  .ir-ticket-flotante {
+    position: fixed;
+    left: 50%;
+    transform: translateX(-50%);
+    bottom: calc(1rem + var(--safe-bottom));
+    z-index: 120;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    width: min(26rem, calc(100% - 2rem));
+    padding: 0.7rem 1.1rem;
+    border-radius: var(--radio-full);
+    background: var(--color-primario);
+    color: var(--texto-blanco);
+    font-weight: 700;
+    box-shadow: var(--sombra-lg);
+  }
+  .ir-ticket-flotante:hover:not(:disabled) { transform: translateX(-50%); }
+}
+
+@media (min-width: 960px) {
+  .ir-ticket-flotante { display: none; }
 }
 
 .categorias-chips::-webkit-scrollbar { display: none; }
 .categorias-chips > * { flex: none; scroll-snap-align: start; }
 .catalogo-columna, .ticket-columna, .item-fila > * { min-width: 0; }
 @media (max-width: 639.98px) {
-  .mesa-selector-barra { grid-template-columns: minmax(0, 1fr); padding: var(--card-padding); }
+  .mesa-selector-barra { padding: var(--card-padding); }
   .zona-destino, .zona-modo, .item-fila, .item-acciones, .ticket-cabecera { flex-wrap: wrap; }
   .ticket-tarjeta, .tarjeta-producto { padding: var(--card-padding); }
 }

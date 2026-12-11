@@ -22,6 +22,7 @@
 
 .usuarios-acciones {
   display: flex;
+  flex-wrap: wrap;
   gap: 0.75rem;
 }
 
@@ -29,10 +30,11 @@
 
 /* Secciones */
 .seccion-personal, .seccion-auditoria {
+  min-width: 0;
   background: var(--bg-superficie);
   border: 1px solid var(--color-borde-suave);
   border-radius: var(--radio-lg);
-  padding: 1.35rem;
+  padding: var(--card-padding);
   box-shadow: var(--sombra-sm);
 }
 

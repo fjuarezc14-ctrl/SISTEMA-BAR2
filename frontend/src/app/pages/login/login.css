@@ -19,8 +19,8 @@
 /* Modo claro / oscuro en la esquina del login */
 .btn-tema-login {
   position: fixed;
-  top: 1rem;
-  right: 1rem;
+  top: calc(1rem + var(--safe-top));
+  right: calc(1rem + var(--safe-right));
   width: 2.75rem;
   height: 2.75rem;
   padding: 0;
@@ -248,8 +248,20 @@
 
 .ayuda-chips {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
   gap: 0.45rem;
+}
+
+/* Pantallas angostas o bajas: reserva espacio arriba para que el botón de tema no tape la tarjeta */
+@media (max-width: 639.98px), (max-height: 720px) {
+  .login-contenedor {
+    padding-top: calc(3.75rem + var(--safe-top));
+    align-items: flex-start;
+  }
+}
+
+@media (min-height: 721px) and (min-width: 640px) {
+  .login-contenedor { align-items: center; }
 }
 
 .chip {

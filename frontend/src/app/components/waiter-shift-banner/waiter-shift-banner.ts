@@ -27,7 +27,7 @@ import { WaiterShiftService } from '../../services/waiter-shift.service';
       gap: 0.65rem;
       margin-bottom: 0.9rem;
       padding: 0.45rem 0.85rem;
-      border-radius: var(--radio-full, 9999px);
+      border-radius: var(--radio-md, 16px);
       font-size: 0.84rem;
       font-weight: 500;
     }
@@ -50,6 +50,10 @@ import { WaiterShiftService } from '../../services/waiter-shift.service';
     }
     .shift-link-btn,
     .shift-link-inline {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding-inline: 0.35rem;
       color: var(--color-primario, #e0482d);
       font-weight: 700;
       text-decoration: none;

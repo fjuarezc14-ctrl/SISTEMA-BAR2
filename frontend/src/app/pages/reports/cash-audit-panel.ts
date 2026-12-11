@@ -74,7 +74,7 @@ interface CashAuditPage {
       } @else if (result(); as data) {
         @if (data.items.length) {
           <div class="tabla-scroll" tabindex="0" role="region" aria-label="Eventos de caja">
-            <table>
+            <table class="tabla-ancha">
               <thead>
                 <tr>
                   <th>Fecha</th>
@@ -121,6 +121,7 @@ interface CashAuditPage {
   styles: `
     :host { display: block; }
     .audit-card {
+      min-width: 0;
       display: grid;
       gap: 1rem;
       padding: var(--card-padding);

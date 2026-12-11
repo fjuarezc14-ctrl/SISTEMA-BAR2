@@ -12,6 +12,8 @@
 
 .qr-panel-head {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
   justify-content: space-between;
   align-items: center;
 }
@@ -49,10 +51,13 @@
   border-radius: 10px;
   padding: 10px;
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
 }
+
+.bolsa-card > :first-child { flex: 1 1 8rem; min-width: 0; }
 
 .bolsa-card.urgente {
   border-color: var(--color-peligro);
@@ -83,10 +88,13 @@
 
 .qr-order-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: 8px;
 }
+
+.qr-order-top > :first-child { flex: 1 1 8rem; min-width: 0; }
 
 .qr-chip-waiter {
   display: block;
@@ -137,8 +145,9 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding: calc(16px + var(--safe-top)) calc(16px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(16px + var(--safe-left));
   z-index: 1000;
+  overflow-y: auto;
   overscroll-behavior: contain;
 }
 
@@ -146,8 +155,9 @@
   background: var(--bg-superficie);
   border-radius: var(--radio-md);
   max-width: 460px;
+  margin: auto;
   max-height: 90vh;
-  max-height: 90dvh;
+  max-height: min(90dvh, calc(100dvh - var(--safe-top) - var(--safe-bottom) - 2rem));
   width: 100%;
   overflow: auto;
   overscroll-behavior: contain;
@@ -168,6 +178,8 @@
   font-size: 1.4rem;
   cursor: pointer;
   color: var(--texto-principal);
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .qr-modal-body {
@@ -203,6 +215,8 @@
   .qr-modal-bg { align-items: flex-end; padding: var(--safe-top) var(--safe-right) 0 var(--safe-left); }
   .qr-modal-box {
     max-width: none;
+    margin: 0 auto 0;
+    max-height: min(92dvh, calc(100dvh - var(--safe-top)));
     border-radius: var(--radio-lg) var(--radio-lg) 0 0;
     padding-bottom: var(--safe-bottom);
   }

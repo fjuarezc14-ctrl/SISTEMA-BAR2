@@ -48,7 +48,7 @@ export function countCash(quantities: Record<string, number>): number {
     }
     legend { padding-inline: .35rem; font-weight: 600; }
     label { min-inline-size: 0; margin: 0; }
-    input { width: 100%; min-height: 44px; margin: .25rem 0 0; }
+    input { width: 100%; min-height: 44px; margin: .25rem 0 0; padding-inline: .45rem; text-align: center; }
     output {
       display: flex;
       align-items: baseline;

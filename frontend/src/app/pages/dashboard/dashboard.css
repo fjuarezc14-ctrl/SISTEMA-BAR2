@@ -65,8 +65,18 @@
 /* 2. KPI GRID: el color semántico vive en la cápsula del ícono */
 .kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(260px, 100%), 1fr));
+  /* 4 tarjetas: 4x1 en pantallas amplias, 2x2 en tablet/celular grande, 1 columna en celular chico */
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1.25rem;
+}
+
+@media (max-width: 1099.98px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+@media (max-width: 479.98px) {
+  .kpi-grid { grid-template-columns: minmax(0, 1fr); gap: 0.85rem; }
+  .turno-montos-grid, .accesos-directos-grid { grid-template-columns: minmax(0, 1fr); }
 }
 
 .tarjeta-kpi {
@@ -128,6 +138,7 @@
 
 .kpi-valor-fila {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 0.5rem;
 }
@@ -285,6 +296,8 @@
 .trago-info,
 .metodo-cab {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.15rem 0.75rem;
   justify-content: space-between;
   font-size: 0.9rem;
   color: var(--texto-principal);
@@ -364,6 +377,8 @@
 
 .turno-estado-linea {
   display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 0.75rem;
   justify-content: space-between;
   align-items: center;
 }
@@ -375,7 +390,7 @@
 
 .turno-montos-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
@@ -410,7 +425,7 @@
 
 .accesos-directos-grid {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 0.75rem;
 }
 
@@ -452,7 +467,7 @@
   transform: scale(1.06);
 }
 
-@media (max-width: 1023.98px) {
+@media (max-width: 1099.98px) {
   .dashboard-seccion-doble {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -460,8 +475,12 @@
   .panel-card { padding: 1.15rem; }
 }
 
+@media (max-width: 639.98px) {
+  .kpi-valor { font-size: 1.75rem; }
+}
+
 @media (min-width: 640px) and (max-width: 1023.98px) {
-  .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 639.98px) {
@@ -470,5 +489,5 @@
 }
 
 @media (min-width: 1920px) {
-  .kpi-grid { grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); }
+  .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }

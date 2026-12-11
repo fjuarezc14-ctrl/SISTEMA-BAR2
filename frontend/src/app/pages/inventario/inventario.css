@@ -114,10 +114,10 @@
   grid-auto-rows: 1fr;
   gap: .75rem;
 }
-@media (min-width: 640px) {
+@media (min-width: 480px) {
   .stock-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
-@media (min-width: 1024px) {
+@media (min-width: 1100px) {
   .stock-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 .stock-kpis .stock-kpi {
@@ -235,7 +235,8 @@
 .purchase-line-footer { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
 .purchase-total { margin-block-end: 0; }
 
-@media (max-width: 639.98px) {
+/* Celular y tablet (hasta 1099px): las tablas se convierten en tarjetas, sin scroll horizontal */
+@media (max-width: 1099.98px) {
   .inventario-contenedor { gap: var(--layout-gap); }
   .pestanas-inventario .tab-btn, .acciones-celda button, .stock-filters button, .stock-kpi, .purchase-line button {
     min-block-size: 44px;
@@ -260,7 +261,10 @@
     clip-path: inset(50%);
     white-space: nowrap;
   }
-  .inventory-table tbody { display: grid; gap: .55rem; }
+  .inventory-table tbody { display: grid; gap: .55rem; grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr)); align-items: start; }
+  .stock-qty-row, .margin-breakdown { white-space: normal; flex-wrap: wrap; }
+  .stock-action-cell { width: auto; white-space: normal; }
+  .stock-action-cell .acciones-celda { flex-wrap: wrap; }
   .inventory-table tbody tr {
     display: grid;
     min-width: 0;
@@ -292,7 +296,7 @@
   .stock-table .stock-product, .stock-table .stock-action-cell { grid-column: 1 / -1; }
   .stock-table tbody tr { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .35rem .75rem; }
 }
-@media (max-width: 319.98px) {
+@media (max-width: 359.98px) {
   .stock-table tbody tr, .purchase-line { grid-template-columns: minmax(0, 1fr); }
   .inventario-acciones button, .pestanas-inventario .tab-btn { flex: 1 1 100%; }
 }

@@ -53,7 +53,8 @@ import { PendingWaiterHandover, WaiterShiftService } from '../../services/waiter
     :host { display: block; margin-block: 1rem; }
     section { display: grid; gap: .75rem; justify-items: start; }
     article { width: 100%; border-block-start: 1px solid currentColor; padding-block: .75rem; }
-    article button + button { margin-inline-start: .5rem; }
+    article button + button { margin-inline-start: 0; }
+    article { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
   `,
 })
 export class WaiterHandoversPanel implements OnInit {

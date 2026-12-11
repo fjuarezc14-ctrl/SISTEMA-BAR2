@@ -256,9 +256,10 @@
 
 .card-top {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.5rem;
+  gap: 0.35rem 0.5rem;
   color: var(--texto-principal);
 }
 
@@ -283,15 +284,18 @@
 
 .card-items li {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.3rem 0.45rem;
 }
 
 .item-detalle {
   display: flex;
   flex-direction: column;
   gap: 0.1rem;
+  flex: 1 1 7rem;
+  min-width: 0;
 }
 
 .item-nota {
@@ -389,7 +393,7 @@
   .kanban-grid { gap: 1.25rem; }
 }
 
-@media (max-width: 1023.98px) {
+@media (max-width: 1299.98px) {
   .kanban-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -398,7 +402,9 @@
 @media (max-width: 639.98px) {
   .mobile-stage-tabs {
     display: flex;
+    flex-wrap: wrap;
   }
+  .mobile-stage-tabs button { flex: 1 1 auto; padding-inline: 0.5rem; }
   .kanban-grid {
     grid-template-columns: 1fr;
   }

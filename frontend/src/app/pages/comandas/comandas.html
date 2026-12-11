@@ -121,8 +121,16 @@
     }
   </div>
 
+  <!-- Celular y tablet: acceso rápido al ticket sin recorrer toda la carta -->
+  @if (totalItems() > 0) {
+    <button type="button" class="ir-ticket-flotante" (click)="irAlTicket()">
+      <span>🧾 Ver comanda ({{ totalItems() }})</span>
+      <strong>S/ {{ totalMonto().toFixed(2) }}</strong>
+    </button>
+  }
+
   <!-- COLUMNA DERECHA: Ticket / Comanda en Vivo -->
-  <div class="ticket-columna">
+  <div class="ticket-columna" id="ticket-comanda">
     <div class="ticket-tarjeta">
       <div class="ticket-cabecera">
         <div>

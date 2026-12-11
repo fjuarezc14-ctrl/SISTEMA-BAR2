@@ -32,11 +32,14 @@
   border-bottom: 1px solid var(--color-borde-suave);
 }
 
+.panel-cabecera > div:first-child { flex: 1; min-width: 0; }
+
 .panel-cabecera h3 {
   margin: 0;
   font-size: 1.15rem;
   font-weight: 800;
   letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
 }
 
 .panel-subtitulo {
@@ -47,8 +50,8 @@
 
 .panel-cerrar {
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   border-radius: 50%;
   background: var(--bg-destacado);
@@ -96,12 +99,20 @@
   .panel-fondo, .panel-lateral { animation: none; }
 }
 
+@media (max-height: 500px) {
+  /* Celular en horizontal: cabecera y pie compactos para dejar altura útil al cuerpo */
+  .panel-cabecera { padding-block: 0.6rem 0.5rem; }
+  .panel-pie { padding-block: 0.55rem; }
+  .panel-cuerpo { padding-block: 0.75rem; }
+}
+
 @media (max-width: 639.98px) {
   .panel-lateral {
     top: auto;
     width: 100%;
+    padding-top: 0;
     max-height: 92vh;
-    max-height: 92dvh;
+    max-height: min(92dvh, calc(100dvh - var(--safe-top)));
     border-radius: var(--radio-lg) var(--radio-lg) 0 0;
     animation-name: slideUp;
   }

@@ -99,6 +99,11 @@ export class Comandas implements OnInit {
     this.carrito().reduce((acc, item) => acc + item.cantidad * item.producto.precioVenta, 0)
   );
 
+  /** En celular y tablet el ticket queda debajo del catálogo: desplaza directo hasta él. */
+  irAlTicket(): void {
+    document.getElementById('ticket-comanda')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
   ngOnInit(): void {
     this.cargarCatalogos();
 
