@@ -93,6 +93,8 @@ export class App implements OnInit, OnDestroy {
         return '👔';
       case 'ROLE_BARTENDER':
         return '🍸';
+      case 'ROLE_HOST':
+        return '🚪';
       case 'ROLE_CAJERO':
         return '💳';
       default:

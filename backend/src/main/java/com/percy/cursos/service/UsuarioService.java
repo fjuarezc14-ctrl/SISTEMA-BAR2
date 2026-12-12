@@ -59,7 +59,10 @@ public class UsuarioService {
     }
 
     // El rol debe existir en el catálogo de roles (si no, hasRole(...) nunca coincidiría y el empleado quedaría sin acceso)
-    private void validarRol(String rol) {
+    private void validarRol(String rol, String actual) {
+        if ("ROLE_CAJERO".equals(rol) && !rol.equals(actual)) {
+            throw new BadRequestException("Cajero solo está disponible para cuentas históricas");
+        }
         if (rol == null || !rol.startsWith("ROLE_") || !rolRepository.existsByNombre(rol)) {
             throw new BadRequestException("El rol '" + rol + "' no existe en el catálogo de roles");
         }
@@ -84,7 +87,7 @@ public class UsuarioService {
         if (usuarioRepository.existsByUsername(dto.getUsername())) {
             throw new ConflictException("El nombre de usuario '" + dto.getUsername() + "' ya está en uso");
         }
-        validarRol(dto.getRol());
+        validarRol(dto.getRol(), null);
         // Sin contraseña por defecto: cada empleado debe tener una propia
         validarPassword(dto.getPassword());
         String pinLimpio = limpiarPin(dto.getPin());
@@ -109,7 +112,7 @@ public class UsuarioService {
         if (!usuario.getUsername().equals(dto.getUsername()) && usuarioRepository.existsByUsername(dto.getUsername())) {
             throw new ConflictException("El nombre de usuario '" + dto.getUsername() + "' ya está en uso");
         }
-        validarRol(dto.getRol());
+        validarRol(dto.getRol(), usuario.getRol());
         String pinNuevo = limpiarPin(dto.getPin());
         if (pinNuevo != null && !pins.digest(pinNuevo).equals(usuario.getPinDigest()) && usuarioRepository.existsByPinDigest(pins.digest(pinNuevo))) {
             throw new ConflictException("El PIN ya está asignado a otro empleado");

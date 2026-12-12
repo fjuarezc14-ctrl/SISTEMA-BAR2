@@ -126,6 +126,12 @@ public class GlobalExceptionHandler {
 	}
 
 	// 409 por duplicado detectado en el Service/Controller
+    @ExceptionHandler(TableUnavailableException.class)
+    public ResponseEntity<ApiError> handleTableUnavailable(TableUnavailableException ex) {
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(new ApiError(409, "TABLE_UNAVAILABLE", ex.getMessage()));
+    }
+
 	@ExceptionHandler(ConflictException.class)
 	public ResponseEntity<ApiError> handleDuplicate(ConflictException ex) {
 		ApiError error = new ApiError(HttpStatus.CONFLICT.value(), "Conflict", ex.getMessage());

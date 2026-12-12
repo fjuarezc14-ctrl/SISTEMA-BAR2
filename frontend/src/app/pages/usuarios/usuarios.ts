@@ -181,6 +181,12 @@ export class Usuarios implements OnInit {
   }
 
   // Abrir modal de edición
+  roleLabel(role: string): string {
+    if (role === 'ROLE_HOST') return 'Puerta / Recepción';
+    const name = role.replace(/^ROLE_/, '');
+    return name.charAt(0) + name.slice(1).toLowerCase();
+  }
+
   abrirModalEditar(u: Usuario): void {
     this.usuarioEditando.set(u);
     this.editNombre.set(u.nombreCompleto);

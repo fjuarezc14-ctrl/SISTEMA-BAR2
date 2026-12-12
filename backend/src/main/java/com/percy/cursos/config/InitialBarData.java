@@ -147,7 +147,7 @@ public class InitialBarData {
             addStaff("Lucía Quispe Castro", "mesero2", "mesero123", "2223", "ROLE_MESERO", adminPin);
             addStaff("Rodrigo Paredes León", "bartender1", "barra123", "3333", "ROLE_BARTENDER", adminPin);
             addStaff("Camila Rivas Mendoza", "host1", "host123", "5555", "ROLE_HOST", adminPin);
-            if (env.getProperty("app.seed.demo-cashier", Boolean.class, true)) {
+            if (env.getProperty("app.seed.demo-cashier", Boolean.class, false)) {
                 addStaff("Ana Vega Romero", "cajero1", "caja123", "4444", "ROLE_CAJERO", adminPin);
             }
         }

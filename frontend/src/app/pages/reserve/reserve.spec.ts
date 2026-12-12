@@ -1,7 +1,8 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { Subject } from 'rxjs';
-import { PublicReservationAvailability } from '../../models/reservation-door.model';
+import { vi } from 'vitest';
+import { PublicReservationAvailability, ReservationResponse } from '../../models/reservation-door.model';
 import { ReservationDoorService } from '../../services/reservation-door.service';
 import { Reserve } from './reserve';
 
@@ -22,12 +23,39 @@ const basePolicy = {
 describe('Reservas públicas', () => {
   const requests: Subject<PublicReservationAvailability>[] = [];
   let page: Reserve;
+  let creation: Subject<ReservationResponse>;
+  const pass: ReservationResponse = {
+    id: 42, reservationCode: 'RES-ABC123', qrToken: 'test-qr', contactName: 'Ana',
+    contactPhone: '900000001', reservationDateTime: '2027-01-01T21:30:00', partySize: 2,
+    mesaId: 1, tableNumber: 'M01', zonePreference: 'Salón', notes: null, status: 'CONFIRMED',
+    graceMinutes: 90, checkedInCount: 0, createdAt: '2026-12-11T21:00:00', guests: [],
+  };
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+    sessionStorage.clear();
+  });
+
+  function submitBooking() {
+    vi.useFakeTimers();
+    vi.spyOn(page, 'generateQr').mockResolvedValue();
+    page.ngOnInit();
+    page.contactName.set('Ana');
+    page.contactPhone.set(pass.contactPhone);
+    page.completeListLater.set(true);
+    page.step.set(3);
+    vi.advanceTimersByTime(299000);
+    page.submit();
+  }
+
   beforeEach(() => {
+    creation = new Subject<ReservationResponse>();
     requests.length = 0;
     TestBed.configureTestingModule({
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
         { provide: ReservationDoorService, useValue: {
+          createPublicReservation: () => creation,
           getAvailability: () => {
             const result = new Subject<PublicReservationAvailability>();
             requests.push(result);
@@ -37,6 +65,63 @@ describe('Reservas públicas', () => {
       ],
     });
     page = TestBed.createComponent(Reserve).componentInstance;
+  });
+
+  it('mantiene el vencimiento al recargar y borra el borrador', () => {
+    vi.useFakeTimers();
+    page.ngOnInit();
+    expect(page.timeLabel()).toBe('05:00');
+    vi.advanceTimersByTime(299000);
+    page.ngOnDestroy();
+    const reloaded = TestBed.createComponent(Reserve).componentInstance;
+    reloaded.ngOnInit();
+    reloaded.contactName.set('Ana');
+    expect(reloaded.timeLabel()).toBe('00:01');
+    vi.advanceTimersByTime(1000);
+    expect(reloaded.expired()).toBeTruthy();
+    expect(reloaded.contactName()).toBe('');
+    reloaded.newReservation();
+    expect(reloaded.timeLabel()).toBe('05:00');
+  });
+
+  it('espera al servidor y concede cinco minutos independientes para el pase', () => {
+    submitBooking();
+    vi.advanceTimersByTime(3000);
+    expect(page.expired()).toBeNull();
+    creation.next(pass);
+    expect(page.timeLabel()).toBe('05:00');
+    page.passImage.set('data:image/png;base64,abc');
+    vi.advanceTimersByTime(300000);
+    expect(page.createdPass()).toBeNull();
+    expect(page.passImage()).toBeNull();
+    expect(page.lookupCode()).toBe(pass.reservationCode);
+    expect(page.recoveryUrl()).toBeNull();
+    page.policy.set({ ...basePolicy, whatsappContactPhone: '51999888777' });
+    expect(page.recoveryUrl()).toMatch(/^https:\/\/wa\.me\/51999888777.*RES-ABC123/);
+    expect(page.recoveryUrl()).not.toContain(pass.qrToken);
+    expect(JSON.stringify(sessionStorage)).not.toContain(pass.qrToken);
+  });
+
+  it('descarga el archivo del pase y detiene el reloj', () => {
+    submitBooking();
+    creation.next(pass);
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    page.passImage.set('data:image/png;base64,abc');
+    page.downloadPass();
+    expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('JaranaBar-Pase-RES-ABC123.png');
+    vi.advanceTimersByTime(301000);
+    expect(page.createdPass()).toEqual(pass);
+    expect(page.seconds()).toBe(0);
+  });
+
+  it('vuelve a la zona con el tiempo y el contacto originales al perder la mesa', () => {
+    submitBooking();
+    creation.error({status: 409, error: {error: 'TABLE_UNAVAILABLE', message: 'Sin mesas'}});
+    expect(page.step()).toBe(1);
+    expect(page.contactName()).toBe('Ana');
+    expect(page.timeLabel()).toBe('00:01');
+    expect(page.errorMsg()).toBe('Sin mesas');
+    expect(requests.length).toBe(2);
   });
 
   it('ignora respuestas antiguas y limpia la mesa si la nueva consulta falla', () => {

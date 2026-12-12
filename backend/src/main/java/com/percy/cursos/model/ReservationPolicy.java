@@ -113,6 +113,17 @@ public class ReservationPolicy {
         this.arrivalCutoffTime = arrivalCutoffTime;
     }
 
+    @Column(name = "whatsapp_contact_phone", length = 15)
+    private String whatsappContactPhone;
+
+    public String getWhatsappContactPhone() {
+        return whatsappContactPhone;
+    }
+
+    public void setWhatsappContactPhone(String phone) {
+        whatsappContactPhone = phone == null || phone.isBlank() ? null : phone;
+    }
+
     public String getNoShowPolicyText() {
         return (noShowPolicyText == null || noShowPolicyText.isBlank())
                 ? "Si no llegan hasta la hora límite, la mesa será liberada para otro cliente."

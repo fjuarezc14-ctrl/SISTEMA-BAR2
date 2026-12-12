@@ -11,6 +11,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.UUID;
+import java.util.List;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -101,6 +105,34 @@ class ReservationsAndDoorIntegrationTest {
                     .header("Authorization", "Bearer " + adminToken)
                     .contentType(MediaType.APPLICATION_JSON)
                     .content("{\"shiftId\":" + shiftId + ",\"conteoEfectivoCiego\":0,\"forzarCierre\":true}"));
+        }
+    }
+
+    @Test
+    void concurrentRequestsForLastTable() throws Exception {
+        String zone = "Race-" + UUID.randomUUID().toString().substring(0, 8);
+        Mesa table = new Mesa(zone, 4, "LIBRE");
+        table.setZoneName(zone);
+        mesaRepository.save(table);
+        LocalDateTime time = LocalDate.now().plusDays(3).atTime(21, 30);
+        CyclicBarrier start = new CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var requests = List.of("91", "92").stream().map(prefix -> pool.submit(() -> {
+                String phone = prefix + String.format("%07d", Math.floorMod(zone.hashCode(), 10000000));
+                String body = """
+                        {"contactName":"Ana","contactPhone":"%s","reservationDateTime":"%s",
+                        "partySize":2,"zonePreference":"%s","guests":[{"guestName":"Ana","isHost":true}]}
+                        """.formatted(phone, time, zone);
+                start.await(10, TimeUnit.SECONDS);
+                return mvc.perform(post("/api/v1/public/reservations")
+                        .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse();
+            })).toList();
+            var first = requests.get(0).get(20, TimeUnit.SECONDS);
+            var second = requests.get(1).get(20, TimeUnit.SECONDS);
+            assertEquals(List.of(201, 409), List.of(first.getStatus(), second.getStatus()).stream().sorted().toList());
+            var loser = first.getStatus() == 409 ? first : second;
+            assertEquals("TABLE_UNAVAILABLE", mapper.readTree(loser.getContentAsString()).path("error").asText());
+            assertEquals(1, reservationRepository.findOverlappingForTable(table.getId(), time, time).size());
         }
     }
 
@@ -709,6 +741,7 @@ class ReservationsAndDoorIntegrationTest {
                   "openDays": ["FRIDAY", "SATURDAY"],
                   "openingTime": "21:30",
                   "arrivalCutoffTime": "23:00",
+                  "whatsappContactPhone": "51999888777",
                   "noShowPolicyText": "Tienen hasta las 23:00 para llegar o se libera la mesa."
                 }
                 """;
@@ -718,6 +751,7 @@ class ReservationsAndDoorIntegrationTest {
                         .content(policyPayload))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.openingTime").value("21:30"))
+                .andExpect(jsonPath("$.whatsappContactPhone").value("51999888777"))
                 .andExpect(jsonPath("$.arrivalCutoffTime").value("23:00"));
 
         Mesa mesa = mesaRepository.save(new Mesa("VIP-HOR-" + UUID.randomUUID().toString().substring(0, 4), 4, "LIBRE"));

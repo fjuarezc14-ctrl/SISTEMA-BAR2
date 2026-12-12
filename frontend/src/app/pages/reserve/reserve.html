@@ -1,4 +1,4 @@
-<div class="reserve-page">
+<div class="reserve-page" id="reservation-top">
   <header class="reserve-header">
     <div class="brand">
       <img src="logo.svg" alt="JaranaBar" width="42" height="42" />
@@ -8,7 +8,7 @@
       </div>
     </div>
     <div class="header-actions">
-      @if (!createdPass()) {
+      @if (!createdPass() && !restoring() && !sending()) {
         <button type="button" class="btn-secundario btn-nav-lookup" (click)="showLookup.set(!showLookup())">
           {{ showLookup() ? '✕ Cerrar' : '🔍 Ver mi reserva' }}
         </button>
@@ -41,77 +41,74 @@
     </section>
   }
 
-  @if (createdPass(); as pass) {
-    <section class="pass-card">
-      @if (pass.status === 'PENDING_APPROVAL') {
-        <span class="pass-badge pass-badge-pending">⏳ Solicitud Recibida · Por Confirmar</span>
-      } @else if (pass.status === 'CANCELLED') {
-        <span class="pass-badge pass-badge-cancelled">✕ Reserva Cancelada</span>
-      } @else {
-        <span class="pass-badge">✓ Reserva Confirmada</span>
-      }
+  @if (seconds() && !sending()) {
+    <div class="booking-clock" [class.urgent]="seconds() <= 60">
+      <span>{{ createdPass() ? 'Tiempo para descargar' : 'Tiempo para reservar' }}</span>
+      <strong role="timer">{{ timeLabel() }}</strong>
+    </div>
+  }
 
-      <div class="pass-code-wrap">
-        <small>Código de pase</small>
-        <h2>{{ pass.reservationCode }}</h2>
-      </div>
-
-      <!-- Resumen principal con fecha, apertura y hora límite configuradas por el dueño -->
-      <div class="pass-schedule-box">
-        <p class="pass-schedule-main">
-          🎉 Tu reserva fue hecha para el <strong>{{ formatLongDateEs(pass.reservationDateTime) }}</strong>.
-        </p>
-        <p class="pass-schedule-hours">
-          🕘 Abrimos a las <strong>{{ formatTime12h(pass.openingTime || '21:30') }}</strong> y tienen hasta las
-          <strong>{{ formatTime12h(pass.arrivalCutoffTime || '23:00') }}</strong> para llegar.
-        </p>
-        <p class="pass-schedule-warning">
-          ⚠️ {{ pass.noShowPolicyText || 'Si no llegan hasta la hora límite, la mesa será liberada para otro cliente.' }}
-        </p>
-      </div>
-
-      <div class="pass-meta-grid">
-        <div class="pass-meta-item">
-          <span>Personas</span>
-          <strong>{{ pass.partySize }} persona(s)</strong>
-        </div>
-        <div class="pass-meta-item">
-          <span>Zona / Mesa</span>
-          <strong>{{ pass.zonePreference || 'Salón' }}@if (pass.tableNumber) { · {{ pass.tableNumber }} }</strong>
-        </div>
-        @if (pass.occasion) {
-          <div class="pass-meta-item">
-            <span>Motivo</span>
-            <strong>{{ pass.occasion }}</strong>
-          </div>
+  @if (restoring() || sending()) {
+    <p role="status">{{ sending() ? 'Estamos verificando tu reserva…' : 'Abriendo tu pase…' }}</p>
+  } @else if (expired(); as end) {
+    <section class="pass-card" role="status">
+      @if (end.code) {
+        <h2>{{ end.code }}</h2>
+        <p>{{ end.pending ? 'Tu solicitud sigue pendiente de aprobación.' : 'Tu reserva sigue confirmada.' }}
+          Si necesitas el pase, escríbenos o consulta con tu código y teléfono</p>
+        @if (recoveryUrl(); as url) {
+          <a class="btn-primario" [href]="url" target="_blank" rel="noopener noreferrer">Recuperar por WhatsApp</a>
+        } @else {
+          <button class="btn-secundario" (click)="copyCode()">Copiar código</button>
+          @if (copiedNotice()) { <small>{{ copiedNotice() }}</small> }
         }
-        <div class="pass-meta-item">
-          <span>Reserva / Consumo</span>
-          @if (pass.minConsumption && pass.minConsumption > 0) {
-            <strong>Consumo mín. S/ {{ pass.minConsumption | number:'1.2-2' }}</strong>
-          } @else {
-            <strong>Sin costo (solo consumo)</strong>
-          }
+        @if (!showLookup()) {
+          <button class="btn-secundario" (click)="showLookup.set(true); scrollTo('reservation-top')">Consultar con código y teléfono</button>
+        }
+      } @else {
+        <h2>Se acabó el tiempo para reservar</h2>
+      }
+      <button [class]="end.code ? 'btn-secundario' : 'btn-primario'" (click)="newReservation()">
+        {{ end.code ? 'Hacer otra reserva' : 'Volver a empezar' }}
+      </button>
+    </section>
+  } @else if (showLookup()) {
+    <button class="btn-secundario" (click)="showLookup.set(false)">Volver al formulario</button>
+  } @else if (createdPass(); as pass) {
+    <section class="pass-card">
+      @if (activePass()) {
+        <div class="ticket-layout">
+          <div class="ticket-preview">
+            @if (passImage(); as image) {
+              <img [src]="image" [alt]="'Pase JaranaBar ' + pass.reservationCode + ' · ' + formatLongDateEs(pass.reservationDateTime) + ' · ' + tableLabel(pass)" />
+            } @else if (qrError()) {
+              <p>Presenta el código {{ pass.reservationCode }} en puerta.</p>
+              <button class="btn-secundario" (click)="generateQr(pass.qrToken)">Reintentar generar pase</button>
+            } @else {
+              <p role="status">Preparando tu pase…</p>
+            }
+          </div>
+          <div class="ticket-tools">
+            <h2>{{ pass.status === 'PENDING_APPROVAL' ? 'Por confirmar' : 'Reserva confirmada' }}</h2>
+            <strong>{{ pass.reservationCode }}</strong>
+            <button class="btn-primario" [disabled]="!passImage()" (click)="downloadPass()">Descargar mi pase</button>
+            <div class="pass-actions">
+              <a class="btn-secundario" [href]="whatsAppShareUrl()" target="_blank" rel="noopener noreferrer">WhatsApp</a>
+              <button class="btn-secundario" (click)="copyWhatsAppSummary()">Copiar resumen</button>
+              <button class="btn-secundario" (click)="downloadCalendarEvent()">Calendario</button>
+              <button class="btn-secundario" (click)="printPass()">Imprimir</button>
+            </div>
+            @if (copiedNotice()) { <small role="status">{{ copiedNotice() }}</small> }
+            @if (pass.coverPricePerPerson) { <p>Entrada desde S/ {{ pass.coverPricePerPerson | number:'1.2-2' }} por persona.</p> }
+            @if (pass.entryRulesText) { <small>{{ pass.entryRulesText }}</small> }
+            @if (pass.dressCodeText) { <small>{{ pass.dressCodeText }}</small> }
+          </div>
         </div>
-      </div>
-
-      @if (pass.status === 'PENDING_APPROVAL' && !pass.tableNumber) {
-        <p class="guests-hint">El local confirmará tus mesas y aforo a la brevedad.</p>
+      } @else {
+        <h2>{{ pass.status === 'COMPLETED_CHECKIN' ? 'Ingreso completado' : pass.status === 'NO_SHOW' ? 'Reserva vencida' : 'Reserva cancelada' }}</h2>
+        <strong>{{ pass.reservationCode }}</strong>
       }
-      @if (pass.coverPricePerPerson && pass.coverPricePerPerson > 0) {
-        <p class="guests-hint">🎫 <strong>Evento en fecha:</strong> Entrada desde S/ {{ pass.coverPricePerPerson | number:'1.2-2' }} por persona.</p>
-      }
-
-      @if (passQrDataUrl(); as qrSrc) {
-        <div class="pass-qr-frame">
-          <img [src]="qrSrc" alt="QR de Reserva" class="pass-qr" />
-          <small>Presenta este QR en puerta</small>
-        </div>
-      }
-      @if (qrError()) {
-        <p role="status">No se pudo dibujar el QR. En puerta puedes presentar el código de reserva que aparece arriba.</p>
-      }
-
+      @if (errorMsg()) { <p role="alert">{{ errorMsg() }}</p> }
       <div class="pass-guests">
         <div class="pass-guests-head">
           <strong>Lista de Asistentes ({{ pass.guests.length }} / {{ pass.partySize }})</strong>
@@ -133,7 +130,7 @@
             }
           </div>
           <div style="display:flex;gap:8px;margin-top:10px;">
-            <button type="button" class="btn-primario" [disabled]="submitting()" (click)="saveUpdatedGuests()">Guardar lista</button>
+            <button type="button" class="btn-secundario" [disabled]="submitting()" (click)="saveUpdatedGuests()">Guardar lista</button>
             <button type="button" class="btn-secundario" (click)="editingPassGuests.set(false)">Cancelar</button>
           </div>
         } @else {
@@ -145,29 +142,7 @@
         }
       </div>
 
-      <div class="pass-rules-box">
-        @if (pass.dressCodeText) {
-          <p><strong>👔 Vestimenta:</strong> {{ pass.dressCodeText }}</p>
-        }
-        @if (pass.entryRulesText) {
-          <p><strong>🪪 Ingreso:</strong> {{ pass.entryRulesText }}</p>
-        }
-      </div>
-
-      @if (copiedNotice()) {
-        <p role="status" class="copied-toast">{{ copiedNotice() }}</p>
-      }
-
-      <div class="pass-actions">
-        <a class="btn-primario" [href]="whatsAppShareUrl()" target="_blank" rel="noopener">📲 Enviar por WhatsApp</a>
-        <button type="button" class="btn-secundario" (click)="copyWhatsAppSummary()">📋 Copiar resumen</button>
-        <button type="button" class="btn-secundario" (click)="downloadCalendarEvent()">📅 Agregar al calendario</button>
-        @if (passQrDataUrl(); as source) {
-          <a class="btn-secundario" [href]="source" [download]="pass.reservationCode + '.png'">⬇ Descargar QR</a>
-        }
-        <button type="button" class="btn-secundario" (click)="printPass()">🖨 Imprimir / PDF</button>
-        <button type="button" class="btn-secundario" (click)="newReservation()">Hacer otra reserva</button>
-      </div>
+      <button type="button" class="btn-secundario" (click)="newReservation()">Hacer otra reserva</button>
 
       @if (pass.status === 'CONFIRMED' || pass.status === 'PENDING_APPROVAL') {
         <div class="pass-cancel-wrap">
@@ -190,30 +165,20 @@
       }
     </section>
   } @else {
-    <!-- Hero editorial con horario del local y reglas claras -->
-    <section class="hero-card">
-      <div class="hero-copy">
-        <span class="hero-pill">
-          🌙 {{ openDaysSummary() }} · Desde {{ formatTime12h(policy()?.openingTime || '21:30') }}
-        </span>
-        <h2>Reserva tu mesa en segundos</h2>
-        <p>{{ policy()?.defaultPricingNotice || 'Reserva sin costo · Solo el consumo que realicen' }}</p>
-      </div>
-      <div class="hero-highlights">
+    @if (step() === 1) {
+      <section class="booking-intro">
         <div>
-          <strong>⏰ Llegada límite</strong>
-          <span>Hasta {{ formatTime12h(policy()?.arrivalCutoffTime || '23:00') }}</span>
+          <strong>{{ openDaysSummary() }}</strong>
+          <span>Apertura {{ formatTime12h(policy()?.openingTime || '21:30') }} · Llegada hasta {{ formatTime12h(policy()?.arrivalCutoffTime || '23:00') }}</span>
         </div>
-        <div>
-          <strong>🪪 Ingreso</strong>
-          <span>{{ policy()?.entryRulesText || 'DNI físico obligatorio (+18)' }}</span>
-        </div>
-        <div>
-          <strong>👔 Vestimenta</strong>
-          <span>{{ policy()?.dressCodeText || 'Sport elegante' }}</span>
-        </div>
-      </div>
-    </section>
+        <small>{{ policy()?.defaultPricingNotice || 'Reserva sin costo · Solo consumo' }}</small>
+        <details>
+          <summary>Condiciones de ingreso y vestimenta</summary>
+          <p>{{ policy()?.entryRulesText }} · {{ policy()?.dressCodeText }}</p>
+          <p>{{ policy()?.noShowPolicyText }}</p>
+        </details>
+      </section>
+    }
 
     <!-- Formulario por pasos -->
     <section id="reserve-form" class="reserve-form-card">
@@ -234,7 +199,6 @@
       <div class="form-head">
         <div>
           <h3>{{ step() === 1 ? 'Elige tu noche y zona' : step() === 2 ? 'Responsable y motivo' : 'Lista de invitados' }}</h3>
-          <p>Completa tu reserva en menos de 1 minuto y obtén tu pase QR</p>
         </div>
       </div>
 
@@ -243,9 +207,6 @@
         <div class="day-picker-section">
           <div class="day-picker-head">
             <span class="zone-label">1. ¿Qué día nos visitas? *</span>
-            <small class="schedule-chip">
-              🕘 Apertura {{ formatTime12h(policy()?.openingTime || '21:30') }} · ⏰ Límite {{ formatTime12h(policy()?.arrivalCutoffTime || '23:00') }}
-            </small>
           </div>
 
           <div class="day-grid">
@@ -260,15 +221,10 @@
                 }
                 <span class="day-name">{{ d.dayName }}</span>
                 <strong class="day-num">{{ d.dayNumber }} {{ d.monthShort }}</strong>
-                <small class="day-hour">Desde {{ formatTime12h(policy()?.openingTime || '21:30') }}</small>
               </button>
             }
           </div>
 
-          <div class="schedule-banner">
-            <span>🕘 Abrimos a las <strong>{{ formatTime12h(policy()?.openingTime || '21:30') }}</strong> y tienen hasta las <strong>{{ formatTime12h(policy()?.arrivalCutoffTime || '23:00') }}</strong> para llegar.</span>
-            <small>{{ policy()?.noShowPolicyText || 'Si no llegan hasta la hora límite, la mesa será liberada para otro cliente.' }}</small>
-          </div>
         </div>
 
         <!-- Cantidad de personas -->
@@ -342,7 +298,6 @@
 
         <div class="booking-summary-bar">
           <span>📅 <strong>{{ selectedDateLabel() }}</strong></span>
-          <span>🕘 {{ formatTime12h(policy()?.openingTime || '21:30') }}</span>
           <span>👥 {{ partySize() }} pers.</span>
           <span>📍 {{ zonePreference() }}</span>
         </div>

@@ -110,6 +110,7 @@ class InitialBarDataTest {
 
     @Test
     void emptyDatabaseGetsAnOperableDemoWithoutDuplicatingPurchasedStock() {
+        env.setProperty("app.seed.demo-cashier", "true");
         LocalDateTime now = LocalDateTime.of(2026, 12, 5, 23, 48);
         seed.seed(now);
 
@@ -168,7 +169,6 @@ class InitialBarDataTest {
     void respectsConfiguredAdminPinAndOptionalCashier() {
         env.setProperty("app.seed.admin-password", "personalizada");
         env.setProperty("app.seed.admin-pin", "2222");
-        env.setProperty("app.seed.demo-cashier", "false");
         seed.seed(LocalDateTime.of(2026, 12, 5, 12, 0));
 
         var staff = ArgumentCaptor.forClass(Usuario.class);

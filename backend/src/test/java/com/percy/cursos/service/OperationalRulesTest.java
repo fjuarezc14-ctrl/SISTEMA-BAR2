@@ -7,6 +7,8 @@ import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import com.percy.cursos.dto.*;
+import com.percy.cursos.exception.BadRequestException;
+import com.percy.cursos.exception.TableUnavailableException;
 import com.percy.cursos.exception.ConflictException;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.*;
@@ -20,6 +22,62 @@ class OperationalRulesTest {
         user.setId(id);
         user.setRol(role);
         return user;
+    }
+
+    @Test
+    void cashierCanBeRetainedButOnlyHostCanBeNewlyAssignedForReception() {
+        var users = mock(UsuarioRepository.class);
+        var roles = mock(RolRepository.class);
+        var service = new UsuarioService(users, roles, null, null);
+        var employee = user(1, "ROLE_CAJERO");
+        employee.setUsername("historico");
+        when(users.findById(1)).thenReturn(Optional.of(employee));
+        when(roles.existsByNombre(anyString())).thenReturn(true);
+        var dto = new UsuarioDTO();
+        dto.setUsername("historico");
+        dto.setRol("ROLE_CAJERO");
+        dto.setPassword("password");
+        assertThrows(BadRequestException.class, () -> service.crear(dto));
+        dto.setPassword(null);
+        service.actualizar(1, dto);
+        assertEquals("ROLE_CAJERO", employee.getRol());
+        dto.setRol("ROLE_HOST");
+        service.actualizar(1, dto);
+        assertEquals("ROLE_HOST", employee.getRol());
+        dto.setRol("ROLE_CAJERO");
+        assertThrows(BadRequestException.class, () -> service.actualizar(1, dto));
+    }
+
+    @Test
+    void automaticBookingLocksOnlyRequestedZoneInIdOrderThenChecksOccupancy() {
+        var tables = mock(MesaRepository.class);
+        var bookings = mock(ReservationRepository.class);
+        var service = new ReservationService(bookings, tables, null, mock(BarEventRepository.class),
+                mock(ReservationZoneRepository.class), mock(ReservationPolicyRepository.class),
+                mock(ReservationDateBlockRepository.class), null, null);
+        var first = new Mesa("Z", 2, "LIBRE");
+        first.setId(1);
+        first.setZoneName("Terraza");
+        var second = new Mesa("A", 3, "LIBRE");
+        second.setId(2);
+        second.setZoneName("Terraza");
+        var other = new Mesa("B", 8, "LIBRE");
+        other.setId(3);
+        when(tables.findAllByOrderByNumeroMesaAsc()).thenReturn(List.of(second, other, first));
+        var taken = new Reservation();
+        taken.setAssignedTables(List.of(first, second));
+        var time = java.time.LocalDate.now().plusDays(1).atTime(21, 30);
+        when(bookings.findActiveTableReservationsBetween(time.minusMinutes(120), time.plusMinutes(120)))
+                .thenReturn(List.of(taken));
+        var request = new PublicReservationRequest("Ana", "900000001", time, 2, null, null, "Terraza",
+                null, null, List.of(new PublicReservationRequest.GuestInput("Ana", null, true)));
+        assertThrows(TableUnavailableException.class, () -> service.createDoorReservation(request, user(4, "ROLE_HOST")));
+        var order = inOrder(tables, bookings);
+        order.verify(tables).lockForReservation(1);
+        order.verify(tables).lockForReservation(2);
+        order.verify(bookings).findActiveTableReservationsBetween(time.minusMinutes(120), time.plusMinutes(120));
+        verify(tables, never()).lockForReservation(3);
+        verify(bookings, never()).save(any());
     }
 
     @Test

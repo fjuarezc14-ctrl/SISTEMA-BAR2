@@ -84,3 +84,5 @@
   .usuarios-cabecera, .usuarios-acciones, .pestanas-usuarios { flex-wrap: wrap; }
   .buscador-compacto { width: 100%; min-width: 0; }
 }
+
+.badge-host { color: var(--texto-principal); background: var(--bg-destacado); border: 1px solid var(--color-borde); }

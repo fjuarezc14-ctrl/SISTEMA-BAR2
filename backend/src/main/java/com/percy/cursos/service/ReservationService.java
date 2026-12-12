@@ -23,6 +23,7 @@ import com.percy.cursos.dto.PublicReservationRequest;
 import com.percy.cursos.dto.ReservationResponse;
 import com.percy.cursos.exception.BadRequestException;
 import com.percy.cursos.exception.ConflictException;
+import com.percy.cursos.exception.TableUnavailableException;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.BarEvent;
 import com.percy.cursos.model.BarEventStatus;
@@ -133,7 +134,8 @@ public class ReservationService {
                 policy.getOpenDaysList(),
                 policy.getOpeningTime(),
                 policy.getArrivalCutoffTime(),
-                policy.getNoShowPolicyText());
+                policy.getNoShowPolicyText(),
+                policy.getWhatsappContactPhone());
 
         boolean closedBySchedule = !policy.getOpenDaysList().contains(targetDate.getDayOfWeek().name());
         boolean isBlocked = fullBlock != null || closedBySchedule;
@@ -250,8 +252,7 @@ public class ReservationService {
         } else {
             assignedTables = findBestTableCombination(req.partySize(), zonePref, from, to);
             if (assignedTables.isEmpty() && !requiresApproval) {
-                throw new ConflictException("No hay mesas disponibles para " + req.partySize()
-                        + " personas en ese horario. Prueba otro horario o zona.");
+                throw new TableUnavailableException();
             }
         }
 
@@ -533,7 +534,7 @@ public class ReservationService {
 
         // Al llegar el primer integrante del grupo, se ocupan todas las mesas asignadas
         if (wasFirstCheckIn) {
-            for (Mesa mesa : reservation.getEffectiveTables()) {
+            for (Mesa mesa : reservation.getEffectiveTables().stream().sorted(Comparator.comparing(Mesa::getId)).toList()) {
                 mesaRepository.lockForReservation(mesa.getId());
                 if (!"LIBRE".equalsIgnoreCase(mesa.getEstado())
                         || tableSessionRepository.findCurrentByMesaId(mesa.getId()).isPresent()) {
@@ -710,15 +711,14 @@ public class ReservationService {
             Integer excludeReservationId) {
         List<Mesa> result = new ArrayList<>();
         int totalMaxCapacity = 0;
-        for (Integer id : mesaIds) {
+        for (Integer id : mesaIds.stream().distinct().sorted().toList()) {
             mesaRepository.lockForReservation(id);
             Mesa mesa = mesaRepository.findById(id)
                     .orElseThrow(() -> new ResourceNotFoundException("Mesa no encontrada con ID: " + id));
             boolean overlap = reservationRepository.findOverlappingForTable(mesa.getId(), from, to).stream()
                     .anyMatch(other -> excludeReservationId == null || !other.getId().equals(excludeReservationId));
             if (overlap) {
-                throw new ConflictException("La " + mesa.getNumeroMesa()
-                        + " ya tiene una reserva confirmada cerca de ese horario");
+                throw new TableUnavailableException();
             }
             totalMaxCapacity += mesa.getCapacidadMaximaEfectiva();
             result.add(mesa);
@@ -735,21 +735,17 @@ public class ReservationService {
             String zonePreference,
             LocalDateTime from,
             LocalDateTime to) {
-        Set<Integer> reservedIds = collectReservedTableIds(from, to, null);
-        List<Mesa> freeTables = mesaRepository.findAllByOrderByNumeroMesaAsc().stream()
+        // Bloquear siempre en el mismo orden antes de elegir por aforo.
+        List<Mesa> candidates = mesaRepository.findAllByOrderByNumeroMesaAsc().stream()
                 .filter(Mesa::isReservable)
+                .filter(m -> zonePreference == null || zonePreference.isBlank()
+                        || zonePreference.equalsIgnoreCase(resolveTableZoneName(m)))
+                .toList();
+        candidates.stream().map(Mesa::getId).distinct().sorted().forEach(mesaRepository::lockForReservation);
+        Set<Integer> reservedIds = collectReservedTableIds(from, to, null);
+        List<Mesa> zoneTables = candidates.stream()
                 .filter(m -> !reservedIds.contains(m.getId()))
                 .toList();
-
-        List<Mesa> zoneTables = freeTables;
-        if (zonePreference != null && !zonePreference.isBlank()) {
-            List<Mesa> filtered = freeTables.stream()
-                    .filter(m -> zonePreference.equalsIgnoreCase(resolveTableZoneName(m)))
-                    .toList();
-            if (!filtered.isEmpty()) {
-                zoneTables = filtered;
-            }
-        }
 
         // 1. Intentar una sola mesa con aforo suficiente
         Mesa single = zoneTables.stream()
@@ -757,10 +753,7 @@ public class ReservationService {
                 .min(Comparator.comparingInt(Mesa::getCapacidadMaximaEfectiva))
                 .orElse(null);
         if (single != null) {
-            mesaRepository.lockForReservation(single.getId());
-            if (reservationRepository.findOverlappingForTable(single.getId(), from, to).isEmpty()) {
-                return List.of(single);
-            }
+            return List.of(single);
         }
 
         // 2. Combinar mesas de la misma zona de mayor a menor aforo hasta cubrir partySize
@@ -770,13 +763,10 @@ public class ReservationService {
         List<Mesa> combo = new ArrayList<>();
         int accumulated = 0;
         for (Mesa candidate : sortedDesc) {
-            mesaRepository.lockForReservation(candidate.getId());
-            if (reservationRepository.findOverlappingForTable(candidate.getId(), from, to).isEmpty()) {
-                combo.add(candidate);
-                accumulated += candidate.getCapacidadMaximaEfectiva();
-                if (accumulated >= partySize) {
-                    return combo;
-                }
+            combo.add(candidate);
+            accumulated += candidate.getCapacidadMaximaEfectiva();
+            if (accumulated >= partySize) {
+                return combo;
             }
         }
         return List.of();

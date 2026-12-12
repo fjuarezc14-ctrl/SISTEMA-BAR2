@@ -262,6 +262,12 @@
             </label>
           </div>
           <label>
+            <span>WhatsApp de reservas (opcional)</span>
+            <input type="tel" inputmode="numeric" maxlength="15" placeholder="Código de país y número"
+              [ngModel]="p.whatsappContactPhone ?? ''" (ngModelChange)="patchPolicy({ whatsappContactPhone: $event || null })" />
+            <small>Contacto público para recuperar el pase. Usa solo dígitos, incluido el código de país.</small>
+          </label>
+          <label>
             <span>Aviso de liberación de mesa (si llegan después de la hora límite)</span>
             <input type="text" maxlength="250" [ngModel]="p.noShowPolicyText ?? ''" (ngModelChange)="patchPolicy({ noShowPolicyText: $event })"
               placeholder="Ej. Si no llegan hasta la hora límite, la mesa será liberada para otro cliente." />

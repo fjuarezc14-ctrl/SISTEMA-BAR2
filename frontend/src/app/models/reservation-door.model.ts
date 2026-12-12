@@ -25,6 +25,7 @@ export interface ReservationPolicySummary {
   openDays: string[];
   openingTime: string;
   arrivalCutoffTime: string;
+  whatsappContactPhone?: string | null;
   noShowPolicyText: string | null;
 }
 

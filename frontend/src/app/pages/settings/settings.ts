@@ -435,6 +435,10 @@ export class Settings implements OnInit, OnDestroy {
       this.notif.mostrar('Selecciona al menos un día de atención para la discoteca.');
       return;
     }
+    if (form.whatsappContactPhone && !/^[1-9][0-9]{7,14}$/.test(form.whatsappContactPhone)) {
+      this.notif.mostrar('Ingresa de 8 a 15 dígitos con código de país, sin espacios ni signo +.');
+      return;
+    }
     if (!form.openingTime || !form.arrivalCutoffTime) {
       this.notif.mostrar('Define la hora de apertura y la hora límite de llegada.');
       return;

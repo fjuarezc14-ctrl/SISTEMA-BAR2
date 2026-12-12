@@ -1,8 +1,10 @@
 import { EditableNumber } from '../../directives/editable-number';
 import { CommonModule } from '@angular/common';
-import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
+import { Component, computed, DestroyRef, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { renderPass, tableLabel } from './reservation-pass';
 import { Subscription } from 'rxjs';
 import { extraerErrorApi } from '../../models/api-error';
 import {
@@ -15,6 +17,17 @@ import {
 } from '../../models/reservation-door.model';
 import { ReservationDoorService } from '../../services/reservation-door.service';
 import { TemaService } from '../../services/tema.service';
+
+interface BookingSession {
+  deadline: number;
+  code?: string;
+  pending?: boolean;
+  token?: string;
+  downloaded?: boolean;
+}
+
+const SESSION_KEY = 'jaranabar.reservation';
+const FIVE_MINUTES = 300_000;
 
 export interface AvailableDateOption {
   isoDate: string;
@@ -152,7 +165,6 @@ export class Reserve implements OnInit, OnDestroy {
   });
 
   createdPass = signal<ReservationResponse | null>(null);
-  passQrDataUrl = signal<string | null>(null);
   editingPassGuests = signal<boolean>(false);
   confirmingCancel = signal<boolean>(false);
 
@@ -163,30 +175,122 @@ export class Reserve implements OnInit, OnDestroy {
   lookupLoading = signal<boolean>(false);
   lookupError = signal<string | null>(null);
 
+  readonly tableLabel = tableLabel;
+  readonly activePass = computed(() => ['CONFIRMED', 'PENDING_APPROVAL', 'PARTIAL_CHECKIN']
+    .includes(this.createdPass()?.status ?? ''));
+  private readonly destroyRef = inject(DestroyRef);
+  private clock?: ReturnType<typeof setInterval>;
+  private session: BookingSession = { deadline: 0 };
+  seconds = signal(0);
+  expired = signal<BookingSession | null>(null);
+  restoring = signal(false);
+  sending = signal(false);
+  passImage = signal<string | null>(null);
+  timeLabel = computed(() => {
+    const left = this.seconds();
+    return [Math.floor(left / 60), left % 60].map(n => String(n).padStart(2, '0')).join(':');
+  });
+  recoveryUrl = computed(() => {
+    const phone = this.policy()?.whatsappContactPhone;
+    const code = this.expired()?.code;
+    if (!phone || !code) return null;
+    return 'https://wa.me/' + phone + '?text=' + encodeURIComponent(
+      'Hola, necesito recuperar mi pase de reserva ' + code + '.'
+    );
+  });
+
   ngOnInit(): void {
-    const token = this.route.snapshot.queryParamMap.get('token');
+    this.loadAvailability();
+    const saved = sessionStorage.getItem(SESSION_KEY);
+    const previous: BookingSession | null = saved ? JSON.parse(saved) : null;
+    const link = this.route.snapshot.queryParamMap.get('token');
+    const token = link || previous?.token;
     if (token) {
-      this.loadPassByToken(token);
+      const resume = previous?.token === token ? previous : undefined;
+      if (resume && !resume.downloaded && resume.deadline <= Date.now()) {
+        this.expire(resume);
+        return;
+      }
+      this.restoring.set(true);
+      this.service.getPublicPass(token).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: pass => this.openPass(pass, resume),
+        error: () => {
+          this.restoring.set(false);
+          this.expire(resume ?? { deadline: 0 });
+          this.showLookup.set(true);
+          this.lookupError.set('No se pudo abrir el pase. Consulta con tu código y teléfono.');
+        },
+      });
       return;
     }
-    this.loadAvailability();
+    this.startClock(previous ?? { deadline: Date.now() + FIVE_MINUTES });
   }
 
-  private loadPassByToken(token: string): void {
-    this.service.getPublicPass(token).subscribe({
-      next: async (res) => {
-        this.createdPass.set(res);
-        this.guests.set(
-          res.guests.map((g) => ({
-            guestName: g.guestName,
-            documentNumber: g.documentNumber ?? '',
-            isHost: g.isHost,
-          }))
-        );
-        await this.generateQr(res.qrToken);
-      },
-      error: () => this.loadAvailability(),
+  private startClock(session: BookingSession): void {
+    clearInterval(this.clock);
+    this.session = session;
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+    this.seconds.set(0);
+    if (session.downloaded) return;
+    this.clock = setInterval(() => this.tick(), 1000);
+    this.tick();
+  }
+
+  private tick(): void {
+    const remaining = Math.max(0, Math.ceil((this.session.deadline - Date.now()) / 1000));
+    this.seconds.set(remaining);
+    if (!remaining && !this.sending()) this.expire(this.session);
+  }
+
+  private expire(session: BookingSession): void {
+    clearInterval(this.clock);
+    const ended = { code: session.code, pending: session.pending, deadline: 0 };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(ended));
+    this.session = ended;
+    this.seconds.set(0);
+    this.resetFields();
+    this.scrollTo('reservation-top');
+    this.expired.set(ended);
+    this.lookupCode.set(ended.code ?? '');
+    this.clearToken();
+  }
+
+  private clearToken(): void {
+    if (this.route.snapshot.queryParamMap.has('token')) {
+      void this.router.navigate([], { relativeTo: this.route, queryParams: {}, replaceUrl: true });
+    }
+  }
+
+  private openPass(pass: ReservationResponse, resume?: BookingSession): void {
+    this.restoring.set(false);
+    this.expired.set(null);
+    this.showLookup.set(false);
+    this.errorMsg.set(null);
+    this.createdPass.set(pass);
+    if (!this.activePass()) {
+      clearInterval(this.clock);
+      this.seconds.set(0);
+      sessionStorage.removeItem(SESSION_KEY);
+      return;
+    }
+    this.startClock({
+      ...resume,
+      deadline: resume?.deadline ?? Date.now() + FIVE_MINUTES,
+      token: pass.qrToken,
+      code: pass.reservationCode,
+      pending: pass.status === 'PENDING_APPROVAL',
     });
+    if (this.createdPass()) void this.generateQr(pass.qrToken);
+    this.scrollTo('reservation-top');
+  }
+
+  async copyCode(): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(this.expired()?.code ?? '');
+      this.copiedNotice.set('Código copiado');
+    } catch {
+      this.copiedNotice.set('Selecciona el código para copiarlo.');
+    }
   }
 
   applyOccasion(occ: string): void {
@@ -194,7 +298,7 @@ export class Reserve implements OnInit, OnDestroy {
   }
 
   scrollTo(elementId: string): void {
-    document.getElementById(elementId)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    document.getElementById(elementId)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
   }
 
   private defaultDateTime(): string {
@@ -205,6 +309,7 @@ export class Reserve implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    clearInterval(this.clock);
     this.availabilityRequest?.unsubscribe();
   }
 
@@ -347,6 +452,7 @@ export class Reserve implements OnInit, OnDestroy {
       }
     }
     this.step.set(target);
+    this.scrollTo('reserve-form');
   }
 
   syncHostName(name: string): void {
@@ -391,7 +497,9 @@ export class Reserve implements OnInit, OnDestroy {
   }
 
   submit(): void {
-    if (this.submitting()) return;
+    if (this.submitting() || this.lookupLoading() || this.createdPass()) return;
+    this.tick();
+    if (this.expired()) return;
     const name = this.contactName().trim();
     const phone = this.contactPhone().trim();
     if (!name || !phone) {
@@ -424,6 +532,7 @@ export class Reserve implements OnInit, OnDestroy {
     this.submitting.set(true);
     this.errorMsg.set(null);
 
+    this.sending.set(true);
     this.service
       .createPublicReservation({
         contactName: name,
@@ -436,14 +545,23 @@ export class Reserve implements OnInit, OnDestroy {
         notes: this.notes().trim() || undefined,
         guests: cleanGuests,
       })
+      .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
-        next: async (res) => {
+        next: (res) => {
+          this.sending.set(false);
           this.submitting.set(false);
-          this.createdPass.set(res);
-          await this.generateQr(res.qrToken);
+          this.openPass(res);
         },
         error: (err) => {
+          this.sending.set(false);
           this.submitting.set(false);
+          this.tick();
+          if (this.expired()) return;
+          if (err.status === 409 && err.error?.error === 'TABLE_UNAVAILABLE') {
+            this.step.set(1);
+            this.loadAvailability();
+            this.scrollTo('reserve-form');
+          }
           this.errorMsg.set(extraerErrorApi(err, 'No se pudo registrar tu reserva.'));
         },
       });
@@ -464,6 +582,7 @@ export class Reserve implements OnInit, OnDestroy {
     this.service.updatePublicGuests(pass.qrToken, cleaned).subscribe({
       next: (updated) => {
         this.submitting.set(false);
+        if (this.createdPass()?.qrToken !== updated.qrToken) return;
         this.createdPass.set(updated);
         this.editingPassGuests.set(false);
       },
@@ -586,6 +705,7 @@ export class Reserve implements OnInit, OnDestroy {
   }
 
   searchExistingReservation(): void {
+    if (this.sending() || this.lookupLoading()) return;
     const code = this.lookupCode().trim();
     const phone = this.lookupPhone().trim();
     if (!code || !phone) {
@@ -594,19 +714,10 @@ export class Reserve implements OnInit, OnDestroy {
     }
     this.lookupLoading.set(true);
     this.lookupError.set(null);
-    this.service.lookupPublicPass(code, phone).subscribe({
-      next: async (res) => {
+    this.service.lookupPublicPass(code, phone).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: (res) => {
         this.lookupLoading.set(false);
-        this.showLookup.set(false);
-        this.createdPass.set(res);
-        this.guests.set(
-          res.guests.map((g) => ({
-            guestName: g.guestName,
-            documentNumber: g.documentNumber ?? '',
-            isHost: g.isHost,
-          }))
-        );
-        await this.generateQr(res.qrToken);
+        this.openPass(res);
       },
       error: (err) => {
         this.lookupLoading.set(false);
@@ -623,8 +734,14 @@ export class Reserve implements OnInit, OnDestroy {
     this.service.cancelPublicReservation(p.qrToken).subscribe({
       next: (updated) => {
         this.submitting.set(false);
+        if (this.createdPass()?.qrToken !== updated.qrToken) return;
         this.confirmingCancel.set(false);
         this.createdPass.set(updated);
+        this.passImage.set(null);
+        clearInterval(this.clock);
+        this.seconds.set(0);
+        sessionStorage.removeItem(SESSION_KEY);
+        this.clearToken();
       },
       error: (err) => {
         this.submitting.set(false);
@@ -633,28 +750,72 @@ export class Reserve implements OnInit, OnDestroy {
     });
   }
 
-  private async generateQr(token: string): Promise<void> {
+  async generateQr(token: string): Promise<void> {
+    this.qrError.set(false);
     try {
-      const QRCode = (await import('qrcode')).default;
-      this.passQrDataUrl.set(await QRCode.toDataURL(token, { width: 260, margin: 2 }));
+      const pass = this.createdPass();
+      if (!pass || pass.qrToken !== token) return;
+      const image = await renderPass(pass, this.formatLongDateEs(pass.reservationDateTime),
+        this.formatTime12h(pass.openingTime || '21:30'),
+        this.formatTime12h(pass.arrivalCutoffTime || '23:00'));
+      if (this.createdPass()?.qrToken === token) this.passImage.set(image);
     } catch {
-      this.qrError.set(true);
+      if (this.createdPass()?.qrToken === token) this.qrError.set(true);
     }
+  }
+
+  downloadPass(): void {
+    const pass = this.createdPass();
+    const image = this.passImage();
+    if (!image || !pass) return;
+    if (!this.session.downloaded && this.session.deadline <= Date.now()) {
+      this.expire(this.session);
+      return;
+    }
+    const link = document.createElement('a');
+    link.href = image;
+    link.download = 'JaranaBar-Pase-' + pass.reservationCode + '.png';
+    link.click();
+    this.startClock({ ...this.session, downloaded: true });
   }
 
   printPass(): void {
     window.print();
   }
 
-  newReservation(): void {
+  private resetFields(): void {
+    this.contactName.set('');
+    this.contactPhone.set('');
+    this.lookupPhone.set('');
+    this.lookupCode.set('');
+    this.lookupError.set(null);
+    this.showLookup.set(false);
+    this.copiedNotice.set(null);
+    this.notes.set('');
+    this.occasion.set('');
+    this.bulkListText.set('');
+    this.showBulkPaste.set(false);
+    this.completeListLater.set(false);
+    this.partySize.set(2);
+    this.selectedMesaId.set(null);
+    this.zonePreference.set('Salón Principal');
+    this.hasManualDateSelection = false;
+    this.reservationDateTime.set(this.defaultDateTime());
+    this.guests.set([{ guestName: '', isHost: true }, { guestName: '', isHost: false }]);
     this.qrError.set(false);
     this.createdPass.set(null);
-    this.passQrDataUrl.set(null);
+    this.passImage.set(null);
     this.editingPassGuests.set(false);
     this.confirmingCancel.set(false);
     this.errorMsg.set(null);
     this.step.set(1);
-    void this.router.navigate([], { relativeTo: this.route, queryParams: {} });
+  }
+
+  newReservation(): void {
+    this.resetFields();
+    this.expired.set(null);
+    this.clearToken();
+    this.startClock({ deadline: Date.now() + FIVE_MINUTES });
     this.loadAvailability();
   }
 }

@@ -29,7 +29,8 @@ public final class ReservationConfigDto {
             @NotEmpty(message = "Selecciona al menos un día de atención") List<String> openDays,
             @NotBlank @Pattern(regexp = "^([01]\\d|2[0-3]):[0-5]\\d$", message = "Formato de apertura inválido (HH:mm)") String openingTime,
             @NotBlank @Pattern(regexp = "^([01]\\d|2[0-3]):[0-5]\\d$", message = "Formato de hora límite inválido (HH:mm)") String arrivalCutoffTime,
-            @Size(max = 250) String noShowPolicyText) {}
+            @Size(max = 250) String noShowPolicyText,
+            @Pattern(regexp = "^(?:[1-9][0-9]{7,14})?$") String whatsappContactPhone) {}
 
     public record ZoneRequest(
             @NotBlank(message = "El nombre de la zona es obligatorio")

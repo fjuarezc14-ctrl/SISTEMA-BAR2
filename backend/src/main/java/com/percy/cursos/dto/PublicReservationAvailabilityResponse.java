@@ -32,7 +32,8 @@ public record PublicReservationAvailabilityResponse(
             List<String> openDays,
             String openingTime,
             String arrivalCutoffTime,
-            String noShowPolicyText) {}
+            String noShowPolicyText,
+            String whatsappContactPhone) {}
 
     public record ZoneAvailability(
             Integer id,

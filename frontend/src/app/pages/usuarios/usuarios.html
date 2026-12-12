@@ -54,9 +54,10 @@
                   'badge-admin': u.rol === 'ROLE_ADMIN',
                   'badge-bartender': u.rol === 'ROLE_BARTENDER',
                   'badge-mesero': u.rol === 'ROLE_MESERO',
+                  'badge-host': u.rol === 'ROLE_HOST',
                   'badge-cajero': u.rol === 'ROLE_CAJERO'
                 }">
-                  {{ u.rol }}
+                  {{ roleLabel(u.rol) }}
                 </span>
               </td>
               <td>
@@ -208,7 +209,7 @@
       <select id="uRol" [ngModel]="nuevoUsuario().rol" (ngModelChange)="nuevoUsuario.update(n => ({...n, rol: $event}))">
         <option value="ROLE_MESERO">Mesero (Atención y Comandas)</option>
         <option value="ROLE_BARTENDER">Bartender (Pantalla KDS)</option>
-        <option value="ROLE_CAJERO">Cajero (Punto de Venta y Arqueo)</option>
+        <option value="ROLE_HOST">Puerta / Recepción</option>
         <option value="ROLE_ADMIN">Administrador (Control Total)</option>
       </select>
   }
@@ -233,7 +234,10 @@
       <select id="edRol" [ngModel]="editRol()" (ngModelChange)="editRol.set($event)">
         <option value="ROLE_MESERO">Mesero</option>
         <option value="ROLE_BARTENDER">Bartender</option>
-        <option value="ROLE_CAJERO">Cajero</option>
+        <option value="ROLE_HOST">Puerta / Recepción</option>
+        @if (usuarioEditando()?.rol === 'ROLE_CAJERO') {
+          <option value="ROLE_CAJERO">Cajero (histórico)</option>
+        }
         <option value="ROLE_ADMIN">Administrador</option>
       </select>
 

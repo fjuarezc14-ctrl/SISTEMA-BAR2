@@ -75,6 +75,7 @@ public class ReservationConfigController {
         p.setBirthdayPerkText(InputSanitizer.cleanText(req.birthdayPerkText()));
         p.setOpenDays(normalizeOpenDays(req.openDays()));
         p.setOpeningTime(req.openingTime().trim());
+        p.setWhatsappContactPhone(req.whatsappContactPhone());
         p.setArrivalCutoffTime(req.arrivalCutoffTime().trim());
         String noShow = InputSanitizer.cleanText(req.noShowPolicyText());
         p.setNoShowPolicyText(noShow != null ? noShow
@@ -195,7 +196,8 @@ public class ReservationConfigController {
                 p.getOpenDaysList(),
                 p.getOpeningTime(),
                 p.getArrivalCutoffTime(),
-                p.getNoShowPolicyText());
+                p.getNoShowPolicyText(),
+                p.getWhatsappContactPhone());
     }
 
     private ZoneView toZoneView(ReservationZone z) {

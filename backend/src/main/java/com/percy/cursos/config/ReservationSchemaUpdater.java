@@ -33,6 +33,8 @@ public class ReservationSchemaUpdater implements ApplicationRunner {
             log.debug("No se pudo actualizar reservations_status_check: {}", ex.getMessage());
         }
 
+        jdbc.execute("ALTER TABLE reservation_policies ADD COLUMN IF NOT EXISTS whatsapp_contact_phone VARCHAR(15)");
+
         // Asegura columnas de horario de discoteca en bases de datos existentes
         try {
             jdbc.execute("ALTER TABLE reservation_policies ADD COLUMN IF NOT EXISTS open_days VARCHAR(100) DEFAULT 'FRIDAY,SATURDAY'");
