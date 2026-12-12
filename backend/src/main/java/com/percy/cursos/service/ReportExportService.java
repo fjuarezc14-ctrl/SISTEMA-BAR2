@@ -54,7 +54,7 @@ public class ReportExportService {
             Map<Format, CellStyle> styles = workbookStyles(workbook);
 
             Sheet summary = workbook.createSheet("Resumen");
-            summary.createRow(0).createCell(0).setCellValue("JaranaBar / VT VALETEC");
+            summary.createRow(0).createCell(0).setCellValue("TAITA DISCO / VT VALETEC");
             summary.createRow(1).createCell(0).setCellValue(data.title());
             summary.createRow(2).createCell(0).setCellValue(periodLabel(data));
             summary.createRow(3).createCell(0).setCellValue("Emisión: " + DATE_TIME.format(data.generatedAt()));
@@ -94,9 +94,9 @@ public class ReportExportService {
         try (Document document = new Document(PageSize.A4.rotate(), 36, 36, 34, 34)) {
             PdfWriter.getInstance(document, output);
             document.addTitle(data.title());
-            document.addAuthor("JaranaBar / VT VALETEC");
+            document.addAuthor("TAITA DISCO / VT VALETEC");
             document.open();
-            document.add(new Paragraph("JARANABAR / VT VALETEC", heading));
+            document.add(new Paragraph("TAITA DISCO / VT VALETEC", heading));
             document.add(new Paragraph(data.title(), title));
             document.add(new Paragraph(periodLabel(data), body));
             document.add(new Paragraph("Emisión: " + DATE_TIME.format(data.generatedAt()), body));

@@ -8,7 +8,7 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
 /**
- * Representa los roles de seguridad en JaranaBar (ROLE_ADMIN, ROLE_MESERO, ROLE_BARTENDER, ROLE_CAJERO).
+ * Representa los roles de seguridad en TAITA DISCO (ROLE_ADMIN, ROLE_MESERO, ROLE_BARTENDER, ROLE_CAJERO).
  */
 @Entity
 @Table(name = "roles")

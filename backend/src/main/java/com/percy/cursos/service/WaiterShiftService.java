@@ -82,8 +82,7 @@ public class WaiterShiftService {
         var personal = shifts.findByWaiterIdAndStatus(operator.getId(), WaiterShift.Status.OPEN);
         if (personal.isPresent()) return ensurePaymentShift(personal.get());
         if ("ROLE_ADMIN".equals(operator.getRol())) {
-            var opened = open(operator, new WaiterShiftRequests.Open(BigDecimal.ZERO, null));
-            return findShift(opened.id()).getPaymentShift();
+            throw new ConflictException("Abre tu caja en Mi turno para poder cobrar.");
         }
         throw new ConflictException("Abre tu turno en Mi turno para cobrar tus mesas.");
     }

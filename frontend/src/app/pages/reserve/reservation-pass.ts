@@ -37,7 +37,7 @@ export async function renderPass(pass: ReservationResponse, date: string, openin
   ctx.fillRect(0, 0, 760, 186);
   ctx.fillStyle = accent;
   ctx.fillRect(0, 180, 760, 6);
-  text('JaranaBar', 44, 62, 38, 326, 800, white);
+  text('TAITA DISCO', 44, 62, 38, 326, 800, white);
   ctx.strokeStyle = white;
   ctx.lineWidth = 2;
   ctx.beginPath();

@@ -29,7 +29,7 @@ interface BookingSession {
   checkout?: string;
 }
 
-const SESSION_KEY = 'jaranabar.reservation';
+const SESSION_KEY = 'TAITA DISCO.reservation';
 const FIVE_MINUTES = 300_000;
 
 export interface AvailableDateOption {
@@ -813,12 +813,12 @@ export class Reserve implements OnInit, OnDestroy {
     return [
       'BEGIN:VCALENDAR',
       'VERSION:2.0',
-      'PRODID:-//JaranaBar//Reservas//ES',
+      'PRODID:-//TAITA DISCO//Reservas//ES',
       'BEGIN:VEVENT',
-      `UID:${p.reservationCode}@jaranabar`,
+      `UID:${p.reservationCode}@TAITA DISCO`,
       `DTSTART:${fmt(start)}`,
       `DTEND:${fmt(end)}`,
-      `SUMMARY:Reserva JaranaBar (${p.reservationCode})`,
+      `SUMMARY:Reserva TAITA DISCO (${p.reservationCode})`,
       `DESCRIPTION:${desc}`,
       'END:VEVENT',
       'END:VCALENDAR',
@@ -908,7 +908,7 @@ export class Reserve implements OnInit, OnDestroy {
     }
     const link = document.createElement('a');
     link.href = image;
-    link.download = 'JaranaBar-Pase-' + pass.reservationCode + '.png';
+    link.download = 'TaitaDisco-Pase-' + pass.reservationCode + '.png';
     link.click();
     this.startClock({ ...this.session, downloaded: true });
   }

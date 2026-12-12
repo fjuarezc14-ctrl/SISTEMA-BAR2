@@ -67,7 +67,7 @@ public class SecurityConfig {
                     // Rutas públicas de autenticación (Login usuario/pass y PIN); registro solo ADMIN
                     .requestMatchers("/api/auth/login", "/api/auth/pin-login").permitAll()
                     .requestMatchers("/api/auth/register").hasRole("ADMIN")
-                    // Lectura pública de la carta digital de JaranaBar
+                    // Lectura pública de la carta digital de TAITA DISCO
                     .requestMatchers(HttpMethod.GET, "/api/v1/productos/**").permitAll()
                     .requestMatchers(HttpMethod.GET, "/api/v1/categorias/**").permitAll()
                     // Lectura pública y envío de pedidos/reservas para clientes (kiosco QR y reservas web)

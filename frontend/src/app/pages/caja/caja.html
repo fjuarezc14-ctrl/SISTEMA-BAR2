@@ -115,7 +115,7 @@
       <span class="icono-bloqueo">🔒</span>
       @if (cargando()) {
         <p role="status">Consultando tu turno…</p>
-      } @else if (auth.esMesero()) {
+      } @else if (auth.esMesero() || auth.esAdmin()) {
         <h3>Abre tu turno personal para cobrar</h3>
         <a class="btn btn-exito" routerLink="/caja/mi-turno">Abrir mi turno</a>
       } @else {

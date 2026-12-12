@@ -78,7 +78,7 @@ export class Caja implements OnInit, OnDestroy {
   physicalShiftOpen = computed(() => this.turno()?.estado === 'ABIERTO' && this.isOwnShift()
     && !this.turno()?.cashRegister?.virtualChannel);
   private readonly personalShiftOpen = signal(false);
-  cajaAbierta = computed(() => this.auth.esAdmin() || this.physicalShiftOpen() || this.personalShiftOpen());
+  cajaAbierta = computed(() => this.physicalShiftOpen() || this.personalShiftOpen());
   cargando = signal<boolean>(false);
   showWaiterHandovers = signal(false);
 
@@ -398,6 +398,13 @@ export class Caja implements OnInit, OnDestroy {
         },
       });
       return;
+    }
+    // El administrador también puede cobrar con un turno personal abierto (sin caja física)
+    if (this.auth.esAdmin()) {
+      this.waiterShiftService.current().subscribe({
+        next: ({ shift }) => this.personalShiftOpen.set(shift?.status === 'OPEN'),
+        error: () => this.personalShiftOpen.set(false),
+      });
     }
     this.cajaService.obtenerTurnoActualOpcional(this.auth.esAdmin()).subscribe({
       next: (t) => {

@@ -6,7 +6,7 @@ const CLAVE = 'tema';
 const COLOR_BARRA: Record<Tema, string> = { claro: '#E0482D', oscuro: '#121110' };
 
 /**
- * Modo claro / oscuro de JaranaBar.
+ * Modo claro / oscuro de TAITA DISCO.
  * Primera visita: respeta la preferencia del sistema operativo. Si el usuario elige un tema,
  * se recuerda en este navegador (localStorage). El tema se aplica con <html data-theme="dark">
  * y los colores salen de los tokens CSS de styles.css.

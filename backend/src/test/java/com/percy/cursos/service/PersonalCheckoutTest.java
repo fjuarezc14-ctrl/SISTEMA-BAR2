@@ -109,24 +109,13 @@ class PersonalCheckoutTest {
     }
 
     @Test
-    void firstAdminCheckoutOpensOnePersonalShiftWithZeroFloat() {
+    void adminCheckoutWithoutOpenShiftIsRejectedAndNeverOpensOneImplicitly() {
         var admin = user("ROLE_ADMIN");
-        var users = mock(com.percy.cursos.repository.UsuarioRepository.class);
-        var audit = mock(com.percy.cursos.repository.CashAuditEventRepository.class);
-        var ledger = new TurnoCaja(admin, BigDecimal.ZERO);
-        when(users.touchVersion(admin.getId(), admin.getVersion())).thenReturn(1);
-        when(cash.openPersonalPaymentShift(admin, BigDecimal.ZERO)).thenReturn(ledger);
-        when(shifts.saveAndFlush(org.mockito.ArgumentMatchers.any(WaiterShift.class))).thenAnswer(call -> {
-            WaiterShift created = call.getArgument(0);
-            org.springframework.test.util.ReflectionTestUtils.setField(created, "id", 25);
-            when(shifts.findById(25)).thenReturn(Optional.of(created));
-            when(shifts.findByWaiterIdAndStatus(7, WaiterShift.Status.OPEN)).thenReturn(Optional.of(created));
-            return created;
-        });
-        var checkout = new WaiterShiftService(shifts, users, null, audit, cash, null);
-        assertSame(ledger, checkout.paymentShift(admin));
-        assertSame(ledger, checkout.paymentShift(admin));
-        org.mockito.Mockito.verify(cash).openPersonalPaymentShift(admin, BigDecimal.ZERO);
+        var checkout = new WaiterShiftService(shifts, null, null, null, cash, null);
+        var error = assertThrows(ConflictException.class, () -> checkout.paymentShift(admin));
+        assertEquals("Abre tu caja en Mi turno para poder cobrar.", error.getMessage());
+        org.mockito.Mockito.verify(cash, org.mockito.Mockito.never()).openPersonalPaymentShift(
+                org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
     }
 
     private Pago payment(int saleId, String method, int amount) {

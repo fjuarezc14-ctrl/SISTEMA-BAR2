@@ -1,9 +1,9 @@
 <div class="reserve-page" id="reservation-top">
   <header class="reserve-header">
     <div class="brand">
-      <img src="logo.svg" alt="JaranaBar" width="42" height="42" />
+      <img src="logo.svg" alt="TAITA DISCO" width="42" height="42" />
       <div>
-        <h1>JaranaBar</h1>
+        <h1>TAITA DISCO</h1>
         <span>Restobar · Coctelería de autor · Discoteca</span>
       </div>
     </div>
@@ -121,7 +121,7 @@
         <div class="ticket-layout">
           <div class="ticket-preview">
             @if (passImage(); as image) {
-              <img [src]="image" [alt]="'Pase JaranaBar ' + pass.reservationCode + ' · ' + formatLongDateEs(pass.reservationDateTime) + ' · ' + tableLabel(pass)" />
+              <img [src]="image" [alt]="'Pase TAITA DISCO ' + pass.reservationCode + ' · ' + formatLongDateEs(pass.reservationDateTime) + ' · ' + tableLabel(pass)" />
             } @else if (qrError()) {
               <p>Presenta el código {{ pass.reservationCode }} en puerta.</p>
               <button class="btn-secundario" (click)="generateQr(pass.qrToken)">Reintentar generar pase</button>

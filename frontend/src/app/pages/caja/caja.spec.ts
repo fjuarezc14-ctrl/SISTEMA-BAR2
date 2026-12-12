@@ -25,7 +25,8 @@ describe('Caja por rol', () => {
   };
 
   it.each([
-    { role: 'ADMIN', physicalOpen: false, personalOpen: false, showPhysical: true, canCharge: true },
+    { role: 'ADMIN', physicalOpen: false, personalOpen: false, showPhysical: true, canCharge: false },
+    { role: 'ADMIN', physicalOpen: false, personalOpen: true, showPhysical: true, canCharge: true },
     { role: 'ADMIN', physicalOpen: true, personalOpen: false, showPhysical: true, canCharge: true },
     { role: 'MESERO', physicalOpen: false, personalOpen: true, showPhysical: false, canCharge: true },
     { role: 'MESERO', physicalOpen: false, personalOpen: false, showPhysical: false, canCharge: false },
@@ -62,7 +63,7 @@ describe('Caja por rol', () => {
       const page: HTMLElement = fixture.nativeElement;
       expect(!!page.querySelector('.selector-modo-pos')).toBe(canCharge);
       expect(!!page.querySelector('.caja-fisica')).toBe(showPhysical);
-      expect(!!page.querySelector('.caja-bloqueada-banner a')).toBe(role === 'MESERO' && !personalOpen);
+      expect(!!page.querySelector('.caja-bloqueada-banner a')).toBe((role === 'MESERO' || role === 'ADMIN') && !canCharge);
       if (showPhysical) {
         expect(page.querySelector('.caja-fisica button')?.textContent).toContain(physicalOpen ? 'Cerrar' : 'Abrir');
       }

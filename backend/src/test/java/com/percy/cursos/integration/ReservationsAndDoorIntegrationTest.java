@@ -737,6 +737,7 @@ class ReservationsAndDoorIntegrationTest {
                 """.formatted(eventAt.toString());
 
         String createdJson = mvc.perform(post("/api/v1/public/reservations")
+                        .with(r -> { r.setRemoteAddr("10.0.0.61"); return r; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(createBody))
                 .andExpect(status().isCreated())
@@ -818,7 +819,7 @@ class ReservationsAndDoorIntegrationTest {
                 .andExpect(jsonPath("$.whatsappContactPhone").value("51999888777"))
                 .andExpect(jsonPath("$.arrivalCutoffTime").value("23:00"));
 
-        Mesa mesa = mesaRepository.save(new Mesa("VIP-HOR-" + UUID.randomUUID().toString().substring(0, 4), 4, "LIBRE"));
+        Mesa mesa = mesaRepository.save(new Mesa("MESA-HOR-" + UUID.randomUUID().toString().substring(0, 4), 4, "LIBRE"));
         LocalDate nextTuesday = LocalDate.now().plusDays(1);
         while (nextTuesday.getDayOfWeek() != java.time.DayOfWeek.TUESDAY) {
             nextTuesday = nextTuesday.plusDays(1);
@@ -843,6 +844,7 @@ class ReservationsAndDoorIntegrationTest {
                 }
                 """.formatted(nextTuesday, mesa.getId());
         mvc.perform(post("/api/v1/public/reservations")
+                        .with(r -> { r.setRemoteAddr("10.0.0.70"); return r; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(closedBody))
                 .andExpect(status().isConflict());
@@ -863,6 +865,7 @@ class ReservationsAndDoorIntegrationTest {
                 }
                 """.formatted(fridayPhone, nextFriday, mesa.getId());
         String fridayJson = mvc.perform(post("/api/v1/public/reservations")
+                        .with(r -> { r.setRemoteAddr("10.0.0.71"); return r; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(openBody))
                 .andExpect(status().isCreated())
@@ -892,23 +895,27 @@ class ReservationsAndDoorIntegrationTest {
                 }
                 """.formatted(fridayPhone, nextFriday, otraMesa.getId());
         mvc.perform(post("/api/v1/public/reservations")
+                        .with(r -> { r.setRemoteAddr("10.0.0.73"); return r; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(dupBody))
                 .andExpect(status().isConflict());
 
         // Consulta pública por código + teléfono -> 200 OK
         mvc.perform(get("/api/v1/public/reservations/lookup")
+                        .with(r -> { r.setRemoteAddr("10.0.0.74"); return r; })
                         .param("code", fridayCode)
                         .param("phone", fridayPhone))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.reservationCode").value(fridayCode));
 
         // Cancelación pública libera la mesa y permite reservar nuevamente
-        mvc.perform(post("/api/v1/public/reservations/" + fridayToken + "/cancel"))
+        mvc.perform(post("/api/v1/public/reservations/" + fridayToken + "/cancel")
+                        .with(r -> { r.setRemoteAddr("10.0.0.75"); return r; }))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"));
 
         mvc.perform(post("/api/v1/public/reservations")
+                        .with(r -> { r.setRemoteAddr("10.0.0.72"); return r; })
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(openBody))
                 .andExpect(status().isCreated())

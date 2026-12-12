@@ -47,7 +47,7 @@ export function downloadSessionAccountPdf(
   };
 
   // Encabezado editorial
-  pushLine('JARANABAR', 'F2', 18, 38, 18);
+  pushLine('TAITA DISCO', 'F2', 18, 38, 18);
   pushLine('CUENTA DE MESA · CONSTANCIA ACUMULATIVA', 'F1', 9, 38, 18);
   pushLine('============================================================', 'F1', 9, 38, 16);
   pushLine(`Mesa: ${tableNumber}`, 'F2', 12, 38, 16);

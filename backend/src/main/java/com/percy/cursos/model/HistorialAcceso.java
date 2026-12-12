@@ -12,7 +12,7 @@ import jakarta.persistence.PrePersist;
 import jakarta.persistence.Table;
 
 /**
- * Auditoría forense de inicios de sesión en JaranaBar.
+ * Auditoría forense de inicios de sesión en TAITA DISCO.
  */
 @Entity
 @Table(name = "historial_accesos")

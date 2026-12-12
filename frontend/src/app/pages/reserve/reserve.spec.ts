@@ -141,7 +141,7 @@ describe('Reservas públicas', () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     page.passImage.set('data:image/png;base64,abc');
     page.downloadPass();
-    expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('JaranaBar-Pase-RES-ABC123.png');
+    expect((click.mock.instances[0] as HTMLAnchorElement).download).toBe('TaitaDisco-Pase-RES-ABC123.png');
     vi.advanceTimersByTime(301000);
     expect(page.createdPass()).toEqual(pass);
     expect(page.seconds()).toBe(0);
@@ -234,7 +234,7 @@ describe('Reservas públicas', () => {
       guests: [],
     });
     expect(ics).toContain('BEGIN:VCALENDAR');
-    expect(ics).toContain('SUMMARY:Reserva JaranaBar (RES-ABC123)');
+    expect(ics).toContain('SUMMARY:Reserva TAITA DISCO (RES-ABC123)');
     expect(ics).toContain('DTSTART:20261218T213000');
     expect(ics).toContain('DTEND:20261218T230000');
   });

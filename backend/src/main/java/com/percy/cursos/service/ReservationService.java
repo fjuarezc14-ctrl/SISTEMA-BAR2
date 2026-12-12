@@ -881,17 +881,24 @@ public class ReservationService {
             return List.of(single);
         }
 
-        // 2. Combinar mesas de la misma zona de mayor a menor aforo hasta cubrir partySize
-        List<Mesa> sortedDesc = zoneTables.stream()
-                .sorted(Comparator.comparingInt(Mesa::getCapacidadMaximaEfectiva).reversed())
-                .toList();
-        List<Mesa> combo = new ArrayList<>();
-        int accumulated = 0;
-        for (Mesa candidate : sortedDesc) {
-            combo.add(candidate);
-            accumulated += candidate.getCapacidadMaximaEfectiva();
-            if (accumulated >= partySize) {
-                return combo;
+        // 2. Combinar mesas de una misma zona de mayor a menor aforo hasta cubrir partySize
+        var byZone = zoneTables.stream()
+                .collect(java.util.stream.Collectors.groupingBy(
+                        this::resolveTableZoneName,
+                        java.util.LinkedHashMap::new,
+                        java.util.stream.Collectors.toList()));
+        for (List<Mesa> sameZoneTables : byZone.values()) {
+            List<Mesa> sortedDesc = sameZoneTables.stream()
+                    .sorted(Comparator.comparingInt(Mesa::getCapacidadMaximaEfectiva).reversed())
+                    .toList();
+            List<Mesa> combo = new ArrayList<>();
+            int accumulated = 0;
+            for (Mesa candidate : sortedDesc) {
+                combo.add(candidate);
+                accumulated += candidate.getCapacidadMaximaEfectiva();
+                if (accumulated >= partySize) {
+                    return combo;
+                }
             }
         }
         return List.of();

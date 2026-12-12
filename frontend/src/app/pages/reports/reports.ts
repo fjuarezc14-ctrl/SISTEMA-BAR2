@@ -142,7 +142,7 @@ export class Reports implements OnInit {
         const url = URL.createObjectURL(blob);
         const link = document.createElement('a');
         link.href = url;
-        link.download = `jaranabar-${type}-${filter.from.slice(0, 10)}.${format}`;
+        link.download = `TAITA DISCO-${type}-${filter.from.slice(0, 10)}.${format}`;
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
       },
