@@ -73,6 +73,10 @@ public class PaymentMethodSettingService {
             throw new ConflictException("Para habilitar " + setting.getChannel()
                     + " primero registra el titular, el celular y sube la imagen del QR");
         }
+        if (req.reservationsEnabled() != null) setting.setReservationsEnabled(req.reservationsEnabled());
+        if (setting.getReservationsEnabled() && (holderName == null || phone == null)) {
+            throw new ConflictException("Para cobrar reservas indica el titular y el celular.");
+        }
         setting.setEnabled(Boolean.TRUE.equals(req.enabled()));
 
         PaymentMethodSetting saved = repository.save(setting);
@@ -127,10 +131,18 @@ public class PaymentMethodSettingService {
     @Transactional(readOnly = true)
     public FileContent loadPublicQrImage(String channelPath) {
         PaymentMethodSetting setting = findByChannelOrThrow(channelPath);
-        if (!setting.isEnabled()) {
+        if (!setting.isEnabled() && !setting.getReservationsEnabled()) {
             throw new ResourceNotFoundException("Imagen no disponible");
         }
         return loadQr(setting);
+    }
+
+    public List<PublicPaymentMethodResponse> reservationMethods() {
+        return repository.findAllByOrderByChannelAsc().stream()
+                .filter(PaymentMethodSetting::getReservationsEnabled)
+                .map(s -> new PublicPaymentMethodResponse(s.getChannel().name(), s.getHolderName(), s.getPhoneNumber(),
+                        s.getQrImagePath() == null ? null : String.format(PUBLIC_QR_URL, s.getChannel().name(), version(s))))
+                .toList();
     }
 
     private FileContent loadQr(PaymentMethodSetting setting) {
@@ -150,7 +162,7 @@ public class PaymentMethodSettingService {
     private PaymentMethodSettingResponse toAdminResponse(PaymentMethodSetting s) {
         boolean hasQr = s.getQrImagePath() != null;
         return new PaymentMethodSettingResponse(
-                s.getChannel().name(), s.getHolderName(), s.getPhoneNumber(), s.isEnabled(), hasQr,
+                s.getChannel().name(), s.getHolderName(), s.getPhoneNumber(), s.isEnabled(), s.getReservationsEnabled(), hasQr,
                 hasQr ? String.format(ADMIN_QR_URL, s.getChannel().name(), version(s)) : null,
                 s.getUpdatedAt());
     }

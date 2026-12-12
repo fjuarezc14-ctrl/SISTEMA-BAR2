@@ -2,7 +2,7 @@ package com.percy.cursos.dto;
 
 import java.util.List;
 import jakarta.validation.Valid;
-import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 
 public class CobrarVentaRequest {
@@ -25,7 +25,7 @@ public class CobrarVentaRequest {
     @Size(max = 80, message = "La referencia del cliente no puede superar 80 caracteres")
     private String referenciaCliente;
 
-    @NotEmpty(message = "Debe registrar al menos un método de pago")
+    @NotNull(message = "Debe enviar el detalle de pago")
     @Valid
     private List<@jakarta.validation.constraints.NotNull ItemPagoRequest> pagos;
 

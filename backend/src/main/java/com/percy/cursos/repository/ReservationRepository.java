@@ -26,6 +26,25 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
 
     Optional<Reservation> findByQrToken(String qrToken);
 
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<Reservation> findLockedByPaymentReference(String paymentReference);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    Optional<Reservation> findLockedByQrToken(String qrToken);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT r FROM Reservation r WHERE (r.status = 'PENDING_PAYMENT' AND r.paymentExpiresAt <= :now) "
+            + "OR (r.status = 'CONFIRMED' AND r.reservationDateTime <= :now) ORDER BY r.id")
+    List<Reservation> findExpirable(@Param("now") LocalDateTime now);
+
+    @Query("SELECT r FROM Reservation r WHERE (r.status = 'PENDING_PAYMENT' AND r.receiptUploadedAt IS NOT NULL)"
+            + " OR r.paymentStatus = 'REFUND_PENDING' ORDER BY r.receiptUploadedAt")
+    List<Reservation> findAwaitingReview();
+
+    @Modifying
+    @Query("UPDATE Reservation r SET r.receiptPath = null WHERE r.receiptUploadedAt <= :before AND r.receiptPath IS NOT NULL")
+    void forgetOldReceipts(@Param("before") LocalDateTime before);
+
     @Modifying
     @Query("UPDATE Reservation r SET r.status = r.status WHERE r.id = :id")
     void lockForCheckIn(@Param("id") Integer id);
@@ -37,7 +56,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
     // Reservas activas que ocupan una mesa (como mesa principal o dentro de assignedTables) en [from, to]
     @Query("SELECT DISTINCT r FROM Reservation r LEFT JOIN r.assignedTables t "
             + "WHERE (r.mesa.id = :mesaId OR t.id = :mesaId) "
-            + "AND r.status IN ('CONFIRMED', 'PARTIAL_CHECKIN', 'COMPLETED_CHECKIN') "
+            + "AND r.status IN ('PENDING_PAYMENT', 'CONFIRMED', 'PARTIAL_CHECKIN', 'COMPLETED_CHECKIN') "
             + "AND r.reservationDateTime >= :from AND r.reservationDateTime <= :to")
     List<Reservation> findOverlappingForTable(
             @Param("mesaId") Integer mesaId,
@@ -47,7 +66,7 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
     // Reservas activas en una ventana horaria para calcular mesas disponibles
     @Query("SELECT DISTINCT r FROM Reservation r LEFT JOIN FETCH r.assignedTables "
             + "WHERE (r.mesa IS NOT NULL OR SIZE(r.assignedTables) > 0) "
-            + "AND r.status IN ('CONFIRMED', 'PARTIAL_CHECKIN', 'COMPLETED_CHECKIN') "
+            + "AND r.status IN ('PENDING_PAYMENT', 'CONFIRMED', 'PARTIAL_CHECKIN', 'COMPLETED_CHECKIN') "
             + "AND r.reservationDateTime >= :from AND r.reservationDateTime <= :to")
     List<Reservation> findActiveTableReservationsBetween(
             @Param("from") LocalDateTime from,

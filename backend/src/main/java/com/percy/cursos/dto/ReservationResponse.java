@@ -1,6 +1,7 @@
 package com.percy.cursos.dto;
 
 import java.math.BigDecimal;
+import com.percy.cursos.model.*;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -33,6 +34,20 @@ public record ReservationResponse(
         String entryRulesText,
         int checkedInCount,
         LocalDateTime createdAt,
+        BigDecimal amountDue,
+        BigDecimal amountPaid,
+        BigDecimal balance,
+        BigDecimal checkoutAmount,
+        PaymentKind paymentKind,
+        ReservationPaymentStatus paymentStatus,
+        LocalDateTime paidAt,
+        LocalDateTime paymentExpiresAt,
+        Integer refundDeadlineHours,
+        String checkoutToken,
+        String paymentChannel,
+        LocalDateTime receiptUploadedAt,
+        String paymentRejection,
+        boolean receiptAvailable,
         List<GuestView> guests) {
 
     public record AssignedTableView(

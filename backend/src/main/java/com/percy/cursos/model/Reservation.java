@@ -30,6 +30,65 @@ import jakarta.persistence.Version;
 @Table(name = "reservations")
 public class Reservation {
 
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(name = "amount_due", precision = 10, scale = 2, nullable = false)
+    private BigDecimal amountDue = BigDecimal.ZERO;
+
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(name = "amount_paid", precision = 10, scale = 2, nullable = false)
+    private BigDecimal amountPaid = BigDecimal.ZERO;
+
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(name = "checkout_amount", precision = 10, scale = 2, nullable = false)
+    private BigDecimal checkoutAmount = BigDecimal.ZERO;
+
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(name = "credit_used", precision = 10, scale = 2, nullable = false)
+    private BigDecimal creditUsed = BigDecimal.ZERO;
+
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @Column(name = "payment_kind", length = 24)
+    private PaymentKind paymentKind;
+
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @org.hibernate.annotations.ColumnDefault("'NONE'")
+    @Column(name = "payment_status", length = 24, nullable = false)
+    private ReservationPaymentStatus paymentStatus = ReservationPaymentStatus.NONE;
+
+    @Column(name = "payment_reference", length = 80)
+    private String paymentReference;
+
+    @Column(name = "payment_id", length = 100)
+    private String paymentId;
+
+    @Column(name = "paid_at")
+    private LocalDateTime paidAt;
+
+    @Column(name = "payment_expires_at")
+    private LocalDateTime paymentExpiresAt;
+
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(name = "refund_deadline_hours", nullable = false)
+    private Integer refundDeadlineHours = 0;
+
+    @Column(name = "receipt_path", length = 60)
+    private String receiptPath;
+
+    @Column(name = "receipt_uploaded_at")
+    private LocalDateTime receiptUploadedAt;
+
+    @Column(name = "payment_channel", length = 12)
+    private String paymentChannel;
+
+    @Column(name = "payment_rejection", length = 160)
+    private String paymentRejection;
+
+    @Column(name = "reviewed_by", length = 100)
+    private String reviewedBy;
+
+    @Column(name = "refund_operation", length = 100)
+    private String refundOperation;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
@@ -188,4 +247,55 @@ public class Reservation {
 
     public Long getVersion() { return version; }
     public void setVersion(Long version) { this.version = version; }
+
+    public BigDecimal getAmountDue() { return amountDue; }
+    public void setAmountDue(BigDecimal amountDue) { this.amountDue = amountDue; }
+
+    public BigDecimal getAmountPaid() { return amountPaid; }
+    public void setAmountPaid(BigDecimal amountPaid) { this.amountPaid = amountPaid; }
+
+    public BigDecimal getCheckoutAmount() { return checkoutAmount; }
+    public void setCheckoutAmount(BigDecimal checkoutAmount) { this.checkoutAmount = checkoutAmount; }
+
+    public BigDecimal getCreditUsed() { return creditUsed; }
+    public void setCreditUsed(BigDecimal creditUsed) { this.creditUsed = creditUsed; }
+
+    public PaymentKind getPaymentKind() { return paymentKind; }
+    public void setPaymentKind(PaymentKind paymentKind) { this.paymentKind = paymentKind; }
+
+    public ReservationPaymentStatus getPaymentStatus() { return paymentStatus; }
+    public void setPaymentStatus(ReservationPaymentStatus paymentStatus) { this.paymentStatus = paymentStatus; }
+
+    public String getPaymentReference() { return paymentReference; }
+    public void setPaymentReference(String paymentReference) { this.paymentReference = paymentReference; }
+
+    public String getPaymentId() { return paymentId; }
+    public void setPaymentId(String paymentId) { this.paymentId = paymentId; }
+
+    public LocalDateTime getPaidAt() { return paidAt; }
+    public void setPaidAt(LocalDateTime paidAt) { this.paidAt = paidAt; }
+
+    public LocalDateTime getPaymentExpiresAt() { return paymentExpiresAt; }
+    public void setPaymentExpiresAt(LocalDateTime paymentExpiresAt) { this.paymentExpiresAt = paymentExpiresAt; }
+
+    public Integer getRefundDeadlineHours() { return refundDeadlineHours; }
+    public void setRefundDeadlineHours(Integer refundDeadlineHours) { this.refundDeadlineHours = refundDeadlineHours; }
+
+    public String getReceiptPath() { return receiptPath; }
+    public void setReceiptPath(String receiptPath) { this.receiptPath = receiptPath; }
+
+    public LocalDateTime getReceiptUploadedAt() { return receiptUploadedAt; }
+    public void setReceiptUploadedAt(LocalDateTime receiptUploadedAt) { this.receiptUploadedAt = receiptUploadedAt; }
+
+    public String getPaymentChannel() { return paymentChannel; }
+    public void setPaymentChannel(String paymentChannel) { this.paymentChannel = paymentChannel; }
+
+    public String getPaymentRejection() { return paymentRejection; }
+    public void setPaymentRejection(String paymentRejection) { this.paymentRejection = paymentRejection; }
+
+    public String getReviewedBy() { return reviewedBy; }
+    public void setReviewedBy(String reviewedBy) { this.reviewedBy = reviewedBy; }
+
+    public String getRefundOperation() { return refundOperation; }
+    public void setRefundOperation(String refundOperation) { this.refundOperation = refundOperation; }
 }

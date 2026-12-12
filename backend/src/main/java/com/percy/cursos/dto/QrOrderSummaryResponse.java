@@ -22,6 +22,7 @@ public record QrOrderSummaryResponse(
         String paymentStatus,
         String digitalChannel,
         BigDecimal totalAmount,
+        BigDecimal reservationCredit,
         BigDecimal digitalAmount,
         BigDecimal cashAmount,
         BigDecimal cashReceived,

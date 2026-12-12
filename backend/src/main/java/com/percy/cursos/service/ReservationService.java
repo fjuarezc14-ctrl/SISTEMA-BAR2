@@ -29,6 +29,7 @@ import com.percy.cursos.model.BarEvent;
 import com.percy.cursos.model.BarEventStatus;
 import com.percy.cursos.model.Mesa;
 import com.percy.cursos.model.Reservation;
+import com.percy.cursos.model.PaymentMode;
 import com.percy.cursos.model.ReservationDateBlock;
 import com.percy.cursos.model.ReservationGuest;
 import com.percy.cursos.model.ReservationPolicy;
@@ -57,7 +58,7 @@ public class ReservationService {
 
     private static final Logger log = LoggerFactory.getLogger(ReservationService.class);
     private static final long OVERLAP_MINUTES = 120L;
-    private static final long EARLY_CHECKIN_HOURS = 4L;
+    private final ReservationPayments payments;
 
     private final ReservationRepository reservationRepository;
     private final MesaRepository mesaRepository;
@@ -78,7 +79,8 @@ public class ReservationService {
             ReservationPolicyRepository policyRepository,
             ReservationDateBlockRepository dateBlockRepository,
             KioskRateLimitService rateLimitService,
-            com.percy.cursos.repository.IssuedTicketRepository tickets) {
+            com.percy.cursos.repository.IssuedTicketRepository tickets, ReservationPayments payments) {
+        this.payments = payments;
         this.tickets = tickets;
         this.reservationRepository = reservationRepository;
         this.mesaRepository = mesaRepository;
@@ -92,12 +94,13 @@ public class ReservationService {
 
     @Transactional(readOnly = true)
     public PublicReservationAvailabilityResponse getAvailability(LocalDateTime requestedDateTime, Integer partySize) {
-        LocalDateTime target = requestedDateTime != null ? requestedDateTime : LocalDateTime.now().plusHours(1);
+        LocalDateTime target = requestedDateTime != null ? requestedDateTime : LocalDateTime.now();
         LocalDate targetDate = target.toLocalDate();
         LocalDateTime from = target.minusMinutes(OVERLAP_MINUTES);
         LocalDateTime to = target.plusMinutes(OVERLAP_MINUTES);
 
         ReservationPolicy policy = getPolicyOrDefault();
+        checkBookingCutoff(policy, targetDate, LocalDateTime.now());
         Set<Integer> reservedTableIds = collectReservedTableIds(from, to, null);
 
         List<Mesa> allReservableTables = mesaRepository.findAllByOrderByNumeroMesaAsc().stream()
@@ -135,7 +138,8 @@ public class ReservationService {
                 policy.getOpeningTime(),
                 policy.getArrivalCutoffTime(),
                 policy.getNoShowPolicyText(),
-                policy.getWhatsappContactPhone());
+                policy.getWhatsappContactPhone(), policy.getBookingCutoffTime(), policy.getPaymentHoldMinutes(),
+                policy.getRefundDeadlineHours(), policy.getDoorToleranceMinutes());
 
         boolean closedBySchedule = !policy.getOpenDaysList().contains(targetDate.getDayOfWeek().name());
         boolean isBlocked = fullBlock != null || closedBySchedule;
@@ -151,6 +155,56 @@ public class ReservationService {
                 policySummary,
                 zoneViews,
                 tables);
+    }
+
+    private ReservationZone validateZone(List<Mesa> tables, LocalDate date) {
+        var names = tables.stream().map(this::resolveTableZoneName).distinct().toList();
+        if (names.size() > 1) throw new ConflictException("Selecciona mesas de una sola zona.");
+        if (tables.stream().anyMatch(m -> !m.isReservable())) throw new TableUnavailableException();
+        var zone = zoneRepository.findByNameIgnoreCase(names.getFirst()).orElse(null);
+        if (zone != null && (!zone.isActive() || dateBlockRepository.findByBlockDateAndActiveTrue(date)
+                .stream().anyMatch(block -> block.getZone() == null || block.getZone().getId().equals(zone.getId())))) {
+            throw new TableUnavailableException();
+        }
+        return zone;
+    }
+
+    private void validateReassignment(Reservation r, List<Mesa> tables) {
+        var zone = validateZone(tables, r.getReservationDateTime().toLocalDate());
+        if ((r.getPaymentKind() != null || (zone != null && zone.getPaymentMode() != PaymentMode.NONE))
+                && (r.getPaymentKind() == null || zone == null || !zone.getName().equalsIgnoreCase(r.getZonePreference()))) {
+            throw new ConflictException("No se puede cambiar la tarifa de una reserva desde Puerta.");
+        }
+    }
+
+    static void checkBookingCutoff(ReservationPolicy policy, LocalDate date, LocalDateTime now) {
+        var cutoff = policy.getBookingCutoffTime();
+        if (date.equals(now.toLocalDate()) && cutoff != null && !cutoff.isBlank()
+                && !now.toLocalTime().isBefore(LocalTime.parse(cutoff))) {
+            throw new ConflictException("BOOKING_CLOSED", "Ya cerraron las reservas de hoy. Elige otra fecha.");
+        }
+    }
+
+    public ReservationResponse checkout(String reference) {
+        return toResponse(payments.checkout(reference));
+    }
+
+    public List<PaymentGateway.Destination> paymentMethods() {
+        return payments.destinations(getPolicyOrDefault());
+    }
+
+    public ReservationResponse uploadReceipt(String reference, String channel,
+            org.springframework.web.multipart.MultipartFile file, String ip) {
+        rateLimitService.checkAllowed(ip);
+        return toResponse(payments.upload(reference, channel, file, getPolicyOrDefault()));
+    }
+
+    public List<ReservationResponse> reviews() {
+        return reservationRepository.findAwaitingReview().stream().map(this::toResponse).toList();
+    }
+
+    public ReservationResponse review(Integer id, ReservationPayments.Review review, Usuario operator) {
+        return toResponse(payments.review(id, review, operator, getPolicyOrDefault()));
     }
 
     public ReservationResponse createPublicReservation(PublicReservationRequest req, String clientIp) {
@@ -178,6 +232,7 @@ public class ReservationService {
             }
         } else {
             LocalDate reqDate = req.reservationDateTime().toLocalDate();
+            checkBookingCutoff(policy, reqDate, now);
             if (reqDate.isBefore(now.toLocalDate())) {
                 throw new BadRequestException("La fecha de la reserva no puede estar en el pasado");
             }
@@ -218,6 +273,7 @@ public class ReservationService {
                             dayStart,
                             dayEnd,
                             List.of(
+                                    ReservationStatus.PENDING_PAYMENT,
                                     ReservationStatus.PENDING_APPROVAL,
                                     ReservationStatus.CONFIRMED,
                                     ReservationStatus.PARTIAL_CHECKIN));
@@ -256,18 +312,30 @@ public class ReservationService {
             }
         }
 
+        // La mesa determina el precio incluso si el cliente omite o cambia la zona.
+        ReservationZone actual = assignedTables.isEmpty() ? zone : validateZone(assignedTables, targetDate);
+        if (actual != null && actual.getPaymentMode() != PaymentMode.NONE) {
+            if (assignedTables.isEmpty()) throw new TableUnavailableException();
+            if (fromDoor) throw new ConflictException("Usa la reserva web para las zonas con pago obligatorio.");
+            if (!req.reservationDateTime().toLocalTime().equals(LocalTime.parse(policy.getOpeningTime()))) {
+                throw new BadRequestException("Selecciona la hora de apertura para esta reserva.");
+            }
+        } else if (zone != null && zone.getPaymentMode() != PaymentMode.NONE) {
+            throw new ConflictException("La mesa no pertenece a la zona seleccionada.");
+        }
+        if (!fromDoor && actual != null && actual.isRequiresApproval()) requiresApproval = true;
         Reservation reservation = new Reservation();
         reservation.setContactName(contactName);
         reservation.setContactPhone(contactPhone);
         reservation.setReservationDateTime(req.reservationDateTime());
         reservation.setPartySize(req.partySize());
         reservation.setAssignedTables(assignedTables);
-        reservation.setZonePreference(zonePref);
+        reservation.setZonePreference(actual != null ? actual.getName() : zonePref);
         reservation.setOccasion(truncate(InputSanitizer.cleanText(req.occasion()), 50));
         reservation.setNotes(truncate(InputSanitizer.cleanText(req.notes()), 200));
         reservation.setGraceMinutes(resolveReservationGraceMinutes(req.reservationDateTime(), policy, fromDoor));
-        reservation.setMinConsumption(zone != null && zone.getMinConsumption().compareTo(BigDecimal.ZERO) > 0
-                ? zone.getMinConsumption()
+        reservation.setMinConsumption(actual != null && actual.getMinConsumption().compareTo(BigDecimal.ZERO) > 0
+                ? actual.getMinConsumption()
                 : null);
 
         PublicReservationAvailabilityResponse.EventNotice eventNotice = findEventNotice(targetDate);
@@ -277,6 +345,11 @@ public class ReservationService {
         }
 
         reservation.setStatus(requiresApproval ? ReservationStatus.PENDING_APPROVAL : ReservationStatus.CONFIRMED);
+
+        if (!fromDoor) checkBookingCutoff(policy, targetDate, LocalDateTime.now());
+        if (actual != null && actual.getPaymentMode() != PaymentMode.NONE) {
+            payments.hold(reservation, actual, policy, now);
+        }
 
         for (PublicReservationRequest.GuestInput gi : req.guests()) {
             String guestName = cleanRequired(gi.guestName(), "Todos los invitados deben tener nombre", 100);
@@ -291,7 +364,7 @@ public class ReservationService {
      * Permite completar o actualizar la lista de invitados usando el qrToken antes del check-in.
      */
     public ReservationResponse updatePublicGuests(String qrToken, List<PublicReservationRequest.GuestInput> guestInputs) {
-        Reservation reservation = reservationRepository.findByQrToken(qrToken.trim())
+        Reservation reservation = reservationRepository.findLockedByQrToken(qrToken.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada"));
         if (reservation.getStatus() != ReservationStatus.PENDING_APPROVAL
                 && reservation.getStatus() != ReservationStatus.CONFIRMED) {
@@ -348,6 +421,7 @@ public class ReservationService {
             lockAndValidateTables(currentIds, reservation.getPartySize(), from, to, reservation.getId());
         }
 
+        validateReassignment(reservation, reservation.getEffectiveTables());
         if (minConsumption != null) {
             reservation.setMinConsumption(minConsumption.compareTo(BigDecimal.ZERO) > 0 ? minConsumption : null);
         }
@@ -384,7 +458,7 @@ public class ReservationService {
      * Cancela una reserva desde el enlace público antes de que tenga check-in, liberando sus mesas.
      */
     public ReservationResponse cancelPublicReservation(String qrToken) {
-        Reservation reservation = reservationRepository.findByQrToken(qrToken.trim())
+        Reservation reservation = reservationRepository.findLockedByQrToken(qrToken.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada"));
         if (reservation.getStatus() == ReservationStatus.CANCELLED) {
             return toResponse(reservation);
@@ -393,7 +467,7 @@ public class ReservationService {
                 && reservation.getStatus() != ReservationStatus.CONFIRMED) {
             throw new ConflictException("Esta reserva ya no puede cancelarse desde la web.");
         }
-        reservation.setStatus(ReservationStatus.CANCELLED);
+        payments.cancel(reservation, LocalDateTime.now());
         Reservation saved = reservationRepository.save(reservation);
         log.info("event=reservation_cancelled source=public code={}", saved.getReservationCode());
         return toResponse(saved);
@@ -413,6 +487,7 @@ public class ReservationService {
                     ? reservationRepository.findAllByOrderByReservationDateTimeAsc()
                     : reservationRepository.findByStatusInOrderByReservationDateTimeAsc(
                             List.of(
+                                    ReservationStatus.PENDING_PAYMENT,
                                     ReservationStatus.PENDING_APPROVAL,
                                     ReservationStatus.CONFIRMED,
                                     ReservationStatus.PARTIAL_CHECKIN,
@@ -448,19 +523,69 @@ public class ReservationService {
     }
 
     @Transactional(readOnly = true)
-    public List<ReservationResponse> findReservationPass(String tokenOrCode) {
+    public DoorStatus doorStatus() {
+        return statusAt(getPolicyOrDefault(), LocalDateTime.now());
+    }
+
+    public record DoorStatus(boolean open, boolean openingDay, LocalDate serviceDate, String openingTime,
+            LocalDateTime accessFrom) {}
+
+    static DoorStatus statusAt(ReservationPolicy policy, LocalDateTime now) {
+        LocalTime opening = LocalTime.parse(policy.getOpeningTime());
+        LocalTime cutoff = LocalTime.parse(policy.getArrivalCutoffTime());
+        LocalDate date = now.toLocalDate();
+        if (cutoff.isBefore(opening) && now.toLocalTime().isBefore(cutoff)) {
+            date = date.minusDays(1);
+        } else if (!now.isBefore(date.plusDays(1).atTime(opening).minusMinutes(policy.getDoorToleranceMinutes()))) {
+            date = date.plusDays(1);
+        }
+        boolean day = policy.getOpenDaysList().contains(date.getDayOfWeek().name());
+        var start = date.atTime(opening).minusMinutes(policy.getDoorToleranceMinutes());
+        return new DoorStatus(day && !now.isBefore(start), day, date, policy.getOpeningTime(), start);
+    }
+
+    public void requireDoor(Usuario operator, String reason, String action, Reservation reservation) {
+        var status = doorStatus();
+        if (reservation != null && !reservation.getReservationDateTime().toLocalDate().equals(status.serviceDate())) {
+            throw new ConflictException("DOOR_NOT_OPEN", "La reserva no corresponde a esta jornada.");
+        }
+        if (status.open()) return;
+        String motive;
+        try {
+            motive = reason == null ? null : InputSanitizer.cleanText(
+                    java.net.URLDecoder.decode(reason, java.nio.charset.StandardCharsets.UTF_8));
+        } catch (IllegalArgumentException ex) {
+            throw new BadRequestException("Motivo de acceso inválido");
+        }
+        if (operator != null && "ROLE_ADMIN".equals(operator.getRol()) && motive != null
+                && motive.length() >= 4 && motive.length() <= 160) {
+            log.warn("event=door_override operator={} action={} reservation={} reason={}", operator.getUsername(),
+                    action, reservation == null ? null : reservation.getId(), motive.replaceAll("[\\r\\n]", " "));
+            return;
+        }
+        throw new ConflictException("DOOR_NOT_OPEN", status.openingDay()
+                ? "Puerta aún cerrada. Acceso desde las " + status.accessFrom().toLocalTime()
+                : "El local no abre esta jornada.");
+    }
+
+    @Transactional(readOnly = true)
+    public List<ReservationResponse> findReservationPass(String tokenOrCode, Usuario operator, String reason) {
+        requireDoor(operator, reason, "lookup", null);
         String code = tokenOrCode.trim();
         return reservationRepository.findByQrToken(code)
                 .or(() -> reservationRepository.findByReservationCodeIgnoreCase(code))
+                .filter(r -> r.getReservationDateTime().toLocalDate().equals(doorStatus().serviceDate()))
+                .filter(r -> r.getStatus() != ReservationStatus.PENDING_PAYMENT && r.getStatus() != ReservationStatus.EXPIRED)
                 .stream()
                 .map(this::toResponse)
                 .toList();
     }
 
-    public ReservationResponse checkInGuest(Integer reservationId, Integer guestId, Usuario doorOperator) {
+    public ReservationResponse checkInGuest(Integer reservationId, Integer guestId, Usuario doorOperator, String reason) {
         reservationRepository.lockForCheckIn(reservationId);
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada con ID: " + reservationId));
+        requireDoor(doorOperator, reason, "check_in", reservation);
 
         ReservationGuest guest = reservation.getGuests().stream()
                 .filter(g -> g.getId().equals(guestId))
@@ -474,10 +599,11 @@ public class ReservationService {
         return admitGuests(reservation, List.of(guest), doorOperator);
     }
 
-    public ReservationResponse checkInAllGuests(Integer reservationId, Usuario doorOperator) {
+    public ReservationResponse checkInAllGuests(Integer reservationId, Usuario doorOperator, String reason) {
         reservationRepository.lockForCheckIn(reservationId);
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada con ID: " + reservationId));
+        requireDoor(doorOperator, reason, "check_in", reservation);
 
         List<ReservationGuest> pending = reservation.getGuests().stream()
                 .filter(g -> !g.isCheckedIn())
@@ -493,7 +619,8 @@ public class ReservationService {
         if (reservation.getStatus() == ReservationStatus.PENDING_APPROVAL) {
             throw new ConflictException("Esta reserva aún está pendiente de aprobación; apruébala antes de registrar ingreso");
         }
-        if (reservation.getStatus() == ReservationStatus.CANCELLED || reservation.getStatus() == ReservationStatus.NO_SHOW) {
+        if (reservation.getStatus() == ReservationStatus.CANCELLED || reservation.getStatus() == ReservationStatus.NO_SHOW
+                || reservation.getStatus() == ReservationStatus.PENDING_PAYMENT || reservation.getStatus() == ReservationStatus.EXPIRED) {
             throw new ConflictException("La reserva está " + reservation.getStatus() + " y no admite ingresos");
         }
         if (toAdmit.isEmpty()) {
@@ -502,10 +629,6 @@ public class ReservationService {
 
         boolean wasFirstCheckIn = reservation.getGuests().stream().noneMatch(ReservationGuest::isCheckedIn);
         LocalDateTime now = LocalDateTime.now();
-        if (wasFirstCheckIn && now.isBefore(reservation.getReservationDateTime().minusHours(EARLY_CHECKIN_HOURS))) {
-            throw new ConflictException("Aún es muy pronto para hacer check-in de esta reserva ("
-                    + reservation.getReservationDateTime().toLocalDate() + ")");
-        }
         if (wasFirstCheckIn && isGracePeriodOver(reservation, now)) {
             throw new ConflictException("Ya pasó el tiempo de tolerancia de la reserva");
         }
@@ -562,7 +685,8 @@ public class ReservationService {
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada con ID: " + reservationId));
 
-        if (reservation.getStatus() == ReservationStatus.CANCELLED || reservation.getStatus() == ReservationStatus.NO_SHOW) {
+        if (reservation.getStatus() == ReservationStatus.CANCELLED || reservation.getStatus() == ReservationStatus.NO_SHOW
+                || reservation.getStatus() == ReservationStatus.PENDING_PAYMENT || reservation.getStatus() == ReservationStatus.EXPIRED) {
             throw new ConflictException("No se pueden añadir invitados a una reserva " + reservation.getStatus());
         }
         ReservationPolicy policy = getPolicyOrDefault();
@@ -611,6 +735,7 @@ public class ReservationService {
         LocalDateTime to = reservation.getReservationDateTime().plusMinutes(OVERLAP_MINUTES);
         List<Mesa> chosen = lockAndValidateTables(mesaIds, reservation.getPartySize(), from, to, reservation.getId());
 
+        validateReassignment(reservation, chosen);
         reservation.setAssignedTables(chosen);
         Reservation saved = reservationRepository.save(reservation);
         log.info("event=reservation_table_reassigned code={} tables={} by={}",
@@ -626,42 +751,42 @@ public class ReservationService {
                 || reservation.getGuests().stream().anyMatch(ReservationGuest::isCheckedIn)) {
             throw new ConflictException("Solo se pueden marcar como No Asistió reservas confirmadas sin ingresos");
         }
-        reservation.setStatus(ReservationStatus.NO_SHOW);
+        if (reservation.getPaymentKind() != null && !isGracePeriodOver(reservation, LocalDateTime.now())) {
+            throw new ConflictException("La mesa pagada se conserva hasta la hora límite de llegada.");
+        }
+        ReservationPayments.noShow(reservation);
         Reservation saved = reservationRepository.save(reservation);
         log.info("event=reservation_noshow code={} by={}", saved.getReservationCode(), operator.getUsername());
         return toResponse(saved);
     }
 
     public ReservationResponse cancelReservation(Integer reservationId, Usuario operator) {
+        reservationRepository.lockForCheckIn(reservationId);
         Reservation reservation = reservationRepository.findById(reservationId)
                 .orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada"));
+        if (reservation.getStatus() == ReservationStatus.NO_SHOW || reservation.getStatus() == ReservationStatus.EXPIRED) {
+            throw new ConflictException("La reserva ya venció.");
+        }
         if (reservation.getStatus() == ReservationStatus.PARTIAL_CHECKIN
                 || reservation.getStatus() == ReservationStatus.COMPLETED_CHECKIN) {
             throw new ConflictException("No se puede cancelar una reserva que ya tiene invitados dentro del local");
         }
-        reservation.setStatus(ReservationStatus.CANCELLED);
+        payments.cancel(reservation, LocalDateTime.now());
         Reservation saved = reservationRepository.save(reservation);
         log.info("event=reservation_cancelled code={} by={}", saved.getReservationCode(), operator.getUsername());
         return toResponse(saved);
     }
 
     /** Marca automáticamente como NO_SHOW las reservas vencidas sin ningún check-in. */
-    @Scheduled(fixedDelay = 300000)
+    @Scheduled(fixedDelay = 60000)
     public void expireNoShowReservations() {
         LocalDateTime now = LocalDateTime.now();
-        List<Reservation> confirmed = reservationRepository.findByStatusInOrderByReservationDateTimeAsc(
-                List.of(ReservationStatus.CONFIRMED));
-        int expired = 0;
-        for (Reservation r : confirmed) {
-            if (isGracePeriodOver(r, now)
+        for (Reservation r : reservationRepository.findExpirable(now)) {
+            ReservationPayments.expire(r, now);
+            if (r.getStatus() == ReservationStatus.CONFIRMED && isGracePeriodOver(r, now)
                     && r.getGuests().stream().noneMatch(ReservationGuest::isCheckedIn)) {
-                r.setStatus(ReservationStatus.NO_SHOW);
-                reservationRepository.save(r);
-                expired++;
+                ReservationPayments.noShow(r);
             }
-        }
-        if (expired > 0) {
-            log.info("event=reservations_marked_noshow count={}", expired);
         }
     }
 
@@ -795,7 +920,7 @@ public class ReservationService {
                 .sum();
 
         boolean hasEnoughSpace = partySize == null || partySize <= 0 || maxFreeCapacity >= partySize;
-        boolean available = blockedReason == null && (hasEnoughSpace || zone.isRequiresApproval());
+        boolean available = blockedReason == null && (hasEnoughSpace || (zone.isRequiresApproval() && zone.getPaymentMode() == PaymentMode.NONE));
 
         return new PublicReservationAvailabilityResponse.ZoneAvailability(
                 zone.getId(),
@@ -806,7 +931,8 @@ public class ReservationService {
                 zone.isRequiresApproval(),
                 available,
                 blockedReason,
-                maxFreeCapacity);
+                maxFreeCapacity, zone.getPaymentMode(), zone.getDepositType(), zone.getDepositValue(),
+                zone.getTablePrice(), zone.getPaymentKind(), zone.checkoutAmount());
     }
 
     private PublicReservationAvailabilityResponse.EventNotice findEventNotice(LocalDate date) {
@@ -874,7 +1000,8 @@ public class ReservationService {
         return new ReservationResponse(
                 r.getId(),
                 r.getReservationCode(),
-                r.getQrToken(),
+                r.getStatus() == ReservationStatus.PENDING_PAYMENT || r.getStatus() == ReservationStatus.EXPIRED
+                        ? null : r.getQrToken(),
                 r.getContactName(),
                 r.getContactPhone(),
                 r.getReservationDateTime(),
@@ -897,6 +1024,11 @@ public class ReservationService {
                 policy.getEntryRulesText(),
                 checkedInCount,
                 r.getCreatedAt(),
+                r.getAmountDue(), r.getAmountPaid(), r.getAmountDue().subtract(r.getAmountPaid()),
+                r.getCheckoutAmount(), r.getPaymentKind(), r.getPaymentStatus(), r.getPaidAt(), r.getPaymentExpiresAt(),
+                r.getRefundDeadlineHours(),
+                r.getStatus() == ReservationStatus.PENDING_PAYMENT ? r.getPaymentReference() : null,
+                r.getPaymentChannel(), r.getReceiptUploadedAt(), r.getPaymentRejection(), r.getReceiptPath() != null,
                 guests);
     }
 

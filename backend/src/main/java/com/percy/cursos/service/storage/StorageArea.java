@@ -8,6 +8,8 @@ package com.percy.cursos.service.storage;
 public enum StorageArea {
 
     /** QRs oficiales de Yape/Plin del local: lectura pública desde el kiosco. */
+    RESERVATION_RECEIPT("reservation-receipts"),
+
     PAYMENT_QR("payment-qr"),
 
     /** Capturas de pago enviadas por clientes: solo personal autenticado (ADMIN, CAJERO, MESERO). */

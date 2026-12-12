@@ -72,7 +72,7 @@ public class SecurityConfig {
                     .requestMatchers(HttpMethod.GET, "/api/v1/categorias/**").permitAll()
                     // Lectura pública y envío de pedidos/reservas para clientes (kiosco QR y reservas web)
                     .requestMatchers(HttpMethod.GET, "/api/v1/public/**").permitAll()
-                    .requestMatchers(HttpMethod.POST, "/api/v1/public/kiosk/**", "/api/v1/public/reservations/**").permitAll()
+                    .requestMatchers(HttpMethod.POST, "/api/v1/public/payments/webhook", "/api/v1/public/kiosk/**", "/api/v1/public/reservations/**").permitAll()
                     .requestMatchers(HttpMethod.PUT, "/api/v1/public/reservations/*/guests").permitAll()
                     // Todo lo demás exige token JWT válido
                     .anyRequest().authenticated())
@@ -93,7 +93,7 @@ public class SecurityConfig {
                 .toList();
         config.setAllowedOrigins(origins);
         config.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept"));
+        config.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Door-Reason"));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", config);

@@ -535,3 +535,8 @@
   .form-actions { flex-direction: column-reverse; }
   .form-actions button { width: 100%; flex: none !important; }
 }
+
+.payment-step { display: grid; gap: 12px; max-width: 30rem; margin-inline: auto; overflow-wrap: anywhere; }
+.payment-step > * { min-width: 0; margin: 0; }
+.payment-step img { width: min(100%, 12rem); margin-inline: auto; border-radius: var(--radio-lg); }
+.payment-step input[hidden] { display: none; }

@@ -76,7 +76,11 @@ export async function renderPass(pass: ReservationResponse, date: string, openin
   const modules = qr.width / 16;
   const size = Math.floor(640 / modules) * modules / 2;
   ctx.drawImage(qr, (760 - size) / 2, 840 - size / 2, size, size);
-  text(pending ? 'Espera la aprobación del local' : 'Presenta este pase en puerta',
+  const paid = pass.paymentStatus === 'PAID'
+    ? (pass.paymentKind === 'CONSUMABLE' ? 'Consumible' : 'Mesa no consumible')
+      + ' · Pagado S/ ' + pass.amountPaid?.toFixed(2) + ' · Saldo S/ ' + pass.balance?.toFixed(2)
+    : null;
+  text(paid ?? (pending ? 'Espera la aprobación del local' : 'Presenta este pase en puerta'),
     380, 1030, 28, 680, 700, ink, 'center');
   const notice = pass.noShowPolicyText || 'Si llegas después de la hora límite, se libera la mesa.';
   const lines: string[] = [];

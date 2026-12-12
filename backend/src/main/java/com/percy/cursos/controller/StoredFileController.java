@@ -28,7 +28,16 @@ public class StoredFileController {
 
     private final QrOrderPaymentRepository payments;
 
-    public StoredFileController(FileStorageService fileStorageService, QrOrderPaymentRepository payments) {
+    private final com.percy.cursos.service.ReservationPayments reservations;
+
+    @GetMapping("/reservation-receipts/{id}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'CAJERO', 'HOST')")
+    public ResponseEntity<Resource> reservationReceipt(@PathVariable Integer id) {
+        return ImageResponses.inline(reservations.receipt(id), CacheControl.noStore().cachePrivate());
+    }
+
+    public StoredFileController(com.percy.cursos.service.ReservationPayments reservations, FileStorageService fileStorageService, QrOrderPaymentRepository payments) {
+        this.reservations = reservations;
         this.payments = payments;
         this.fileStorageService = fileStorageService;
     }

@@ -11,6 +11,7 @@ public record PaymentMethodSettingResponse(
         String holderName,
         String phoneNumber,
         boolean enabled,
+        boolean reservationsEnabled,
         boolean hasQrImage,
         String qrImageUrl,
         LocalDateTime updatedAt) {

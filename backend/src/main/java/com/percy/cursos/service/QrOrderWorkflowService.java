@@ -148,7 +148,7 @@ public class QrOrderWorkflowService {
      * libera los ítems al KDS y emite el comprobante sin cerrar la sesión de la mesa.
      */
     public QrOrderSummaryResponse settleInPos(Integer qrPaymentId, SettleQrPosRequest req, Usuario operator) {
-        if (req == null || req.pagos() == null || req.pagos().isEmpty()) {
+        if (req == null || req.pagos() == null) {
             throw new BadRequestException("Debe registrar al menos un método de pago");
         }
         for (ItemPagoRequest item : req.pagos()) {
@@ -313,6 +313,7 @@ public class QrOrderWorkflowService {
         }
         pedidoRepository.save(pedido);
 
+        qr.getPedido().releaseReservationCredit();
         qr.setStatus(QrPaymentStatus.REJECTED);
         qr.setRejectionReason(reason);
         qr.setVerifiedBy(operator);
@@ -414,7 +415,8 @@ public class QrOrderWorkflowService {
                 qr.getPaymentMode().name(),
                 qr.getStatus().name(),
                 qr.getDigitalChannel() != null ? qr.getDigitalChannel().name() : null,
-                p.getTotalAcumulado(),
+                p.amountToCollect(),
+                p.getReservationCredit(),
                 qr.getDigitalAmount(),
                 qr.getCashAmount(),
                 qr.getCashReceived(),

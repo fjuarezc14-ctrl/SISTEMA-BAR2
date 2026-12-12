@@ -14,7 +14,46 @@ export interface EventNotice {
   startingCoverPrice: number;
 }
 
+export interface DoorStatus {
+  open: boolean;
+  openingDay: boolean;
+  serviceDate: string;
+  openingTime: string;
+  accessFrom: string;
+}
+
+export interface PaymentDestination {
+  channel: string;
+  holder: string;
+  number: string;
+  bank: string | null;
+  qrImageUrl: string | null;
+}
+
+export interface ZonePayment {
+  paymentMode?: 'NONE' | 'FULL' | 'DEPOSIT';
+  depositType?: 'FIXED' | 'PERCENT';
+  depositValue?: number;
+  tablePrice?: number;
+  paymentKind?: 'CONSUMABLE' | 'TABLE_FEE';
+  checkoutAmount?: number;
+}
+
+export function checkoutPrice(zone: ZonePayment): number {
+  if (zone.paymentMode === 'FULL') return zone.tablePrice ?? 0;
+  if (zone.paymentMode !== 'DEPOSIT') return 0;
+  if (zone.depositType !== 'PERCENT') return zone.depositValue ?? 0;
+  return Math.round(Math.round((zone.tablePrice ?? 0) * 100) * Math.round((zone.depositValue ?? 0) * 100) / 10000) / 100;
+}
+
 export interface ReservationPolicySummary {
+  bookingCutoffTime?: string | null;
+  paymentHoldMinutes?: number;
+  refundDeadlineHours?: number;
+  doorToleranceMinutes?: number;
+  bankName?: string | null;
+  accountHolder?: string | null;
+  bankAccount?: string | null;
   autoConfirmMaxPartySize: number;
   maxPartySize: number;
   defaultGraceMinutes: number;
@@ -29,7 +68,7 @@ export interface ReservationPolicySummary {
   noShowPolicyText: string | null;
 }
 
-export interface ZoneAvailability {
+export interface ZoneAvailability extends ZonePayment {
   id: number;
   name: string;
   icon: string;
@@ -51,7 +90,7 @@ export interface PublicReservationAvailability {
   tables: AvailableTable[];
 }
 
-export interface ReservationZoneConfig {
+export interface ReservationZoneConfig extends ZonePayment {
   id: number;
   name: string;
   icon: string;
@@ -115,6 +154,19 @@ export interface ReservationGuestView {
 }
 
 export interface ReservationResponse {
+  amountDue?: number;
+  amountPaid?: number;
+  balance?: number;
+  checkoutAmount?: number;
+  paymentKind?: ZonePayment['paymentKind'];
+  paymentStatus?: 'NONE' | 'PENDING' | 'PAID' | 'REFUND_PENDING' | 'REFUNDED' | 'FORFEITED';
+  paymentExpiresAt?: string;
+  checkoutToken?: string;
+  paymentChannel?: string;
+  receiptUploadedAt?: string;
+  receiptAvailable?: boolean;
+  paymentRejection?: string;
+  refundDeadlineHours?: number;
   id: number;
   reservationCode: string;
   qrToken: string;

@@ -1,6 +1,7 @@
 package com.percy.cursos.dto;
 
 import java.math.BigDecimal;
+import com.percy.cursos.model.*;
 import java.util.List;
 
 /**
@@ -33,7 +34,11 @@ public record PublicReservationAvailabilityResponse(
             String openingTime,
             String arrivalCutoffTime,
             String noShowPolicyText,
-            String whatsappContactPhone) {}
+            String whatsappContactPhone,
+            String bookingCutoffTime,
+            Integer paymentHoldMinutes,
+            Integer refundDeadlineHours,
+            Integer doorToleranceMinutes) {}
 
     public record ZoneAvailability(
             Integer id,
@@ -44,7 +49,13 @@ public record PublicReservationAvailabilityResponse(
             boolean requiresApproval,
             boolean available,
             String blockedReason,
-            int maxAvailableCapacity) {}
+            int maxAvailableCapacity,
+            PaymentMode paymentMode,
+            DepositType depositType,
+            BigDecimal depositValue,
+            BigDecimal tablePrice,
+            PaymentKind paymentKind,
+            BigDecimal checkoutAmount) {}
 
     public record AvailableTable(
             Integer id,

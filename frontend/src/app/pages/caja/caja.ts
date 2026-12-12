@@ -182,7 +182,7 @@ export class Caja implements OnInit, OnDestroy {
 
   // Total a cobrar según el modo
   totalPagar = computed(() =>
-    this.modoPos() === 'MOSTRADOR' ? this.totalMostrador() : (this.preCuenta()?.totalAcumulado ?? 0)
+    this.modoPos() === 'MOSTRADOR' ? this.totalMostrador() : +((this.preCuenta()?.totalAcumulado ?? 0) - (this.preCuenta()?.reservationCredit ?? 0)).toFixed(2)
   );
 
   // La boleta desde S/ 700 exige DNI y nombre del cliente
@@ -255,7 +255,7 @@ export class Caja implements OnInit, OnDestroy {
   // Validador de suma exacta en pago mixto
   sumaPagosValida = computed(() => {
     const total = this.totalPagar();
-    if (total <= 0) return false;
+    if (total <= 0) return total === 0 && this.modoPos() !== 'MOSTRADOR' && (this.preCuenta()?.reservationCredit ?? 0) > 0;
 
     const m = this.metodoPago();
     if (m === 'EFECTIVO') {
@@ -519,7 +519,7 @@ export class Caja implements OnInit, OnDestroy {
       next: (orden) => {
         this.preCuenta.set(orden);
         this.cargandoPreCuenta.set(false);
-        const total = orden.totalAcumulado;
+        const total = this.totalPagar();
         this.montoEfectivo.set(total);
         this.efectivoRecibido.set(total);
         this.montoYape.set(0);
@@ -683,6 +683,7 @@ export class Caja implements OnInit, OnDestroy {
   // Pagos según el método elegido (montos redondeados a centavos)
   private construirPagos(total: number): ItemPagoRequest[] {
     const pagos: ItemPagoRequest[] = [];
+    if (total === 0) return pagos;
     const metodo = this.metodoPago();
     if (metodo === 'EFECTIVO') {
       pagos.push({
@@ -891,7 +892,8 @@ export class Caja implements OnInit, OnDestroy {
           numeroComensales: 1,
           tipoPedido: 'MESA',
           estado: qr.orderStatus,
-          totalAcumulado: qr.totalAmount,
+          totalAcumulado: qr.totalAmount + (qr.reservationCredit ?? 0),
+          reservationCredit: qr.reservationCredit,
           fechaHoraApertura: qr.createdAt,
           detalles: qr.items.map((it, idx) => ({
             id: idx + 1,

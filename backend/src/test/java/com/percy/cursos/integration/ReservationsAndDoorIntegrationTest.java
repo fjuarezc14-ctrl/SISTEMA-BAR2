@@ -59,6 +59,12 @@ class ReservationsAndDoorIntegrationTest {
     private ReservationRepository reservationRepository;
 
     @Autowired
+    private com.percy.cursos.repository.ReservationZoneRepository zoneRepository;
+
+    @Autowired
+    private com.percy.cursos.service.ReservationService service;
+
+    @Autowired
     private ReservationPolicyRepository policyRepository;
 
     @Autowired
@@ -86,8 +92,10 @@ class ReservationsAndDoorIntegrationTest {
         ReservationPolicy policy = policyRepository.findById(ReservationPolicy.SINGLETON_ID)
                 .orElseGet(ReservationPolicy::new);
         policy.setOpenDays("MONDAY,TUESDAY,WEDNESDAY,THURSDAY,FRIDAY,SATURDAY,SUNDAY");
-        policy.setOpeningTime("21:30");
-        policy.setArrivalCutoffTime("23:00");
+        policy.setOpeningTime("00:00");
+        policy.setDoorToleranceMinutes(0);
+        policy.setBookingCutoffTime(null);
+        policy.setArrivalCutoffTime("23:59");
         policyRepository.save(policy);
     }
 
@@ -109,8 +117,53 @@ class ReservationsAndDoorIntegrationTest {
     }
 
     @Test
+    @org.springframework.transaction.annotation.Transactional
+    void migrationPreservesLegacyRowsAndCanRunTwice(
+            @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc,
+            @Autowired com.percy.cursos.config.ReservationSchemaUpdater updater) {
+        // Tablas temporales de PostgreSQL ocultan las del esquema real durante esta transacción.
+        for (String name : List.of("reservation_zones", "reservation_policies", "usuarios", "ventas",
+                "pedidos", "payment_method_settings")) {
+            jdbc.execute("CREATE TEMP TABLE " + name + " (id integer PRIMARY KEY) ON COMMIT DROP");
+        }
+        jdbc.execute("CREATE TEMP TABLE reservations (id integer PRIMARY KEY, status varchar(25) "
+                + "CHECK (status IN ('CONFIRMED'))) ON COMMIT DROP");
+        jdbc.execute("INSERT INTO usuarios VALUES (41)");
+        jdbc.execute("INSERT INTO reservations VALUES (7,'CONFIRMED')");
+        jdbc.execute("INSERT INTO reservation_zones VALUES (3)");
+        updater.run(null);
+        updater.run(null);
+        assertEquals(41, jdbc.queryForObject("SELECT id FROM usuarios", Integer.class));
+        assertEquals("CONFIRMED", jdbc.queryForObject("SELECT status FROM reservations WHERE id=7", String.class));
+        assertEquals("NONE", jdbc.queryForObject("SELECT payment_mode FROM reservation_zones WHERE id=3", String.class));
+        jdbc.execute("INSERT INTO reservations (id,status) VALUES (8,'PENDING_PAYMENT'),(9,'EXPIRED')");
+    }
+
+    @Test
     void concurrentRequestsForLastTable() throws Exception {
+        raceForTable(false);
+    }
+
+    @Test
+    void unpaidRaceReservesOneTableUntilExpiration() throws Exception {
+        raceForTable(true);
+    }
+
+    private void raceForTable(boolean paid) throws Exception {
         String zone = "Race-" + UUID.randomUUID().toString().substring(0, 8);
+        if (paid) {
+            var tariff = new com.percy.cursos.model.ReservationZone();
+            tariff.setName(zone);
+            tariff.setTablePrice(new java.math.BigDecimal("500.00"));
+            tariff.setPaymentMode(com.percy.cursos.model.PaymentMode.FULL);
+            zoneRepository.save(tariff);
+            var policy = policyRepository.findById(1).orElseThrow();
+            policy.setOpeningTime("21:30");
+            policy.setBankName("Banco de prueba");
+            policy.setBankAccount("123456789");
+            policy.setAccountHolder("Titular de prueba");
+            policyRepository.save(policy);
+        }
         Mesa table = new Mesa(zone, 4, "LIBRE");
         table.setZoneName(zone);
         mesaRepository.save(table);
@@ -125,6 +178,7 @@ class ReservationsAndDoorIntegrationTest {
                         """.formatted(phone, time, zone);
                 start.await(10, TimeUnit.SECONDS);
                 return mvc.perform(post("/api/v1/public/reservations")
+                        .with(request -> { request.setRemoteAddr("192.0." + (paid ? "2." : "3.") + prefix); return request; })
                         .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn().getResponse();
             })).toList();
             var first = requests.get(0).get(20, TimeUnit.SECONDS);
@@ -133,6 +187,16 @@ class ReservationsAndDoorIntegrationTest {
             var loser = first.getStatus() == 409 ? first : second;
             assertEquals("TABLE_UNAVAILABLE", mapper.readTree(loser.getContentAsString()).path("error").asText());
             assertEquals(1, reservationRepository.findOverlappingForTable(table.getId(), time, time).size());
+            if (paid) {
+                var hold = reservationRepository.findOverlappingForTable(table.getId(), time, time).getFirst();
+                assertEquals(com.percy.cursos.model.ReservationStatus.PENDING_PAYMENT, hold.getStatus());
+                hold.setPaymentExpiresAt(LocalDateTime.now().minusSeconds(1));
+                reservationRepository.saveAndFlush(hold);
+                service.expireNoShowReservations();
+                assertEquals(0, reservationRepository.findOverlappingForTable(table.getId(), time, time).size());
+                assertEquals(com.percy.cursos.model.ReservationStatus.EXPIRED,
+                        reservationRepository.findById(hold.getId()).orElseThrow().getStatus());
+            }
         }
     }
 

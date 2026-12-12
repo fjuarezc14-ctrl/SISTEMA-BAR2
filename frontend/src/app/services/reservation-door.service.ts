@@ -6,6 +6,8 @@ import {
   BarEventCreatePayload,
   BarEventResponse,
   DoorTableAvailability,
+  DoorStatus,
+  PaymentDestination,
   IssuedTicketResponse,
   IssueTicketsPayload,
   PublicReservationAvailability,
@@ -39,6 +41,39 @@ export class ReservationDoorService {
 
   createPublicReservation(payload: PublicReservationPayload): Observable<ReservationResponse> {
     return this.http.post<ReservationResponse>(this.publicResApi, payload);
+  }
+
+  reservationMethods() {
+    return this.http.get<PaymentDestination[]>(this.publicResApi + '/payment-methods');
+  }
+
+  checkout(reference: string) {
+    return this.http.get<ReservationResponse>(this.publicResApi + '/checkout/' + encodeURIComponent(reference));
+  }
+
+  uploadReceipt(reference: string, channel: string, file: File) {
+    const form = new FormData();
+    form.append('channel', channel);
+    form.append('file', file);
+    return this.http.post<ReservationResponse>(
+      this.publicResApi + '/checkout/' + encodeURIComponent(reference) + '/receipt', form);
+  }
+
+  doorStatus() {
+    return this.http.get<DoorStatus>(this.doorApi + '/status');
+  }
+
+  paymentQueue() {
+    return this.http.get<ReservationResponse[]>(this.doorApi + '/payments');
+  }
+
+  reviewPayment(r: ReservationResponse, action: string, detail: string) {
+    return this.http.post<ReservationResponse>(this.doorApi + '/payments/' + r.id,
+      { action, detail, receiptUploadedAt: r.receiptUploadedAt });
+  }
+
+  private override(reason?: string): Record<string, string> {
+    return reason?.trim() ? { 'X-Door-Reason': encodeURIComponent(reason.trim()) } : {};
   }
 
   getPublicPass(token: string): Observable<ReservationResponse> {
@@ -115,17 +150,17 @@ export class ReservationDoorService {
     return this.http.get<DoorTableAvailability>(`${this.doorApi}/reservations/tables`, { params });
   }
 
-  checkInGuest(reservationId: number, guestId: number): Observable<ReservationResponse> {
+  checkInGuest(reservationId: number, guestId: number, reason?: string): Observable<ReservationResponse> {
     return this.http.post<ReservationResponse>(
       `${this.doorApi}/reservations/${reservationId}/guests/${guestId}/check-in`,
-      {}
+      {}, { headers: this.override(reason) }
     );
   }
 
-  checkInAllGuests(reservationId: number): Observable<ReservationResponse> {
+  checkInAllGuests(reservationId: number, reason?: string): Observable<ReservationResponse> {
     return this.http.post<ReservationResponse>(
       `${this.doorApi}/reservations/${reservationId}/check-in-all`,
-      {}
+      {}, { headers: this.override(reason) }
     );
   }
 
@@ -195,9 +230,9 @@ export class ReservationDoorService {
     return this.http.post<ReservationResponse>(`${this.doorApi}/reservations/${reservationId}/no-show`, {});
   }
 
-  findReservationPass(tokenOrCode: string): Observable<ReservationResponse[]> {
+  findReservationPass(tokenOrCode: string, reason?: string): Observable<ReservationResponse[]> {
     const params = new HttpParams().set('tokenOrCode', tokenOrCode);
-    return this.http.get<ReservationResponse[]>(`${this.doorApi}/reservations/lookup`, { params });
+    return this.http.get<ReservationResponse[]>(`${this.doorApi}/reservations/lookup`, { params, headers: this.override(reason) });
   }
 
   cancelReservation(reservationId: number): Observable<ReservationResponse> {
@@ -208,11 +243,11 @@ export class ReservationDoorService {
     return this.http.get<IssuedTicketResponse[]>(`${this.doorApi}/tickets`);
   }
 
-  issueTickets(payload: IssueTicketsPayload): Observable<IssuedTicketResponse[]> {
-    return this.http.post<IssuedTicketResponse[]>(`${this.doorApi}/tickets/issue`, payload);
+  issueTickets(payload: IssueTicketsPayload, reason?: string): Observable<IssuedTicketResponse[]> {
+    return this.http.post<IssuedTicketResponse[]>(`${this.doorApi}/tickets/issue`, payload, { headers: this.override(reason) });
   }
 
-  scanTicket(tokenOrCode: string): Observable<ScanTicketResponse> {
-    return this.http.post<ScanTicketResponse>(`${this.doorApi}/tickets/scan`, { tokenOrCode });
+  scanTicket(tokenOrCode: string, reason?: string): Observable<ScanTicketResponse> {
+    return this.http.post<ScanTicketResponse>(`${this.doorApi}/tickets/scan`, { tokenOrCode }, { headers: this.override(reason) });
   }
 }

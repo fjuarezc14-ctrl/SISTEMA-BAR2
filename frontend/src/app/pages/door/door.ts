@@ -1,3 +1,5 @@
+import { SecureImageService } from '../../services/secure-image.service';
+import { DoorStatus } from '../../models/reservation-door.model';
 import { EditableNumber } from '../../directives/editable-number';
 import { CommonModule } from '@angular/common';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
@@ -37,7 +39,7 @@ export class Door implements OnInit, OnDestroy {
   private cashRegisterService = inject(CashRegisterService);
   private notif = inject(NotificacionService);
 
-  activeTab = signal<'RESERVATIONS' | 'TICKETS' | 'EVENTS'>('RESERVATIONS');
+  activeTab = signal<'RESERVATIONS' | 'TICKETS' | 'EVENTS' | 'PAYMENTS' | 'CASH' | 'MANUAL'>('RESERVATIONS');
   events = signal<BarEventResponse[]>([]);
   reservations = signal<ReservationResponse[]>([]);
   recentTickets = signal<IssuedTicketResponse[]>([]);
@@ -45,9 +47,71 @@ export class Door implements OnInit, OnDestroy {
   openingDoor = signal<{ register: CashRegisterStatus; checklist: OpeningChecklist } | null>(null);
   hasOpenShift = signal<boolean>(false);
   reservationQuery = signal<string>('');
-  reservationDateFilter = signal<'TODAY' | 'TOMORROW' | 'UPCOMING' | 'ALL'>('ALL');
-  reservationStatusFilter = signal<'ACTIVE' | 'PENDING_APPROVAL' | 'CONFIRMED' | 'PARTIAL_CHECKIN' | 'COMPLETED_CHECKIN' | 'INACTIVE'>('ACTIVE');
-  showReservationScanner = signal<boolean>(false);
+  reservationDateFilter = signal<'TODAY' | 'TOMORROW' | 'UPCOMING' | 'ALL'>('TODAY');
+  reservationStatusFilter = signal<'ACTIVE' | 'PENDING_PAYMENT' | 'PENDING_APPROVAL' | 'CONFIRMED' | 'PARTIAL_CHECKIN' | 'COMPLETED_CHECKIN' | 'INACTIVE'>('ACTIVE');
+  private images = inject(SecureImageService);
+  door = signal<DoorStatus | null>(null);
+  overrideReason = signal('');
+  canEnter = computed(() => !!this.door()?.open || (this.auth.esAdmin() && this.overrideReason().trim().length >= 4));
+  queue = signal<ReservationResponse[]>([]);
+  reviewing = signal<ReservationResponse | null>(null);
+  receiptUrl = signal('');
+  detail = signal('');
+  private receiptRequest?: import('rxjs').Subscription;
+
+  openPayment(r: ReservationResponse): void {
+    this.closePayment();
+    this.reviewing.set(r);
+    if (!r.receiptAvailable) return;
+    this.receiptRequest = this.images.loadObjectUrl('/api/v1/files/reservation-receipts/' + r.id).subscribe({
+      next: url => this.receiptUrl.set(url),
+      error: err => this.showError(err, 'No se pudo abrir la captura.'),
+    });
+  }
+
+  closePayment(): void {
+    this.receiptRequest?.unsubscribe();
+    this.images.revoke(this.receiptUrl());
+    this.reviewing.set(null);
+    this.receiptUrl.set('');
+    this.detail.set('');
+  }
+
+  decide(action: 'APPROVE' | 'REJECT' | 'REFUND'): void {
+    const r = this.reviewing();
+    if (!r || this.busy() || (action !== 'APPROVE' && !this.auth.esAdmin())) return;
+    this.busy.set(true);
+    this.doorService.reviewPayment(r, action, this.detail().trim()).subscribe({
+      next: updated => {
+        this.busy.set(false);
+        this.closePayment();
+        this.notif.mostrar(action === 'APPROVE' ? 'Abono verificado. Pase confirmado.' :
+          action === 'REFUND' ? 'Devolución registrada.' : 'Captura rechazada. El cliente puede reenviarla.', 'exito');
+        if (action === 'APPROVE' && this.isSameLocalDate(updated.reservationDateTime, 0)) this.focusReservation(updated);
+        this.refreshAll();
+      },
+      error: err => {
+        this.busy.set(false);
+        this.showError(err, 'No se pudo revisar el pago.');
+      },
+    });
+  }
+
+  private focusReservation(r: ReservationResponse): void {
+    this.activeTab.set('RESERVATIONS');
+    this.reservationDateFilter.set('TODAY');
+    this.reservationStatusFilter.set('ACTIVE');
+    this.reservationQuery.set(r.reservationCode);
+    this.reservations.set([r]);
+    this.expandedReservationIds.set(new Set([r.id]));
+    this.stopCamera();
+    setTimeout(() => document.getElementById('reservation-' + r.id)?.scrollIntoView?.({ block: 'nearest' }));
+  }
+
+  canCheckIn(r: ReservationResponse): boolean {
+    return this.canEnter() && this.isSameLocalDate(r.reservationDateTime, 0)
+      && ['CONFIRMED', 'PARTIAL_CHECKIN'].includes(r.status);
+  }
   expandedReservationIds = signal<Set<number>>(new Set());
   pendingAction = signal<{ reservationId: number; type: 'CANCEL' | 'NO_SHOW' } | null>(null);
   busy = signal<boolean>(false);
@@ -167,9 +231,9 @@ export class Door implements OnInit, OnDestroy {
     return list.filter((r) => {
       const statusOk =
         statusFilter === 'ACTIVE'
-          ? r.status === 'PENDING_APPROVAL' || r.status === 'CONFIRMED' || r.status === 'PARTIAL_CHECKIN' || r.status === 'COMPLETED_CHECKIN'
+          ? r.status === 'PENDING_PAYMENT' || r.status === 'PENDING_APPROVAL' || r.status === 'CONFIRMED' || r.status === 'PARTIAL_CHECKIN' || r.status === 'COMPLETED_CHECKIN'
           : statusFilter === 'INACTIVE'
-            ? r.status === 'CANCELLED' || r.status === 'NO_SHOW'
+            ? r.status === 'EXPIRED' || r.status === 'CANCELLED' || r.status === 'NO_SHOW'
             : r.status === statusFilter;
       if (!statusOk) return false;
 
@@ -181,12 +245,13 @@ export class Door implements OnInit, OnDestroy {
   });
 
   reservationKpis = computed(() => {
-    const all = this.reservations();
+    const all = this.reservations().filter(r => this.isSameLocalDate(r.reservationDateTime, 0));
     const active = all.filter((r) => r.status === 'CONFIRMED' || r.status === 'PARTIAL_CHECKIN' || r.status === 'COMPLETED_CHECKIN');
     return {
       todayCount: active.filter((r) => this.isSameLocalDate(r.reservationDateTime, 0)).length,
       approvalCount: all.filter((r) => r.status === 'PENDING_APPROVAL').length,
-      pendingCount: all.filter((r) => r.status === 'CONFIRMED').length,
+      pendingCount: all.filter(r => ['PENDING_APPROVAL', 'PENDING_PAYMENT'].includes(r.status)).length,
+      expected: all.filter(r => r.status === 'CONFIRMED').length,
       inProgressCount: all.filter((r) => r.status === 'PARTIAL_CHECKIN' || r.status === 'COMPLETED_CHECKIN').length,
       guestsCheckedIn: active.reduce((acc, r) => acc + r.checkedInCount, 0),
       guestsExpected: active.reduce((acc, r) => acc + r.guests.length, 0),
@@ -205,6 +270,7 @@ export class Door implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.closePayment();
     if (this.pollTimer) clearInterval(this.pollTimer);
     if (this.searchDebounceTimer) clearTimeout(this.searchDebounceTimer);
     this.stopCamera();
@@ -212,12 +278,17 @@ export class Door implements OnInit, OnDestroy {
 
   refreshAll(): void {
     forkJoin({
+      status: this.doorService.doorStatus(),
+      queue: this.doorService.paymentQueue(),
       events: this.doorService.listEvents(),
       reservations: this.doorService.searchDoorReservations(this.reservationQuery(), this.includeInactiveReservations()),
       tickets: this.doorService.listRecentTickets(),
       shift: this.cajaService.hayTurnoAbierto(),
     }).subscribe({
-      next: ({ events, reservations, tickets, shift }) => {
+      next: ({ events, reservations, tickets, shift, status, queue }) => {
+        this.door.set(status);
+        if (status.open) this.overrideReason.set('');
+        this.queue.set(queue);
         this.events.set(events);
         this.reservations.set(reservations);
         this.recentTickets.set(tickets);
@@ -240,7 +311,7 @@ export class Door implements OnInit, OnDestroy {
     this.searchReservations();
   }
 
-  setReservationStatusFilter(filter: 'ACTIVE' | 'PENDING_APPROVAL' | 'CONFIRMED' | 'PARTIAL_CHECKIN' | 'COMPLETED_CHECKIN' | 'INACTIVE'): void {
+  setReservationStatusFilter(filter: 'ACTIVE' | 'PENDING_PAYMENT' | 'PENDING_APPROVAL' | 'CONFIRMED' | 'PARTIAL_CHECKIN' | 'COMPLETED_CHECKIN' | 'INACTIVE'): void {
     const wasInactive = this.includeInactiveReservations();
     this.reservationStatusFilter.set(filter);
     if (wasInactive !== this.includeInactiveReservations()) {
@@ -257,8 +328,9 @@ export class Door implements OnInit, OnDestroy {
   checkInGuest(reservationId: number, guestId: number): void {
     if (this.busy()) return;
     this.busy.set(true);
-    this.doorService.checkInGuest(reservationId, guestId).subscribe({
+    this.doorService.checkInGuest(reservationId, guestId, this.overrideReason()).subscribe({
       next: (updated) => {
+        this.overrideReason.set('');
         this.busy.set(false);
         this.reservations.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
         this.notif.mostrar('Ingreso registrado correctamente', 'exito');
@@ -274,8 +346,9 @@ export class Door implements OnInit, OnDestroy {
   checkInAllGuests(reservationId: number): void {
     if (this.busy()) return;
     this.busy.set(true);
-    this.doorService.checkInAllGuests(reservationId).subscribe({
+    this.doorService.checkInAllGuests(reservationId, this.overrideReason()).subscribe({
       next: (updated) => {
+        this.overrideReason.set('');
         this.busy.set(false);
         this.reservations.update((list) => list.map((r) => (r.id === updated.id ? updated : r)));
         this.notif.mostrar('Todo el grupo registrado correctamente', 'exito');
@@ -547,6 +620,9 @@ export class Door implements OnInit, OnDestroy {
     const targetMs = new Date(r.reservationDateTime).getTime();
     if (Number.isNaN(targetMs)) return null;
     const diffMin = Math.round((targetMs - Date.now()) / 60000);
+    if (this.door() && this.isSameLocalDate(r.reservationDateTime, 0) && !this.door()?.open) {
+      return { label: 'Puerta cerrada', tone: 'early' };
+    }
     if (diffMin > 240) return { label: 'Faltan >4h', tone: 'early' };
     if (diffMin > 15) {
       const h = Math.floor(diffMin / 60);
@@ -563,7 +639,8 @@ export class Door implements OnInit, OnDestroy {
   private isSameLocalDate(iso: string, offsetDays: number): boolean {
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return false;
-    const ref = new Date();
+    const date = this.door()?.serviceDate;
+    const ref = date ? new Date(date + 'T12:00:00') : new Date();
     ref.setDate(ref.getDate() + offsetDays);
     return d.getFullYear() === ref.getFullYear()
       && d.getMonth() === ref.getMonth()
@@ -635,7 +712,7 @@ export class Door implements OnInit, OnDestroy {
         paymentMethod: this.paymentMethod(),
         cashReceived: this.cashReceived() ?? undefined,
         admitImmediately: this.admitImmediately(),
-      })
+      }, this.overrideReason())
       .subscribe({
         next: async (list) => {
           this.busy.set(false);
@@ -663,17 +740,16 @@ export class Door implements OnInit, OnDestroy {
     const code = (raw ?? this.scanInput()).trim();
     if (!code || this.busy()) return;
     this.busy.set(true);
-    this.doorService.findReservationPass(code).pipe(
+    this.doorService.findReservationPass(code, this.overrideReason()).pipe(
       switchMap((reservations) => reservations.length > 0
         ? of<ReservationResponse[] | ScanTicketResponse>(reservations)
-        : this.doorService.scanTicket(code)),
+        : this.doorService.scanTicket(code, this.overrideReason())),
     ).subscribe({
       next: (res) => {
         this.busy.set(false);
         this.scanInput.set('');
         if (Array.isArray(res)) {
-          this.reservationQuery.set(res[0].reservationCode);
-          this.reservations.set(res);
+          this.focusReservation(res[0]);
           this.scanResult.set(null);
           this.activeTab.set('RESERVATIONS');
           return;
@@ -883,6 +959,8 @@ export class Door implements OnInit, OnDestroy {
 
   statusLabel(status: string): string {
     switch (status) {
+      case 'EXPIRED': return 'Vencida';
+      case 'PENDING_PAYMENT': return 'Pago pendiente';
       case 'PENDING_APPROVAL': return 'Por aprobar';
       case 'CONFIRMED': return 'Confirmada';
       case 'PARTIAL_CHECKIN': return 'Ingreso parcial';

@@ -1,3 +1,4 @@
+import { provideHttpClient } from '@angular/common/http';
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import { of } from 'rxjs';
@@ -61,9 +62,15 @@ describe('Módulo Puerta - Reservas', () => {
       addReservationGuest: vi.fn().mockReturnValue(of(makeReservation())),
     };
 
+    Object.assign(doorServiceMock, {
+      doorStatus: () => of({ open: true }),
+      paymentQueue: () => of([]),
+      findReservationPass: () => of([makeReservation()]),
+    });
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
+        provideHttpClient(),
         { provide: ReservationDoorService, useValue: doorServiceMock },
         { provide: AuthService, useValue: { esAdmin: () => true } },
         { provide: CajaService, useValue: { hayTurnoAbierto: () => of({ doorShiftOpen: true }) } },
@@ -73,6 +80,26 @@ describe('Módulo Puerta - Reservas', () => {
     });
 
     page = TestBed.createComponent(Door).componentInstance;
+  });
+
+  it('bloquea el ingreso antes de abrir y para pagos en revisión', () => {
+    const r = makeReservation();
+    const status = { open: false, openingDay: true, openingTime: '21:30', accessFrom: '21:00',
+      serviceDate: r.reservationDateTime.slice(0, 10) };
+    page.door.set(status);
+    expect(page.reservationDateFilter()).toBe('TODAY');
+    expect(page.canCheckIn(r)).toBe(false);
+    page.door.set({ ...status, open: true });
+    expect(page.canCheckIn(r)).toBe(true);
+    expect(page.canCheckIn({ ...r, status: 'PENDING_PAYMENT' })).toBe(false);
+  });
+
+  it('al leer el QR enfoca la ficha incluso si había otro filtro', () => {
+    page.reservationStatusFilter.set('INACTIVE');
+    page.scanCode('RES-AAA111');
+    expect(page.reservationQuery()).toBe('RES-AAA111');
+    expect(page.reservationStatusFilter()).toBe('ACTIVE');
+    expect(page.expandedReservationIds().has(1)).toBe(true);
   });
 
   it('traduce correctamente todos los estados de reserva', () => {
@@ -100,7 +127,8 @@ describe('Módulo Puerta - Reservas', () => {
     page.reservations.set(sampleList);
 
     expect(page.reservationKpis().todayCount).toBe(2);
-    expect(page.reservationKpis().pendingCount).toBe(2);
+    expect(page.reservationKpis().pendingCount).toBe(0);
+    expect(page.reservationKpis().expected).toBe(1);
     expect(page.reservationKpis().inProgressCount).toBe(1);
     expect(page.reservationKpis().guestsCheckedIn).toBe(1);
 
@@ -130,7 +158,7 @@ describe('Módulo Puerta - Reservas', () => {
     page.reservations.set([r]);
 
     page.checkInAllGuests(7);
-    expect(doorServiceMock.checkInAllGuests).toHaveBeenCalledWith(7);
+    expect(doorServiceMock.checkInAllGuests).toHaveBeenCalledWith(7, '');
 
     page.requestReservationAction(7, 'NO_SHOW');
     page.confirmPendingAction();

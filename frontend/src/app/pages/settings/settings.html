@@ -97,7 +97,7 @@
           <header class="tarjeta-qr-cabecera">
             <h3>{{ ch === 'YAPE' ? '📱 Yape' : '📲 Plin' }}</h3>
             <span class="badge" [class.badge-libre]="setting?.enabled" [class.badge-ocupada]="!setting?.enabled">
-              {{ setting?.enabled ? 'Visible en el kiosco' : 'Deshabilitado' }}
+              {{ setting?.enabled ? 'Visible en el kiosco' : setting?.reservationsEnabled ? 'Solo reservas' : 'Deshabilitado' }}
             </span>
           </header>
 
@@ -130,6 +130,10 @@
               <label class="check-habilitar">
                 <input type="checkbox" [ngModel]="form.enabled" (ngModelChange)="patchPaymentForm(ch, { enabled: $event })" />
                 Mostrar este canal a los clientes
+              </label>
+              <label class="check-habilitar">
+                <input type="checkbox" [ngModel]="form.reservationsEnabled" (ngModelChange)="patchPaymentForm(ch, { reservationsEnabled: $event })" />
+                Cobrar reservas con {{ ch }} (QR opcional)
               </label>
               @if (form.enabled && !setting?.hasQrImage) {
                 <p class="aviso-qr">Sube primero la imagen del QR para poder habilitarlo.</p>
@@ -261,6 +265,19 @@
               <input type="time" [ngModel]="p.arrivalCutoffTime" (ngModelChange)="patchPolicy({ arrivalCutoffTime: $event })" />
             </label>
           </div>
+          <div class="payment-fields">
+            <label>Corte diario (vacío sin corte)<input type="time" [ngModel]="p.bookingCutoffTime" (ngModelChange)="patchPolicy({ bookingCutoffTime: $event })" /></label>
+            <label>Minutos para subir la captura<input type="number" min="1" max="120" [ngModel]="p.paymentHoldMinutes" (ngModelChange)="patchPolicy({ paymentHoldMinutes: $event })" /></label>
+            <label>Horas para reembolso (0 desactiva)<input type="number" min="0" max="8760" [ngModel]="p.refundDeadlineHours" (ngModelChange)="patchPolicy({ refundDeadlineHours: $event })" /></label>
+            <label>Minutos de acceso antes de abrir<input type="number" min="0" max="180" [ngModel]="p.doorToleranceMinutes" (ngModelChange)="patchPolicy({ doorToleranceMinutes: $event })" /></label>
+          </div>
+          <strong>Transferencia bancaria opcional</strong>
+          <small>Los datos serán visibles para los clientes. Para Yape y Plin activa «Cobrar reservas» en cada canal.</small>
+          <div class="payment-fields">
+            <label>Banco<input maxlength="60" [ngModel]="p.bankName" (ngModelChange)="patchPolicy({ bankName: $event })" /></label>
+            <label>Titular<input maxlength="100" [ngModel]="p.accountHolder" (ngModelChange)="patchPolicy({ accountHolder: $event })" /></label>
+            <label>Cuenta o CCI<input inputmode="numeric" maxlength="30" [ngModel]="p.bankAccount" (ngModelChange)="patchPolicy({ bankAccount: $event })" /></label>
+          </div>
           <label>
             <span>WhatsApp de reservas (opcional)</span>
             <input type="tel" inputmode="numeric" maxlength="15" placeholder="Código de país y número"
@@ -276,6 +293,9 @@
             <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--texto-atenuado,#78716c);">Vista previa del mensaje para el cliente</span>
             <span>📅 Días disponibles: <strong>{{ openDaysPreviewLabel() }}</strong></span>
             <span>🎉 <em>"Tu reserva fue hecha para el Viernes... Abrimos a las <strong>{{ formatTime12h(p.openingTime) }}</strong> y tienen hasta las <strong>{{ formatTime12h(p.arrivalCutoffTime) }}</strong> para llegar."</em></span>
+            @if (p.bookingCutoffTime) { <span>Reserva hasta las {{ formatTime12h(p.bookingCutoffTime) }} del mismo día.</span> }
+            <span>Tendrás {{ p.paymentHoldMinutes }} min para enviar la captura.
+              {{ p.refundDeadlineHours ? 'Reembolso si cancelas con más de ' + p.refundDeadlineHours + ' h.' : 'Sin reembolso.' }}</span>
             <small class="texto-atenuado">⚠️ {{ p.noShowPolicyText || 'Si no llegan hasta la hora límite, la mesa será liberada para otro cliente.' }}</small>
           </div>
         </div>
@@ -327,7 +347,7 @@
               <tr>
                 <td>{{ z.icon }} <strong>{{ z.name }}</strong><br><small class="texto-atenuado">{{ z.description }}</small></td>
                 <td>{{ z.minConsumption > 0 ? 'S/ ' + z.minConsumption.toFixed(2) : 'Sin mínimo' }}</td>
-                <td>{{ z.requiresApproval ? 'Requiere aprobación' : 'Automática' }}</td>
+                <td>{{ z.paymentMode && z.paymentMode !== 'NONE' ? 'Pago S/ ' + checkoutPrice(z).toFixed(2) : z.requiresApproval ? 'Requiere aprobación' : 'Automática' }}</td>
                 <td><span class="badge" [class.badge-libre]="z.active" [class.badge-ocupada]="!z.active">{{ z.active ? 'Activa' : 'Inactiva' }}</span></td>
                 <td><button type="button" class="btn-secundario btn-xs" (click)="openEditZone(z)">Editar</button></td>
               </tr>
@@ -388,10 +408,24 @@
       <input type="text" maxlength="160" [ngModel]="zf.description ?? ''" (ngModelChange)="patchZoneForm({ description: $event })" />
       <label>Consumo mínimo sugerido (S/)</label>
       <input type="number" appEditableNumber min="0" step="10" [ngModel]="zf.minConsumption" (ngModelChange)="patchZoneForm({ minConsumption: $event })" />
+            <label>Pago de la reserva<select [ngModel]="zf.paymentMode" (ngModelChange)="patchZoneForm({ paymentMode: $event })"><option value="NONE">Sin pago previo</option><option value="DEPOSIT">Adelanto</option><option value="FULL">Pago completo</option></select></label>
+
+      @if (zf.paymentMode && zf.paymentMode !== 'NONE') {
+        <div class="payment-fields">
+            <label>Precio de mesa (S/)<input type="number" min="0.01" step="0.01" [ngModel]="zf.tablePrice" (ngModelChange)="patchZoneForm({ tablePrice: $event })" /></label>
+            <label>Uso del pago<select [ngModel]="zf.paymentKind" (ngModelChange)="patchZoneForm({ paymentKind: $event })"><option value="CONSUMABLE">Consumible</option><option value="TABLE_FEE">Mesa no consumible</option></select></label>
+          @if (zf.paymentMode === 'DEPOSIT') {
+            <label>Tipo de adelanto<select [ngModel]="zf.depositType" (ngModelChange)="patchZoneForm({ depositType: $event })"><option value="FIXED">Monto fijo</option><option value="PERCENT">Porcentaje</option></select></label>
+            <label>Adelanto ({{ zf.depositType === 'PERCENT' ? '%' : 'S/' }})<input type="number" min="0.01" step="0.01" [ngModel]="zf.depositValue" (ngModelChange)="patchZoneForm({ depositValue: $event })" /></label>
+          }
+        </div>
+        <small>{{ zf.name }} · S/ {{ zf.tablePrice || 0 }} · Pagas S/ {{ checkoutPrice(zf).toFixed(2) }} ahora. Puerta verifica el abono.</small>
+      } @else {
       <label class="check-habilitar">
         <input type="checkbox" [ngModel]="zf.requiresApproval" (ngModelChange)="patchZoneForm({ requiresApproval: $event })" />
         Requiere aprobación manual del encargado
       </label>
+      }
       <label class="check-habilitar">
         <input type="checkbox" [ngModel]="zf.active" (ngModelChange)="patchZoneForm({ active: $event })" />
         Zona activa para reservas

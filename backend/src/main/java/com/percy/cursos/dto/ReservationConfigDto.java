@@ -1,6 +1,7 @@
 package com.percy.cursos.dto;
 
 import java.math.BigDecimal;
+import com.percy.cursos.model.*;
 import java.time.LocalDate;
 import java.util.List;
 import jakarta.validation.constraints.Max;
@@ -30,7 +31,14 @@ public final class ReservationConfigDto {
             @NotBlank @Pattern(regexp = "^([01]\\d|2[0-3]):[0-5]\\d$", message = "Formato de apertura inválido (HH:mm)") String openingTime,
             @NotBlank @Pattern(regexp = "^([01]\\d|2[0-3]):[0-5]\\d$", message = "Formato de hora límite inválido (HH:mm)") String arrivalCutoffTime,
             @Size(max = 250) String noShowPolicyText,
-            @Pattern(regexp = "^(?:[1-9][0-9]{7,14})?$") String whatsappContactPhone) {}
+            @Pattern(regexp = "^(?:[1-9][0-9]{7,14})?$") String whatsappContactPhone,
+            @Pattern(regexp = "^(?:([01][0-9]|2[0-3]):[0-5][0-9])?$") String bookingCutoffTime,
+            @Min(1) @Max(120) Integer paymentHoldMinutes,
+            @Min(0) @Max(8760) Integer refundDeadlineHours,
+            @Min(0) @Max(180) Integer doorToleranceMinutes,
+            @Size(max = 60) String bankName,
+            @Size(max = 100) String accountHolder,
+            @Pattern(regexp = "^(?:[0-9 -]{6,30})?$") String bankAccount) {}
 
     public record ZoneRequest(
             @NotBlank(message = "El nombre de la zona es obligatorio")
@@ -45,7 +53,12 @@ public final class ReservationConfigDto {
             boolean requiresApproval,
             boolean active,
             @NotNull @Min(0)
-            Integer displayOrder) {}
+            Integer displayOrder,
+            PaymentMode paymentMode,
+            DepositType depositType,
+            @Min(0) @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal depositValue,
+            @Min(0) @jakarta.validation.constraints.Digits(integer = 8, fraction = 2) BigDecimal tablePrice,
+            PaymentKind paymentKind) {}
 
     public record ZoneView(
             Integer id,
@@ -55,7 +68,12 @@ public final class ReservationConfigDto {
             BigDecimal minConsumption,
             boolean requiresApproval,
             boolean active,
-            Integer displayOrder) {}
+            Integer displayOrder,
+            PaymentMode paymentMode,
+            DepositType depositType,
+            BigDecimal depositValue,
+            BigDecimal tablePrice,
+            PaymentKind paymentKind) {}
 
     public record DateBlockRequest(
             @NotNull(message = "La fecha es obligatoria")

@@ -20,6 +20,10 @@ import jakarta.persistence.Table;
 @Table(name = "payment_method_settings")
 public class PaymentMethodSetting {
 
+    @org.hibernate.annotations.ColumnDefault("false")
+    @Column(name = "reservations_enabled", nullable = false)
+    private boolean reservationsEnabled;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
@@ -84,4 +88,7 @@ public class PaymentMethodSetting {
 
     public LocalDateTime getUpdatedAt() { return updatedAt; }
     public void setUpdatedAt(LocalDateTime updatedAt) { this.updatedAt = updatedAt; }
+
+    public boolean getReservationsEnabled() { return reservationsEnabled; }
+    public void setReservationsEnabled(boolean reservationsEnabled) { this.reservationsEnabled = reservationsEnabled; }
 }

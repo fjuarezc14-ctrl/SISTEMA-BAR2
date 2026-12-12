@@ -16,5 +16,6 @@ public record PaymentMethodSettingRequest(
         String phoneNumber,
 
         @NotNull(message = "Indique si el canal está habilitado")
-        Boolean enabled) {
+        Boolean enabled,
+        Boolean reservationsEnabled) {
 }

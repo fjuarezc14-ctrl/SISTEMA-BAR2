@@ -43,7 +43,7 @@
 
   @if (seconds() && !sending()) {
     <div class="booking-clock" [class.urgent]="seconds() <= 60">
-      <span>{{ createdPass() ? 'Tiempo para descargar' : 'Tiempo para reservar' }}</span>
+      <span>{{ createdPass()?.status === 'PENDING_PAYMENT' ? 'Tiempo para enviar la captura' : createdPass() ? 'Tiempo para descargar' : 'Tiempo para reservar' }}</span>
       <strong role="timer">{{ timeLabel() }}</strong>
     </div>
   }
@@ -76,7 +76,48 @@
     <button class="btn-secundario" (click)="showLookup.set(false)">Volver al formulario</button>
   } @else if (createdPass(); as pass) {
     <section class="pass-card">
-      @if (activePass()) {
+      @if (pass.status === 'PENDING_PAYMENT') {
+        <div class="payment-step">
+          <small>{{ pass.reservationCode }} · {{ pass.zonePreference }} · {{ formatLongDateEs(pass.reservationDateTime) }}</small>
+          <h2>{{ pass.receiptUploadedAt ? 'Pago en revisión' : 'Paga S/ ' + (pass.checkoutAmount | number:'1.2-2') }}</h2>
+          @if (pass.receiptUploadedAt) {
+            <p role="status">Guardamos tu mesa hasta la hora límite de llegada. El local comprobará el abono antes de emitir tu pase.</p>
+            <p>Guarda el código y consulta con tu teléfono. Si llegas antes de la confirmación, muestra el comprobante en Puerta.</p>
+          }
+          @if (!pass.receiptAvailable) {
+            @if (pass.paymentRejection) { <p class="error-box">Captura rechazada. {{ pass.paymentRejection }} Vuelve a enviarla.</p> }
+            @if (pass.receiptUploadedAt) { <small>La captura caducó. Puedes subirla de nuevo sin repetir el pago.</small> }
+            <div class="pass-actions">
+              @for (method of destinations(); track method.channel) {
+                <button type="button" [class]="channel() === method.channel ? 'btn-primario' : 'btn-secundario'"
+                  [attr.aria-pressed]="channel() === method.channel" (click)="channel.set(method.channel)">{{ method.bank || method.channel }}</button>
+              }
+            </div>
+            @if (destination(); as method) {
+              @if (method.channel === 'SANDBOX') {
+                <p>Simulación de pago. Esperando confirmación del servidor de pruebas.</p>
+              } @else {
+                @if (method.qrImageUrl) { <img [src]="qrUrl(method.qrImageUrl)" [alt]="'QR de ' + method.channel" /> }
+                <strong>{{ method.holder }} · {{ method.number }}</strong>
+                <input #fileInput hidden type="file" accept="image/jpeg,image/png,image/webp" (change)="chooseReceipt($event)" />
+                <button class="btn-secundario" (click)="fileInput.click()">{{ receipt() ? 'Cambiar captura' : 'Adjuntar captura' }}</button>
+                <small>{{ receipt()?.name || 'JPG, PNG o WEBP de hasta 3 MB' }}</small>
+                <small>Solo el personal de Puerta puede verla. La imagen se elimina a los 7 días.</small>
+                <button class="btn-primario" [disabled]="!receipt() || uploading() || (!seconds() && !pass.receiptUploadedAt)" (click)="sendReceipt()">
+                  {{ uploading() ? 'Enviando…' : 'Enviar comprobante' }}
+                </button>
+              }
+            } @else {
+              <button class="btn-secundario" (click)="loadMethods()">Cargar medios de pago</button>
+            }
+          }
+          @if (paymentError()) { <p role="alert" class="error-box">{{ paymentError() }}</p> }
+          <button class="btn-secundario" (click)="refreshPayment()">Comprobar estado</button>
+        </div>
+      } @else if (pass.status === 'EXPIRED') {
+        <h2>Pago vencido</h2>
+        <p>La mesa se liberó. Si ya depositaste, contacta al local con tu código {{ pass.reservationCode }} antes de volver a pagar.</p>
+      } @else if (activePass()) {
         <div class="ticket-layout">
           <div class="ticket-preview">
             @if (passImage(); as image) {
@@ -91,6 +132,10 @@
           <div class="ticket-tools">
             <h2>{{ pass.status === 'PENDING_APPROVAL' ? 'Por confirmar' : 'Reserva confirmada' }}</h2>
             <strong>{{ pass.reservationCode }}</strong>
+            @if (pass.paymentStatus === 'PAID') {
+              <p>Pago confirmado · {{ pass.paymentKind === 'CONSUMABLE' ? 'Consumible' : 'Precio de mesa no consumible' }}</p>
+              <strong>Pagado S/ {{ pass.amountPaid | number:'1.2-2' }} · Saldo S/ {{ pass.balance | number:'1.2-2' }}</strong>
+            }
             <button class="btn-primario" [disabled]="!passImage()" (click)="downloadPass()">Descargar mi pase</button>
             <div class="pass-actions">
               <a class="btn-secundario" [href]="whatsAppShareUrl()" target="_blank" rel="noopener noreferrer">WhatsApp</a>
@@ -109,6 +154,10 @@
         <strong>{{ pass.reservationCode }}</strong>
       }
       @if (errorMsg()) { <p role="alert">{{ errorMsg() }}</p> }
+      @if (pass.paymentStatus === 'REFUND_PENDING') { <p>Devolución pendiente de transferencia por el local.</p> }
+      @if (pass.paymentStatus === 'REFUNDED') { <p>Devolución registrada por el local.</p> }
+      @if (pass.paymentStatus === 'FORFEITED') { <p>Pago sin reembolso según la política de reserva.</p> }
+      @if (pass.status !== 'PENDING_PAYMENT' && pass.status !== 'EXPIRED') {
       <div class="pass-guests">
         <div class="pass-guests-head">
           <strong>Lista de Asistentes ({{ pass.guests.length }} / {{ pass.partySize }})</strong>
@@ -142,10 +191,14 @@
         }
       </div>
 
-      <button type="button" class="btn-secundario" (click)="newReservation()">Hacer otra reserva</button>
+      }
+      <button type="button" class="btn-secundario" [disabled]="uploading()" (click)="newReservation()">Hacer otra reserva</button>
 
       @if (pass.status === 'CONFIRMED' || pass.status === 'PENDING_APPROVAL') {
         <div class="pass-cancel-wrap">
+          @if (pass.paymentStatus === 'PAID') {
+            <small>{{ pass.refundDeadlineHours ? 'Reembolso si cancelas con más de ' + pass.refundDeadlineHours + ' horas de anticipación.' : 'Cancelación sin reembolso.' }}</small>
+          }
           @if (!confirmingCancel()) {
             <button type="button" class="btn-cancel-link" (click)="confirmingCancel.set(true)">
               ¿No podrás asistir? Cancelar reserva
@@ -171,7 +224,7 @@
           <strong>{{ openDaysSummary() }}</strong>
           <span>Apertura {{ formatTime12h(policy()?.openingTime || '21:30') }} · Llegada hasta {{ formatTime12h(policy()?.arrivalCutoffTime || '23:00') }}</span>
         </div>
-        <small>{{ policy()?.defaultPricingNotice || 'Reserva sin costo · Solo consumo' }}</small>
+        <small>{{ hasPaidZones() ? 'El costo depende de la zona elegida.' : policy()?.defaultPricingNotice || 'Reserva sin costo · Solo consumo' }}</small>
         <details>
           <summary>Condiciones de ingreso y vestimenta</summary>
           <p>{{ policy()?.entryRulesText }} · {{ policy()?.dressCodeText }}</p>
@@ -282,6 +335,9 @@
                 <small>{{ z.description }}</small>
                 @if (!z.available) {
                   <small class="zone-blocked">{{ z.blockedReason || 'Sin capacidad disponible' }}</small>
+                } @else if (z.checkoutAmount) {
+                  <small class="zone-price">S/ {{ z.tablePrice }} · Pagas S/ {{ z.checkoutAmount }} ahora</small>
+                  <small>{{ z.paymentKind === 'CONSUMABLE' ? 'Se descuenta del consumo' : 'Precio de mesa no consumible' }}</small>
                 } @else if (z.minConsumption > 0) {
                   <small class="zone-price">Consumo mín. sugerido: <span class="nowrap">S/ {{ z.minConsumption }}</span></small>
                 } @else {
@@ -302,7 +358,11 @@
           <span>📍 {{ zonePreference() }}</span>
         </div>
 
-        @if (willRequireApproval()) {
+        @if (selectedZone()?.checkoutAmount) {
+          <p class="guests-hint">Pagas S/ {{ selectedZone()?.checkoutAmount }} ahora. Envía tu captura en {{ policy()?.paymentHoldMinutes }} min.
+            Si no llegas a la hora límite pierdes la mesa y el pago.
+            {{ policy()?.refundDeadlineHours ? 'Reembolso si cancelas con más de ' + policy()?.refundDeadlineHours + ' horas de anticipación.' : 'Sin reembolso por cancelación.' }}</p>
+        } @else if (willRequireApproval()) {
           <p class="guests-hint">
             ⏳ Para grupos de más de {{ policy()?.autoConfirmMaxPartySize ?? 8 }} personas o salones privados, la solicitud queda sujeta a confirmación del encargado para asignar mesas juntas.
           </p>
@@ -314,7 +374,7 @@
           <div class="error-box">⚠ {{ errorMsg() }}</div>
         }
 
-        <button type="button" class="btn-primario btn-submit" [disabled]="loadingTables() || dateBlocked()" (click)="goToStep(2)">
+        <button type="button" class="btn-primario btn-submit" [disabled]="loadingTables() || availabilityError() || dateBlocked() || !selectedZone()?.available" (click)="goToStep(2)">
           Continuar con mis datos →
         </button>
       }
@@ -418,7 +478,7 @@
         <div class="form-actions">
           <button type="button" class="btn-secundario" (click)="goToStep(2)">← Atrás</button>
           <button type="button" class="btn-primario btn-submit" style="flex:1;" [disabled]="submitting()" (click)="submit()">
-            {{ submitting() ? 'Registrando...' : (willRequireApproval() ? 'Enviar Solicitud de Reserva' : 'Confirmar Reserva y Obtener Pase QR') }}
+            {{ submitting() ? 'Registrando...' : selectedZone()?.checkoutAmount ? 'Continuar al pago' : (willRequireApproval() ? 'Enviar Solicitud de Reserva' : 'Confirmar Reserva y Obtener Pase QR') }}
           </button>
         </div>
       }

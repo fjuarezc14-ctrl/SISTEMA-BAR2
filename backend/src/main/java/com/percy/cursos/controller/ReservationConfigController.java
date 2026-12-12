@@ -74,6 +74,20 @@ public class ReservationConfigController {
         p.setEntryRulesText(InputSanitizer.cleanText(req.entryRulesText()));
         p.setBirthdayPerkText(InputSanitizer.cleanText(req.birthdayPerkText()));
         p.setOpenDays(normalizeOpenDays(req.openDays()));
+        p.setBookingCutoffTime(InputSanitizer.cleanText(req.bookingCutoffTime()));
+        if (req.paymentHoldMinutes() != null) p.setPaymentHoldMinutes(req.paymentHoldMinutes());
+        if (req.refundDeadlineHours() != null) p.setRefundDeadlineHours(req.refundDeadlineHours());
+        if (req.doorToleranceMinutes() != null) p.setDoorToleranceMinutes(req.doorToleranceMinutes());
+        String account = InputSanitizer.digitsOnly(req.bankAccount());
+        String bank = InputSanitizer.cleanText(req.bankName());
+        String holder = InputSanitizer.cleanText(req.accountHolder());
+        if ((bank != null || account != null || holder != null)
+                && (bank == null || holder == null || account == null || account.length() < 6)) {
+            throw new BadRequestException("Completa el banco, titular y número de cuenta o CCI.");
+        }
+        p.setBankName(bank);
+        p.setAccountHolder(holder);
+        p.setBankAccount(account);
         p.setOpeningTime(req.openingTime().trim());
         p.setWhatsappContactPhone(req.whatsappContactPhone());
         p.setArrivalCutoffTime(req.arrivalCutoffTime().trim());
@@ -175,6 +189,12 @@ public class ReservationConfigController {
     }
 
     private void applyZone(ReservationZone zone, ZoneRequest req, String cleanName) {
+        if (req.paymentMode() != null) zone.setPaymentMode(req.paymentMode());
+        if (req.depositType() != null) zone.setDepositType(req.depositType());
+        if (req.paymentKind() != null) zone.setPaymentKind(req.paymentKind());
+        if (req.tablePrice() != null) zone.setTablePrice(req.tablePrice());
+        if (req.depositValue() != null) zone.setDepositValue(req.depositValue());
+        zone.checkoutAmount();
         zone.setName(cleanName);
         zone.setIcon(req.icon() != null && !req.icon().isBlank() ? req.icon().trim() : "🍸");
         zone.setDescription(InputSanitizer.cleanText(req.description()));
@@ -197,7 +217,9 @@ public class ReservationConfigController {
                 p.getOpeningTime(),
                 p.getArrivalCutoffTime(),
                 p.getNoShowPolicyText(),
-                p.getWhatsappContactPhone());
+                p.getWhatsappContactPhone(), p.getBookingCutoffTime(), p.getPaymentHoldMinutes(),
+                p.getRefundDeadlineHours(), p.getDoorToleranceMinutes(), p.getBankName(),
+                p.getAccountHolder(), p.getBankAccount());
     }
 
     private ZoneView toZoneView(ReservationZone z) {
@@ -209,7 +231,8 @@ public class ReservationConfigController {
                 z.getMinConsumption(),
                 z.isRequiresApproval(),
                 z.isActive(),
-                z.getDisplayOrder());
+                z.getDisplayOrder(), z.getPaymentMode(), z.getDepositType(), z.getDepositValue(),
+                z.getTablePrice(), z.getPaymentKind());
     }
 
     private DateBlockView toBlockView(ReservationDateBlock b) {

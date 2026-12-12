@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 import { ActivatedRoute, convertToParamMap } from '@angular/router';
-import { Subject } from 'rxjs';
+import { of, Subject } from 'rxjs';
 import { vi } from 'vitest';
 import { PublicReservationAvailability, ReservationResponse } from '../../models/reservation-door.model';
 import { ReservationDoorService } from '../../services/reservation-door.service';
@@ -23,6 +23,7 @@ const basePolicy = {
 describe('Reservas públicas', () => {
   const requests: Subject<PublicReservationAvailability>[] = [];
   let page: Reserve;
+  const checkout = vi.fn();
   let creation: Subject<ReservationResponse>;
   const pass: ReservationResponse = {
     id: 42, reservationCode: 'RES-ABC123', qrToken: 'test-qr', contactName: 'Ana',
@@ -55,6 +56,8 @@ describe('Reservas públicas', () => {
       providers: [
         { provide: ActivatedRoute, useValue: { snapshot: { queryParamMap: convertToParamMap({}) } } },
         { provide: ReservationDoorService, useValue: {
+          reservationMethods: () => of([{ channel: 'YAPE', number: '900000001' }]),
+          checkout,
           createPublicReservation: () => creation,
           getAvailability: () => {
             const result = new Subject<PublicReservationAvailability>();
@@ -65,6 +68,36 @@ describe('Reservas públicas', () => {
       ],
     });
     page = TestBed.createComponent(Reserve).componentInstance;
+  });
+
+  it('una retención no emite el pase antes de la verificación', () => {
+    submitBooking();
+    const pending = { ...pass, status: 'PENDING_PAYMENT', checkoutToken: 'ref',
+      paymentExpiresAt: new Date(Date.now() + 900000 - 18000000).toISOString().slice(0,-1), checkoutAmount: 250 };
+    creation.next(pending);
+    expect(page.timeLabel()).toBe('15:00');
+    expect(page.generateQr).not.toHaveBeenCalled();
+    checkout.mockReturnValue(of({ ...pending, receiptUploadedAt: '2026-01-01', receiptAvailable: true }));
+    page.refreshPayment();
+    expect(page.seconds()).toBe(0);
+    expect(page.generateQr).not.toHaveBeenCalled();
+    checkout.mockReturnValue(of({ ...pass, paymentStatus: 'PAID' }));
+    page.refreshPayment();
+    expect(page.generateQr).toHaveBeenCalledWith(pass.qrToken);
+  });
+
+  it('muestra vencimiento del servidor sin fabricar pase', () => {
+    submitBooking();
+    checkout.mockReturnValue(of({ ...pass, status: 'EXPIRED' }));
+    creation.next({ ...pass, status: 'PENDING_PAYMENT', checkoutToken: 'pending', paymentExpiresAt: '2020-01-01T00:00:00' });
+    expect(page.createdPass()?.status).toBe('EXPIRED');
+    expect(page.generateQr).not.toHaveBeenCalled();
+  });
+
+  it('oculta hoy tras el corte y conserva fechas posteriores', () => {
+    page.policy.set({ ...basePolicy, openDays: ['MONDAY','TUESDAY','WEDNESDAY','THURSDAY','FRIDAY','SATURDAY','SUNDAY'],
+      bookingCutoffTime: '00:00' });
+    expect(page.availableDates()[0].relativeTag).toBe('Mañana');
   });
 
   it('mantiene el vencimiento al recargar y borra el borrador', () => {

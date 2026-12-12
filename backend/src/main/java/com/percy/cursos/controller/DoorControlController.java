@@ -54,6 +54,22 @@ public class DoorControlController {
         this.usuarioRepository = usuarioRepository;
     }
 
+    @GetMapping("/status")
+    public ReservationService.DoorStatus status() {
+        return reservationService.doorStatus();
+    }
+
+    @GetMapping("/payments")
+    public List<ReservationResponse> payments() {
+        return reservationService.reviews();
+    }
+
+    @PostMapping("/payments/{id}")
+    public ReservationResponse review(@PathVariable Integer id,
+            @RequestBody com.percy.cursos.service.ReservationPayments.Review review, Authentication authentication) {
+        return reservationService.review(id, review, resolveUser(authentication));
+    }
+
     @GetMapping("/reservations")
     public ResponseEntity<List<ReservationResponse>> searchReservations(
             @RequestParam(required = false) String query,
@@ -77,23 +93,27 @@ public class DoorControlController {
     }
 
     @GetMapping("/reservations/lookup")
-    public ResponseEntity<List<ReservationResponse>> findReservationPass(@RequestParam String tokenOrCode) {
-        return ResponseEntity.ok(reservationService.findReservationPass(tokenOrCode));
+    public ResponseEntity<List<ReservationResponse>> findReservationPass(@RequestParam String tokenOrCode,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "X-Door-Reason", required = false) String reason,
+            Authentication authentication) {
+        return ResponseEntity.ok(reservationService.findReservationPass(tokenOrCode, resolveUser(authentication), reason));
     }
 
     @PostMapping("/reservations/{reservationId}/guests/{guestId}/check-in")
     public ResponseEntity<ReservationResponse> checkInGuest(
             @PathVariable Integer reservationId,
             @PathVariable Integer guestId,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "X-Door-Reason", required = false) String reason,
             Authentication authentication) {
-        return ResponseEntity.ok(reservationService.checkInGuest(reservationId, guestId, resolveUser(authentication)));
+        return ResponseEntity.ok(reservationService.checkInGuest(reservationId, guestId, resolveUser(authentication), reason));
     }
 
     @PostMapping("/reservations/{reservationId}/check-in-all")
     public ResponseEntity<ReservationResponse> checkInAllGuests(
             @PathVariable Integer reservationId,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "X-Door-Reason", required = false) String reason,
             Authentication authentication) {
-        return ResponseEntity.ok(reservationService.checkInAllGuests(reservationId, resolveUser(authentication)));
+        return ResponseEntity.ok(reservationService.checkInAllGuests(reservationId, resolveUser(authentication), reason));
     }
 
     @PostMapping("/reservations/{reservationId}/guests")
@@ -149,9 +169,11 @@ public class DoorControlController {
     @PostMapping("/tickets/issue")
     public ResponseEntity<List<IssuedTicketResponse>> issueTickets(
             @Valid @RequestBody IssueTicketsRequest req,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "X-Door-Reason", required = false) String reason,
             Authentication authentication) {
         boolean isAdmin = authentication.getAuthorities().stream()
                 .anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        if (req.admitImmediately()) reservationService.requireDoor(resolveUser(authentication), reason, "issueTickets", null);
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ticketService.issueTickets(req, resolveUser(authentication), isAdmin));
     }
@@ -159,7 +181,9 @@ public class DoorControlController {
     @PostMapping("/tickets/scan")
     public ResponseEntity<ScanTicketResponse> scanTicket(
             @Valid @RequestBody ScanTicketRequest req,
+            @org.springframework.web.bind.annotation.RequestHeader(value = "X-Door-Reason", required = false) String reason,
             Authentication authentication) {
+        reservationService.requireDoor(resolveUser(authentication), reason, "scanTicket", null);
         return ResponseEntity.ok(ticketService.scanTicket(req, resolveUser(authentication)));
     }
 

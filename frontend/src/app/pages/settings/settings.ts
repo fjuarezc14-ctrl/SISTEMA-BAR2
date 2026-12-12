@@ -9,6 +9,7 @@ import { extraerErrorApi } from '../../models/api-error';
 import { CashRegisterStatus } from '../../models/cash-register.model';
 import { DigitalChannel, PaymentMethodSetting } from '../../models/payment-method-setting.model';
 import {
+  checkoutPrice,
   ReservationDateBlockConfig,
   ReservationPolicySummary,
   ReservationZoneConfig,
@@ -43,6 +44,7 @@ interface PaymentForm {
   holderName: string;
   phoneNumber: string;
   enabled: boolean;
+  reservationsEnabled?: boolean;
 }
 
 const emptyRegisterForm = (): RegisterForm => ({ id: null, code: '', name: '', location: '', virtualChannel: false, active: true, suggestedOpeningFloat: null, openingTolerance: 5 });
@@ -112,6 +114,7 @@ export class Settings implements OnInit, OnDestroy {
     birthdayPerkText: 'Si celebras un cumpleaños, indícalo para coordinar un detalle especial',
     openDays: ['FRIDAY', 'SATURDAY'],
     openingTime: '21:30',
+    paymentHoldMinutes: 15, refundDeadlineHours: 0, doorToleranceMinutes: 30,
     arrivalCutoffTime: '23:00',
     noShowPolicyText: 'Si no llegan hasta la hora límite, la mesa será liberada para otro cliente.',
   });
@@ -122,6 +125,7 @@ export class Settings implements OnInit, OnDestroy {
     icon: '🍸',
     description: '',
     minConsumption: 0,
+    paymentMode: 'NONE', depositType: 'FIXED', depositValue: 0, tablePrice: 0, paymentKind: 'CONSUMABLE',
     requiresApproval: false,
     active: true,
     displayOrder: 1,
@@ -277,7 +281,7 @@ export class Settings implements OnInit, OnDestroy {
         this.paymentSettings.set(list);
         const forms = { ...this.paymentForms() };
         for (const s of list) {
-          forms[s.channel] = { holderName: s.holderName ?? '', phoneNumber: s.phoneNumber ?? '', enabled: s.enabled };
+          forms[s.channel] = { holderName: s.holderName ?? '', phoneNumber: s.phoneNumber ?? '', enabled: s.enabled, reservationsEnabled: s.reservationsEnabled };
           this.loadQrPreview(s);
         }
         this.paymentForms.set(forms);
@@ -306,11 +310,11 @@ export class Settings implements OnInit, OnDestroy {
       return;
     }
     this.saving.set(true);
-    this.paymentService.update(channel, { holderName, phoneNumber, enabled: form.enabled }).subscribe({
+    this.paymentService.update(channel, { holderName, phoneNumber, enabled: form.enabled, reservationsEnabled: !!form.reservationsEnabled }).subscribe({
       next: (saved) => {
         this.saving.set(false);
         this.replaceSetting(saved);
-        this.notif.mostrar(`${channel} ${saved.enabled ? 'habilitado' : 'guardado (deshabilitado)'}.`);
+        this.notif.mostrar(`${channel} ${saved.enabled || saved.reservationsEnabled ? 'habilitado' : 'guardado (deshabilitado)'}.`);
       },
       error: (e) => {
         this.saving.set(false);
@@ -354,7 +358,7 @@ export class Settings implements OnInit, OnDestroy {
 
   private replaceSetting(saved: PaymentMethodSetting): void {
     this.paymentSettings.update((list) => list.map((s) => (s.channel === saved.channel ? saved : s)));
-    this.patchPaymentForm(saved.channel, { enabled: saved.enabled, holderName: saved.holderName ?? '', phoneNumber: saved.phoneNumber ?? '' });
+    this.patchPaymentForm(saved.channel, { enabled: saved.enabled, reservationsEnabled: saved.reservationsEnabled, holderName: saved.holderName ?? '', phoneNumber: saved.phoneNumber ?? '' });
     this.loadQrPreview(saved);
   }
 
@@ -464,6 +468,7 @@ export class Settings implements OnInit, OnDestroy {
       icon: '🏛️',
       description: '',
       minConsumption: 0,
+      paymentMode: 'NONE', depositType: 'FIXED', depositValue: 0, tablePrice: 0, paymentKind: 'CONSUMABLE',
       requiresApproval: false,
       active: true,
       displayOrder: this.reservationZones().length + 1,
@@ -480,16 +485,26 @@ export class Settings implements OnInit, OnDestroy {
     this.zoneForm.update((f) => ({ ...f, ...patch }));
   }
 
+  readonly checkoutPrice = checkoutPrice;
+
   saveZone(): void {
     const f = this.zoneForm();
     if (!f.name.trim()) return;
+    if (f.paymentMode && f.paymentMode !== 'NONE' &&
+        (checkoutPrice(f) <= 0 || checkoutPrice(f) > (f.tablePrice ?? 0)
+          || (f.paymentMode === 'DEPOSIT' && f.depositType === 'PERCENT' && (f.depositValue ?? 0) > 100))) {
+      this.notif.mostrar('Revisa el precio y el adelanto. El pago debe estar entre S/ 0.01 y el precio de mesa.');
+      return;
+    }
     this.saving.set(true);
     const payload: Omit<ReservationZoneConfig, 'id'> = {
       name: f.name.trim(),
       icon: f.icon.trim() || '🍸',
       description: f.description?.trim() || '',
       minConsumption: Number(f.minConsumption) || 0,
-      requiresApproval: f.requiresApproval,
+      paymentMode: f.paymentMode, depositType: f.depositType, depositValue: Number(f.depositValue) || 0,
+      tablePrice: Number(f.tablePrice) || 0, paymentKind: f.paymentKind,
+      requiresApproval: f.paymentMode === 'NONE' && f.requiresApproval,
       active: f.active,
       displayOrder: Number(f.displayOrder) || 0,
     };

@@ -29,6 +29,10 @@ import jakarta.persistence.UniqueConstraint;
 })
 public class Venta {
 
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(name = "reservation_credit", precision = 10, scale = 2, nullable = false)
+    private BigDecimal reservationCredit = BigDecimal.ZERO;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
@@ -205,4 +209,7 @@ public class Venta {
 
     // Número completo del comprobante, p. ej. B001-00000012
     public String getComprobante() { return serieComprobante + "-" + numeroComprobante; }
+
+    public BigDecimal getReservationCredit() { return reservationCredit; }
+    public void setReservationCredit(BigDecimal reservationCredit) { this.reservationCredit = reservationCredit; }
 }

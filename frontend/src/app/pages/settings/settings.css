@@ -192,3 +192,12 @@
 
 .settings-seccion, .tarjeta-qr { min-width: 0; padding: var(--card-padding); }
 @media (max-width: 639.98px) { .qr-cuerpo { grid-template-columns: minmax(0, 1fr); } }
+
+.payment-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+  gap: 12px;
+}
+.payment-fields label, .modal-contenido label:has(select) { display: grid; gap: 6px; min-width: 0; }
+.payment-fields :is(input, select), .modal-contenido select { min-width: 0; width: 100%; }
+.modal-contenido:has(.payment-fields) { max-height: 90dvh; overflow-y: auto; }

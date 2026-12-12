@@ -8,6 +8,7 @@ export interface PaymentMethodSetting {
   holderName: string | null;
   phoneNumber: string | null;
   enabled: boolean;
+  reservationsEnabled?: boolean;
   hasQrImage: boolean;
   // Ruta relativa a la API protegida (requiere JWT: se descarga como blob)
   qrImageUrl: string | null;
@@ -18,6 +19,7 @@ export interface PaymentMethodSettingRequest {
   holderName: string | null;
   phoneNumber: string | null;
   enabled: boolean;
+  reservationsEnabled?: boolean;
 }
 
 // Vista pública del kiosco (GET /api/v1/public/payment-methods)

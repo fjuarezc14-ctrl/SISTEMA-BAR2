@@ -57,6 +57,22 @@ public class PublicReservationController {
         return ResponseEntity.ok(reservationService.lookupPublicPass(code, phone, request.getRemoteAddr()));
     }
 
+    @GetMapping("/payment-methods")
+    public java.util.List<com.percy.cursos.service.PaymentGateway.Destination> paymentMethods() {
+        return reservationService.paymentMethods();
+    }
+
+    @GetMapping("/checkout/{reference}")
+    public ReservationResponse payment(@PathVariable String reference) {
+        return reservationService.checkout(reference);
+    }
+
+    @PostMapping(value = "/checkout/{reference}/receipt", consumes = "multipart/form-data")
+    public ReservationResponse receipt(@PathVariable String reference, @RequestParam String channel,
+            @RequestParam org.springframework.web.multipart.MultipartFile file, HttpServletRequest request) {
+        return reservationService.uploadReceipt(reference, channel, file, request.getRemoteAddr());
+    }
+
     @GetMapping("/{token}")
     public ResponseEntity<ReservationResponse> getPass(@PathVariable String token) {
         return ResponseEntity.ok(reservationService.getPublicByToken(token));

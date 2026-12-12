@@ -292,7 +292,7 @@ public class PublicKioskService {
         }
 
         // 3. Validar montos y evidencias según modalidad de pago
-        BigDecimal total = pedido.getTotalAcumulado();
+        BigDecimal total = pedido.getTotalAcumulado().subtract(pedido.applyReservationCredit());
         QrOrderPayment qrPayment = buildAndValidatePayment(req, paymentMode, total, receiptFile);
 
         Pedido savedPedido = pedidoRepository.save(pedido);
@@ -449,7 +449,7 @@ public class PublicKioskService {
                 qr.getPaymentMode().name(),
                 qr.getStatus().name(),
                 qr.getDigitalChannel() != null ? qr.getDigitalChannel().name() : null,
-                p.getTotalAcumulado(),
+                p.amountToCollect(),
                 qr.getDigitalAmount(),
                 qr.getCashAmount(),
                 session.getAssignedWaiter() != null ? session.getAssignedWaiter().getNombreCompleto() : null,

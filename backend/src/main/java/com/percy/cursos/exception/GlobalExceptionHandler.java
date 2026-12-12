@@ -134,7 +134,7 @@ public class GlobalExceptionHandler {
 
 	@ExceptionHandler(ConflictException.class)
 	public ResponseEntity<ApiError> handleDuplicate(ConflictException ex) {
-		ApiError error = new ApiError(HttpStatus.CONFLICT.value(), "Conflict", ex.getMessage());
+		ApiError error = new ApiError(HttpStatus.CONFLICT.value(), ex.getCode(), ex.getMessage());
 		return ResponseEntity.status(HttpStatus.CONFLICT).body(error);
 	}
 

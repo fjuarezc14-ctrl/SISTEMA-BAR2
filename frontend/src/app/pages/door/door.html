@@ -1,13 +1,15 @@
 <div class="door-page">
   <header class="door-header">
     <div>
-      <h2>🎟️ Control de Puerta, Reservas y Entradas</h2>
-      <p>Check-in por lista nominal, emisión de tickets QR y control de aforo en vivo</p>
+      <h2>Puerta</h2>
+      @if (door(); as info) {
+        <p><strong>{{ info.open ? 'Abierto' : info.openingDay ? 'Abre a las ' + info.openingTime : 'Cerrado hoy' }}</strong>
+          @if (!info.open && info.openingDay) { · Lectura e ingreso desde {{ info.accessFrom | date:'HH:mm' }} }
+        </p>
+      }
     </div>
 
     <div class="door-header-actions">
-      <button type="button" class="btn-secundario btn-sm" (click)="copyReserveLink()">🔗 Link Reservas</button>
-      <a class="btn-secundario btn-sm" routerLink="/reservar" target="_blank" rel="noopener">🌐 Ver Web</a>
       @if (activeEvent(); as ev) {
         <div class="aforo-card" [class.alerta]="capacityPct() >= 85" [class.lleno]="capacityPct() >= 100">
           <div class="aforo-top">
@@ -24,81 +26,104 @@
 
   <div class="door-tabs tabs-segmentadas">
     <button type="button" [class.activo]="activeTab() === 'RESERVATIONS'" (click)="activeTab.set('RESERVATIONS')">
-      📋 Check-in Reservas ({{ filteredReservations().length }})
+      Reservas ({{ filteredReservations().length }})
     </button>
     <button type="button" [class.activo]="activeTab() === 'TICKETS'" (click)="activeTab.set('TICKETS')">
-      🎫 Entradas y Escáner QR
+      Entradas
     </button>
+    <button type="button" [class.activo]="activeTab() === 'PAYMENTS'" (click)="activeTab.set('PAYMENTS')">Pagos ({{ queue().length }})</button>
+    <button type="button" [class.activo]="activeTab() === 'CASH'" (click)="activeTab.set('CASH')">Caja</button>
+    <button type="button" [class.activo]="activeTab() === 'MANUAL'" (click)="activeTab.set('MANUAL')">Reserva manual</button>
     @if (auth.esAdmin()) {
       <button type="button" [class.activo]="activeTab() === 'EVENTS'" (click)="activeTab.set('EVENTS')">
-        🎉 Eventos y Tarifas
+        Eventos
       </button>
     }
   </div>
+
+  @if (!door()?.open && (activeTab() === 'RESERVATIONS' || activeTab() === 'TICKETS')) {
+    <section class="door-card">
+      <strong>Puerta cerrada · Ingreso bloqueado</strong>
+      @if (auth.esAdmin()) {
+        <details>
+          <summary>Excepción de administrador</summary>
+          <label class="campo">Motivo
+          <input type="text" placeholder="Motivo de la excepción" maxlength="160"
+            [ngModel]="overrideReason()" (ngModelChange)="overrideReason.set($event)" />
+            <small>El motivo se registra con cada acceso excepcional.</small>
+          </label>
+        </details>
+      }
+    </section>
+  }
+  @if (activeTab() === 'CASH') {
+    <section class="door-card"><h3>Caja de Puerta</h3>
+      @if (hasOpenShift()) { <p>Turno abierto para venta de entradas.</p> }
+      @else { <button class="btn-primario" (click)="openDoorShift()">Abrir turno de Puerta</button> }
+    </section>
+  }
+  @if (activeTab() === 'MANUAL') {
+    <section class="door-card"><h3>Reserva manual</h3>
+      <div class="door-header-actions">
+      <button type="button" class="btn-secundario btn-sm" (click)="copyReserveLink()">🔗 Link Reservas</button>
+      <a class="btn-secundario btn-sm" routerLink="/reservar" target="_blank" rel="noopener">🌐 Ver Web</a>
+      </div>
+      <p>En las zonas de pago, el cliente debe enviar su comprobante desde la web.</p>
+      <button class="btn-primario" (click)="openCreateReservationModal()">Nueva reserva</button>
+    </section>
+  }
+  @if (activeTab() === 'PAYMENTS') {
+    <section class="door-card">
+      <h3>Depósitos y devoluciones</h3>
+      <p>Incluye reservas anticipadas. Comprueba el abono en la cuenta del local antes de aprobarlo.</p>
+      @for (r of queue(); track r.id) {
+        <div class="res-toolbar">
+          <div><strong>{{ r.contactName }} · {{ r.reservationCode }}</strong>
+            <p>{{ r.reservationDateTime | date:'dd/MM HH:mm' }} · {{ r.paymentChannel }} · S/ {{ r.checkoutAmount | number:'1.2-2' }}</p>
+          </div>
+          @if (r.paymentStatus !== 'REFUND_PENDING' || auth.esAdmin()) {
+            <button class="btn-secundario" (click)="openPayment(r)">{{ r.paymentStatus === 'REFUND_PENDING' ? 'Registrar devolución' : 'Revisar pago' }}</button>
+          } @else { <span>Devolución pendiente de administración</span> }
+        </div>
+      } @empty { <p>No hay pagos por revisar.</p> }
+    </section>
+  }
 
   @if (activeTab() === 'RESERVATIONS') {
     <!-- KPIs de Reservas -->
     <section class="res-kpi-strip" aria-label="Resumen de reservas">
       <div class="res-kpi">
-        <span class="res-kpi-label">Hoy</span>
-        <strong>{{ reservationKpis().todayCount }}</strong>
+        <span class="res-kpi-label">Esperadas</span>
+        <strong>{{ reservationKpis().expected }}</strong>
       </div>
       <div class="res-kpi">
         <span class="res-kpi-label">Pendientes</span>
         <strong>{{ reservationKpis().pendingCount }}</strong>
       </div>
       <div class="res-kpi">
-        <span class="res-kpi-label">En local</span>
+        <span class="res-kpi-label">Ingresadas</span>
         <strong>{{ reservationKpis().inProgressCount }}</strong>
       </div>
       <div class="res-kpi">
-        <span class="res-kpi-label">Invitados adentro</span>
+        <span class="res-kpi-label">Invitados</span>
         <strong>{{ reservationKpis().guestsCheckedIn }} / {{ reservationKpis().guestsExpected }}</strong>
       </div>
     </section>
 
     <section class="door-card">
-      <div class="res-toolbar">
-        <div class="search-row res-search-box">
-          <label class="visually-hidden" for="door-reservation-search">Buscar reservas</label>
-          <input
-            id="door-reservation-search"
-            type="search"
-            placeholder="Buscar por código (RES-...), titular, invitado, DNI o teléfono..."
-            [ngModel]="reservationQuery()"
-            (ngModelChange)="onReservationQueryChange($event)"
-            (keyup.enter)="searchReservations()"
-          />
-          @if (reservationQuery()) {
-            <button type="button" class="btn-secundario btn-sm" aria-label="Limpiar búsqueda" (click)="clearReservationSearch()">✕</button>
-          }
-          <button type="button" class="btn-primario btn-sm" (click)="searchReservations()">Buscar</button>
-        </div>
-
-        <div class="res-toolbar-actions">
-          <button type="button" class="btn-secundario btn-sm" (click)="showReservationScanner.set(!showReservationScanner())">
-            {{ showReservationScanner() ? '✕ Cerrar QR' : '📷 Escanear QR' }}
-          </button>
-          <button type="button" class="btn-primario btn-sm" (click)="openCreateReservationModal()">
-            + Nueva Reserva
-          </button>
-        </div>
-      </div>
-
-      @if (showReservationScanner()) {
         <div class="res-inline-scanner">
           <div class="scan-row">
             <label class="visually-hidden" for="door-res-qr-input">Escanear QR de reserva</label>
             <input
               id="door-res-qr-input"
               type="text"
-              placeholder="Escanea el QR o pega el código de reserva..."
+              placeholder="Escanear QR o escribir código"
               [ngModel]="scanInput()"
               (ngModelChange)="scanInput.set($event)"
               (keyup.enter)="scanCode()"
             />
-            <button type="button" class="btn-primario btn-sm" [disabled]="busy()" (click)="scanCode()">Buscar pase</button>
-            <button type="button" class="btn-secundario btn-sm" (click)="toggleCameraScanner()">
+            <button type="button" class="btn-primario btn-sm" [disabled]="busy() || !canEnter()" (click)="scanCode()">Buscar pase</button>
+            <button type="button" class="btn-secundario btn-sm" [disabled]="!canEnter() && !cameraActive()" (click)="toggleCameraScanner()">
               {{ cameraActive() ? '⏹ Cerrar Cámara' : '📷 Cámara' }}
             </button>
           </div>
@@ -112,31 +137,42 @@
             </div>
           }
         </div>
-      }
+
+      <div class="res-toolbar">
+        <div class="search-row res-search-box">
+          <label class="visually-hidden" for="door-reservation-search">Buscar reservas</label>
+          <input
+            id="door-reservation-search"
+            type="search"
+            placeholder="Titular, invitado, DNI o teléfono"
+            [ngModel]="reservationQuery()"
+            (ngModelChange)="onReservationQueryChange($event)"
+            (keyup.enter)="searchReservations()"
+          />
+          @if (reservationQuery()) {
+            <button type="button" class="btn-secundario btn-sm" aria-label="Limpiar búsqueda" (click)="clearReservationSearch()">✕</button>
+          }
+          <button type="button" class="btn-primario btn-sm" (click)="searchReservations()">Buscar</button>
+        </div>
+
+      </div>
 
       <div class="res-filters-bar">
-        <div class="filter-group" role="group" aria-label="Filtrar por fecha">
-          <button type="button" class="filter-chip" [class.activo]="reservationDateFilter() === 'ALL'" (click)="reservationDateFilter.set('ALL')">Todas</button>
-          <button type="button" class="filter-chip" [class.activo]="reservationDateFilter() === 'TODAY'" (click)="reservationDateFilter.set('TODAY')">Hoy</button>
-          <button type="button" class="filter-chip" [class.activo]="reservationDateFilter() === 'TOMORROW'" (click)="reservationDateFilter.set('TOMORROW')">Mañana</button>
-          <button type="button" class="filter-chip" [class.activo]="reservationDateFilter() === 'UPCOMING'" (click)="reservationDateFilter.set('UPCOMING')">Próximas</button>
-        </div>
-
-        <div class="filter-group" role="group" aria-label="Filtrar por estado">
-          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'ACTIVE'" (click)="setReservationStatusFilter('ACTIVE')">Activas</button>
-          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'PENDING_APPROVAL'" (click)="setReservationStatusFilter('PENDING_APPROVAL')">
-            Por aprobar @if (reservationKpis().approvalCount > 0) { ({{ reservationKpis().approvalCount }}) }
-          </button>
-          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'CONFIRMED'" (click)="setReservationStatusFilter('CONFIRMED')">Confirmadas</button>
-          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'PARTIAL_CHECKIN'" (click)="setReservationStatusFilter('PARTIAL_CHECKIN')">Parciales</button>
-          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'COMPLETED_CHECKIN'" (click)="setReservationStatusFilter('COMPLETED_CHECKIN')">Completas</button>
-          <button type="button" class="filter-chip" [class.activo]="reservationStatusFilter() === 'INACTIVE'" (click)="setReservationStatusFilter('INACTIVE')">Canceladas / No asistió</button>
-        </div>
+        <select aria-label="Fecha" [ngModel]="reservationDateFilter()" (ngModelChange)="reservationDateFilter.set($event)">
+          <option value="TODAY">Hoy</option><option value="TOMORROW">Mañana</option>
+          <option value="UPCOMING">Próximas</option><option value="ALL">Todas las fechas</option>
+        </select>
+        <select aria-label="Estado de reserva" [ngModel]="reservationStatusFilter()" (ngModelChange)="setReservationStatusFilter($event)">
+          <option value="ACTIVE">Activas</option><option value="PENDING_PAYMENT">Pago pendiente</option>
+          <option value="PENDING_APPROVAL">Por aprobar</option><option value="CONFIRMED">Confirmadas</option>
+          <option value="PARTIAL_CHECKIN">Ingreso parcial</option><option value="COMPLETED_CHECKIN">Completas</option>
+          <option value="INACTIVE">Inactivas</option>
+        </select>
       </div>
 
       <div class="res-grid">
         @for (r of filteredReservations(); track r.id) {
-          <article class="res-card" [attr.data-status]="r.status">
+          <article class="res-card" [id]="'reservation-' + r.id" [attr.data-status]="r.status">
             <div class="res-head">
               <div class="res-title-block">
                 <div class="res-code-row">
@@ -179,6 +215,16 @@
               }
             </div>
 
+            @if (r.paymentKind) {
+              <div class="res-notes">
+                {{ r.paymentKind === 'CONSUMABLE' ? 'Consumible' : 'Mesa no consumible' }} · Pagado S/ {{ r.amountPaid | number:'1.2-2' }}
+                · Saldo S/ {{ r.balance | number:'1.2-2' }}
+                @if (r.status === 'PENDING_PAYMENT') {
+                  @if (r.receiptUploadedAt) { <button class="btn-secundario btn-sm" (click)="openPayment(r)">Revisar abono</button> }
+                  @else { <small>Esperando captura</small> }
+                }
+              </div>
+            }
             @if (r.notes) {
               <div class="res-notes">📝 {{ r.notes }}</div>
             }
@@ -189,7 +235,7 @@
                 <div class="res-progress-fill" [style.width.%]="r.guests.length ? (r.checkedInCount * 100 / r.guests.length) : 0"></div>
               </div>
               @if (r.status !== 'CANCELLED' && r.status !== 'NO_SHOW' && (r.guests.length - r.checkedInCount) >= 2) {
-                <button type="button" class="btn-exito btn-sm" [disabled]="busy()" (click)="checkInAllGuests(r.id)">
+                <button type="button" class="btn-exito btn-sm" [disabled]="busy() || !canCheckIn(r)" (click)="checkInAllGuests(r.id)">
                   ✓ Ingresar todos
                 </button>
               }
@@ -216,7 +262,7 @@
                       <button
                         type="button"
                         class="btn-exito btn-sm"
-                        [disabled]="busy() || r.status === 'CANCELLED' || r.status === 'NO_SHOW'"
+                        [disabled]="busy() || !canCheckIn(r)"
                         (click)="checkInGuest(r.id, g.id)">
                         Check-in
                       </button>
@@ -237,8 +283,8 @@
 
             <div class="res-foot">
               <div class="res-foot-left">
-                <button type="button" class="btn-secundario btn-sm" (click)="openReservationQr(r)">🪪 QR</button>
-                @if (r.status !== 'CANCELLED' && r.status !== 'NO_SHOW' && r.guests.length < 20) {
+                <button type="button" class="btn-secundario btn-sm" [disabled]="!r.qrToken" (click)="openReservationQr(r)">🪪 QR</button>
+                @if (r.qrToken && r.status !== 'CANCELLED' && r.status !== 'NO_SHOW' && r.guests.length < 20) {
                   <button type="button" class="btn-secundario btn-sm" (click)="openAddGuest(r.id)">+ Invitado</button>
                 }
               </div>
@@ -252,7 +298,9 @@
                   </div>
                 } @else {
                   <div class="res-foot-right">
-                    <button type="button" class="btn-secundario btn-sm" (click)="requestReservationAction(r.id, 'NO_SHOW')">No asistió</button>
+                    @if (!r.paymentKind || reservationTiming(r)?.tone === 'expired') {
+                      <button type="button" class="btn-secundario btn-sm" (click)="requestReservationAction(r.id, 'NO_SHOW')">No asistió</button>
+                    }
                     <button type="button" class="btn-peligro btn-sm" (click)="requestReservationAction(r.id, 'CANCEL')">Cancelar</button>
                   </div>
                 }
@@ -284,8 +332,8 @@
             (ngModelChange)="scanInput.set($event)"
             (keyup.enter)="scanCode()"
           />
-          <button type="button" class="btn-primario btn-sm" [disabled]="busy()" (click)="scanCode()">Validar</button>
-          <button type="button" class="btn-secundario btn-sm" (click)="toggleCameraScanner()">
+          <button type="button" class="btn-primario btn-sm" [disabled]="busy() || !canEnter()" (click)="scanCode()">Validar</button>
+          <button type="button" class="btn-secundario btn-sm" [disabled]="!canEnter() && !cameraActive()" (click)="toggleCameraScanner()">
             {{ cameraActive() ? '⏹ Cerrar Cámara' : '📷 Cámara' }}
           </button>
         </div>
@@ -376,7 +424,7 @@
           </label>
         </div>
 
-        <button type="button" class="btn-primario" [disabled]="busy() || !selectedTier() || (!hasOpenShift() && (selectedTier()?.price ?? 0) > 0)" (click)="issueTickets()">
+        <button type="button" class="btn-primario" [disabled]="busy() || (admitImmediately() && !canEnter()) || !selectedTier() || (!hasOpenShift() && (selectedTier()?.price ?? 0) > 0)" (click)="issueTickets()">
           Emitir Entrada(s) QR
         </button>
 
@@ -402,7 +450,7 @@
     <section class="door-card">
       <div class="events-header-row">
         <div>
-          <h3>🎉 Eventos y Tarifas</h3>
+          <h3>Eventos</h3>
           <p class="events-sub">Cada evento tiene su propia landing pública (/evento/:id) personalizable con colores y portada.</p>
         </div>
         <button type="button" class="btn-primario btn-sm" (click)="showCreateEventModal.set(true)">+ Nuevo Evento</button>
@@ -685,5 +733,33 @@
         <button type="button" class="btn-primario" [disabled]="busy()" (click)="submitDoorReservation()">Guardar Reserva</button>
       </div>
     </div>
+  </div>
+}
+
+@if (reviewing(); as r) {
+  <div class="modal-overlay" (click)="closePayment()">
+    <section class="modal-contenido receipt-review" role="dialog" aria-modal="true" aria-label="Comprobar depósito" (click)="$event.stopPropagation()">
+      <h3>{{ r.contactName }} · {{ r.reservationCode }}</h3>
+      <strong>{{ r.paymentChannel }} · S/ {{ r.checkoutAmount | number:'1.2-2' }} · {{ r.contactPhone }}</strong>
+      @if (r.paymentStatus === 'REFUND_PENDING') {
+        <p>Realiza la transferencia al cliente antes de registrar la devolución.</p>
+      } @else {
+        @if (receiptUrl()) { <img [src]="receiptUrl()" alt="Captura del depósito" /> }
+        @else if (!r.receiptAvailable) { <p>La captura venció. Verifica la operación directamente en la cuenta del local.</p> }
+        <small>Verifica el monto y el movimiento en la cuenta del local. Aprobar el pago no registra el ingreso.</small>
+      }
+      <label class="campo">Número de operación {{ auth.esAdmin() && r.paymentStatus !== 'REFUND_PENDING' ? 'o motivo de rechazo' : '' }}
+        <input [ngModel]="detail()" (ngModelChange)="detail.set($event)" maxlength="160" />
+      </label>
+      <div class="res-toolbar-actions">
+        <button class="btn-secundario" (click)="closePayment()">Volver</button>
+        @if (r.paymentStatus === 'REFUND_PENDING') {
+          <button class="btn-primario" [disabled]="busy() || !detail().trim()" (click)="decide('REFUND')">Registrar devolución</button>
+        } @else {
+          @if (auth.esAdmin()) { <button class="btn-peligro" [disabled]="busy() || !detail().trim()" (click)="decide('REJECT')">Rechazar captura</button> }
+          <button class="btn-primario" [disabled]="busy() || !detail().trim()" (click)="decide('APPROVE')">Confirmar abono</button>
+        }
+      </div>
+    </section>
   </div>
 }

@@ -16,6 +16,8 @@ import {
   ZoneAvailability,
 } from '../../models/reservation-door.model';
 import { ReservationDoorService } from '../../services/reservation-door.service';
+import { environment } from '../../../environments/environment';
+import { PaymentDestination } from '../../models/reservation-door.model';
 import { TemaService } from '../../services/tema.service';
 
 interface BookingSession {
@@ -24,6 +26,7 @@ interface BookingSession {
   pending?: boolean;
   token?: string;
   downloaded?: boolean;
+  checkout?: string;
 }
 
 const SESSION_KEY = 'jaranabar.reservation';
@@ -102,6 +105,18 @@ export class Reserve implements OnInit, OnDestroy {
   readonly occasions = ['Cumpleaños', 'After Office', 'Aniversario', 'Celebración', 'Salida'];
   readonly partyPresets = [2, 4, 6, 8, 12];
 
+  private closedDate = signal('');
+  private now = signal(new Date());
+  private calendarClock?: ReturnType<typeof setInterval>;
+  private checkoutPoll?: ReturnType<typeof setInterval>;
+  private fetchingPayment = false;
+  destinations = signal<PaymentDestination[]>([]);
+  channel = signal('');
+  destination = computed(() => this.destinations().find(d => d.channel === this.channel()));
+  receipt = signal<File | null>(null);
+  uploading = signal(false);
+  paymentError = signal('');
+  hasPaidZones = computed(() => this.zones().some(z => !!z.checkoutAmount));
   availableDates = computed<AvailableDateOption[]>(() => {
     const openKeys = this.policy()?.openDays?.length
       ? this.policy()!.openDays
@@ -110,7 +125,7 @@ export class Reserve implements OnInit, OnDestroy {
     if (allowedSet.size === 0) return [];
 
     const pad = (n: number) => String(n).padStart(2, '0');
-    const now = new Date();
+    const now = new Date(this.now().toLocaleString('en-US', { timeZone: 'America/Lima' }));
     const todayIso = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
     const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const tomorrowIso = `${tomorrow.getFullYear()}-${pad(tomorrow.getMonth() + 1)}-${pad(tomorrow.getDate())}`;
@@ -118,7 +133,9 @@ export class Reserve implements OnInit, OnDestroy {
     const options: AvailableDateOption[] = [];
     const openTime = this.policy()?.openingTime || '21:30';
     const cutoffTime = this.policy()?.arrivalCutoffTime || '23:00';
-    const isPastTodayCutoff = this.isPastCutoffForToday(now, openTime, cutoffTime);
+    const cutoff = this.policy()?.bookingCutoffTime;
+    const isPastTodayCutoff = this.closedDate() === todayIso || this.isPastCutoffForToday(now, openTime, cutoffTime)
+      || (!!cutoff && now.getTime() >= new Date(todayIso + 'T' + cutoff).getTime());
 
     for (let offset = 0; offset < 45 && options.length < 10; offset++) {
       if (offset === 0 && isPastTodayCutoff) continue;
@@ -201,10 +218,22 @@ export class Reserve implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.loadAvailability();
+    this.calendarClock = setInterval(() => {
+      this.now.set(new Date());
+      if (this.policy() && !this.createdPass() && !this.availableDates().some(d => d.isoDate === this.selectedDateIso())) {
+        const next = this.availableDates()[0];
+        if (next) { this.step.set(1); this.selectDay(next.isoDate); }
+      }
+    }, 15000);
     const saved = sessionStorage.getItem(SESSION_KEY);
     const previous: BookingSession | null = saved ? JSON.parse(saved) : null;
     const link = this.route.snapshot.queryParamMap.get('token');
     const token = link || previous?.token;
+    if (!link && previous?.checkout) {
+      this.restoring.set(true);
+      this.refreshPayment(previous.checkout);
+      return;
+    }
     if (token) {
       const resume = previous?.token === token ? previous : undefined;
       if (resume && !resume.downloaded && resume.deadline <= Date.now()) {
@@ -239,6 +268,10 @@ export class Reserve implements OnInit, OnDestroy {
   private tick(): void {
     const remaining = Math.max(0, Math.ceil((this.session.deadline - Date.now()) / 1000));
     this.seconds.set(remaining);
+    if (this.session.checkout) {
+      if (!remaining) { clearInterval(this.clock); this.refreshPayment(this.session.checkout); }
+      return;
+    }
     if (!remaining && !this.sending()) this.expire(this.session);
   }
 
@@ -261,12 +294,89 @@ export class Reserve implements OnInit, OnDestroy {
     }
   }
 
+  loadMethods(): void {
+    this.service.reservationMethods().pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: methods => {
+        this.destinations.set(methods);
+        if (!this.destination()) this.channel.set(methods[0]?.channel ?? '');
+        this.paymentError.set(methods.length ? '' : 'No hay medios de pago disponibles.');
+      },
+      error: () => this.paymentError.set('No se pudieron cargar los medios de pago.'),
+    });
+  }
+
+  qrUrl(path: string): string {
+    return path.startsWith('/api/') ? environment.apiUrl + path.slice(4) : '';
+  }
+
+  refreshPayment(reference = this.createdPass()?.checkoutToken): void {
+    if (!reference || this.fetchingPayment || this.uploading()) return;
+    this.fetchingPayment = true;
+    this.service.checkout(reference).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: pass => {
+        this.fetchingPayment = false;
+        if (!this.restoring() && this.createdPass()?.checkoutToken !== reference) return;
+        const previous = this.createdPass();
+        if (pass.status !== 'PENDING_PAYMENT' || !previous || pass.receiptUploadedAt !== previous.receiptUploadedAt
+            || pass.paymentRejection !== previous.paymentRejection || pass.receiptAvailable !== previous.receiptAvailable) {
+          this.openPass(pass);
+        }
+      },
+      error: () => {
+        this.fetchingPayment = false;
+        if (this.restoring()) {
+          this.restoring.set(false);
+          this.showLookup.set(true);
+          this.lookupError.set('Consulta el pago con tu código y teléfono.');
+        } else this.paymentError.set('No pudimos consultar el pago. Vuelve a comprobar el estado.');
+      },
+    });
+  }
+
+  chooseReceipt(event: Event): void {
+    const file = (event.target as HTMLInputElement).files?.[0];
+    this.receipt.set(null);
+    this.paymentError.set('');
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 3145728 || !file.size) {
+      this.paymentError.set('Elige una imagen JPG, PNG o WEBP de hasta 3 MB.');
+    } else this.receipt.set(file);
+  }
+
+  sendReceipt(): void {
+    const ref = this.createdPass()?.checkoutToken;
+    const file = this.receipt();
+    if (!ref || !file || !this.destination() || this.uploading()) return;
+    this.uploading.set(true);
+    this.service.uploadReceipt(ref, this.channel(), file).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+      next: pass => { this.uploading.set(false); this.openPass(pass); },
+      error: err => {
+        this.uploading.set(false);
+        this.paymentError.set(extraerErrorApi(err, 'No se pudo enviar la captura. Reintenta.') ?? 'Reintenta.');
+        this.refreshPayment(ref);
+      },
+    });
+  }
+
   private openPass(pass: ReservationResponse, resume?: BookingSession): void {
     this.restoring.set(false);
     this.expired.set(null);
     this.showLookup.set(false);
     this.errorMsg.set(null);
+    clearInterval(this.checkoutPoll);
+    this.receipt.set(null);
+    this.paymentError.set('');
     this.createdPass.set(pass);
+    if (pass.status === 'PENDING_PAYMENT' && pass.checkoutToken) {
+      this.passImage.set(null);
+      const waiting = !!pass.receiptUploadedAt;
+      const deadline = Date.parse(pass.paymentExpiresAt! + '-05:00');
+      this.startClock({ deadline, checkout: pass.checkoutToken, code: pass.reservationCode, downloaded: waiting });
+      if (!pass.receiptAvailable) this.loadMethods();
+      this.checkoutPoll = setInterval(() => this.refreshPayment(), waiting ? 10000 : 15000);
+      this.scrollTo('reservation-top');
+      return;
+    }
     if (!this.activePass()) {
       clearInterval(this.clock);
       this.seconds.set(0);
@@ -302,13 +412,15 @@ export class Reserve implements OnInit, OnDestroy {
   }
 
   private defaultDateTime(): string {
-    const d = new Date(Date.now() + 2 * 60 * 60 * 1000);
+    const d = new Date(new Date().toLocaleString('en-US', { timeZone: 'America/Lima' }));
     d.setMinutes(0, 0, 0);
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:00`;
   }
 
   ngOnDestroy(): void {
+    clearInterval(this.calendarClock);
+    clearInterval(this.checkoutPoll);
     clearInterval(this.clock);
     this.availabilityRequest?.unsubscribe();
   }
@@ -333,7 +445,7 @@ export class Reserve implements OnInit, OnDestroy {
           if (!this.hasManualDateSelection && res.policy?.openDays?.length) {
             const currentDate = new Date(`${this.selectedDateIso()}T12:00:00`);
             const currentKey = JS_TO_DAY_KEY[currentDate.getDay()];
-            if (!res.policy.openDays.includes(currentKey)) {
+            if (!res.policy.openDays.includes(currentKey) || !this.availableDates().some(d => d.isoDate === this.selectedDateIso())) {
               const firstOpen = this.availableDates()[0];
               if (firstOpen) {
                 const openTime = res.policy.openingTime || '21:30';
@@ -346,6 +458,8 @@ export class Reserve implements OnInit, OnDestroy {
               const expectedDt = `${this.selectedDateIso()}T${res.policy.openingTime}`;
               if (this.reservationDateTime() !== expectedDt) {
                 this.reservationDateTime.set(expectedDt);
+                this.loadAvailability();
+                return;
               }
             }
           }
@@ -357,11 +471,26 @@ export class Reserve implements OnInit, OnDestroy {
           }
           this.loadingTables.set(false);
         },
-        error: () => {
+        error: (err) => {
           this.loadingTables.set(false);
+          if (err.error?.error === 'BOOKING_CLOSED') {
+            this.skipClosedDate();
+            return;
+          }
           this.availabilityError.set(true);
         },
       });
+  }
+
+  private skipClosedDate(): void {
+    const closed = this.selectedDateIso();
+    this.closedDate.set(closed);
+    this.step.set(1);
+    const next = new Date(closed + 'T12:00:00');
+    next.setDate(next.getDate() + 1);
+    this.hasManualDateSelection = false;
+    this.reservationDateTime.set(next.toISOString().slice(0, 10) + 'T21:30');
+    this.loadAvailability();
   }
 
   selectDay(isoDate: string): void {
@@ -557,6 +686,11 @@ export class Reserve implements OnInit, OnDestroy {
           this.submitting.set(false);
           this.tick();
           if (this.expired()) return;
+          if (err.error?.error === 'BOOKING_CLOSED') {
+            this.skipClosedDate();
+            this.errorMsg.set('Cerraron las reservas de hoy. Elige otra fecha.');
+            return;
+          }
           if (err.status === 409 && err.error?.error === 'TABLE_UNAVAILABLE') {
             this.step.set(1);
             this.loadAvailability();
@@ -784,6 +918,8 @@ export class Reserve implements OnInit, OnDestroy {
   }
 
   private resetFields(): void {
+    clearInterval(this.checkoutPoll);
+    this.receipt.set(null);
     this.contactName.set('');
     this.contactPhone.set('');
     this.lookupPhone.set('');

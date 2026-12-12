@@ -16,6 +16,29 @@ import jakarta.persistence.Table;
 @Table(name = "reservation_zones")
 public class ReservationZone {
 
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @org.hibernate.annotations.ColumnDefault("'NONE'")
+    @Column(name = "payment_mode", length = 24, nullable = false)
+    private PaymentMode paymentMode = PaymentMode.NONE;
+
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @org.hibernate.annotations.ColumnDefault("'FIXED'")
+    @Column(name = "deposit_type", length = 24, nullable = false)
+    private DepositType depositType = DepositType.FIXED;
+
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(name = "deposit_value", precision = 10, scale = 2, nullable = false)
+    private BigDecimal depositValue = BigDecimal.ZERO;
+
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(name = "table_price", precision = 10, scale = 2, nullable = false)
+    private BigDecimal tablePrice = BigDecimal.ZERO;
+
+    @jakarta.persistence.Enumerated(jakarta.persistence.EnumType.STRING)
+    @org.hibernate.annotations.ColumnDefault("'CONSUMABLE'")
+    @Column(name = "payment_kind", length = 24, nullable = false)
+    private PaymentKind paymentKind = PaymentKind.CONSUMABLE;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
@@ -40,6 +63,23 @@ public class ReservationZone {
 
     @Column(name = "display_order", nullable = false)
     private Integer displayOrder = 0;
+
+    /** Importe por reserva. La política queda congelada al crear la retención. */
+    public BigDecimal checkoutAmount() {
+        if (paymentMode == PaymentMode.NONE) return BigDecimal.ZERO;
+        if (tablePrice.signum() <= 0) {
+            throw new com.percy.cursos.exception.BadRequestException("Indica un precio de mesa mayor a cero.");
+        }
+        if (paymentMode == PaymentMode.FULL) return tablePrice;
+        BigDecimal amount = depositType == DepositType.PERCENT
+                ? tablePrice.multiply(depositValue).movePointLeft(2).setScale(2, java.math.RoundingMode.HALF_UP)
+                : depositValue;
+        if (amount.signum() <= 0 || amount.compareTo(tablePrice) > 0
+                || (depositType == DepositType.PERCENT && depositValue.compareTo(BigDecimal.valueOf(100)) > 0)) {
+            throw new com.percy.cursos.exception.BadRequestException("El adelanto debe estar entre S/ 0.01 y el precio de mesa.");
+        }
+        return amount;
+    }
 
     @PrePersist
     public void prePersist() {
@@ -90,4 +130,19 @@ public class ReservationZone {
 
     public Integer getDisplayOrder() { return displayOrder; }
     public void setDisplayOrder(Integer displayOrder) { this.displayOrder = displayOrder; }
+
+    public PaymentMode getPaymentMode() { return paymentMode; }
+    public void setPaymentMode(PaymentMode paymentMode) { this.paymentMode = paymentMode; }
+
+    public DepositType getDepositType() { return depositType; }
+    public void setDepositType(DepositType depositType) { this.depositType = depositType; }
+
+    public BigDecimal getDepositValue() { return depositValue; }
+    public void setDepositValue(BigDecimal depositValue) { this.depositValue = depositValue; }
+
+    public BigDecimal getTablePrice() { return tablePrice; }
+    public void setTablePrice(BigDecimal tablePrice) { this.tablePrice = tablePrice; }
+
+    public PaymentKind getPaymentKind() { return paymentKind; }
+    public void setPaymentKind(PaymentKind paymentKind) { this.paymentKind = paymentKind; }
 }

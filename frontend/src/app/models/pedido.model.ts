@@ -21,6 +21,7 @@ export interface Pedido {
   tipoPedido: string;
   numeroComensales: number;
   estado: EstadoPedido | string;
+  reservationCredit?: number;
   totalAcumulado: number;
   referenciaCliente?: string | null;
   detalles: DetallePedido[];

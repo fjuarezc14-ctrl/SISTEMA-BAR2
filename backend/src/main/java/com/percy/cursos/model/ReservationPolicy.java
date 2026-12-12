@@ -17,6 +17,30 @@ public class ReservationPolicy {
 
     public static final int SINGLETON_ID = 1;
 
+    @Column(name = "booking_cutoff_time", length = 5)
+    private String bookingCutoffTime;
+
+    @org.hibernate.annotations.ColumnDefault("15")
+    @Column(name = "payment_hold_minutes", nullable = false)
+    private Integer paymentHoldMinutes = 15;
+
+    @org.hibernate.annotations.ColumnDefault("0")
+    @Column(name = "refund_deadline_hours", nullable = false)
+    private Integer refundDeadlineHours = 0;
+
+    @org.hibernate.annotations.ColumnDefault("30")
+    @Column(name = "door_tolerance_minutes", nullable = false)
+    private Integer doorToleranceMinutes = 30;
+
+    @Column(name = "bank_name", length = 60)
+    private String bankName;
+
+    @Column(name = "account_holder", length = 100)
+    private String accountHolder;
+
+    @Column(name = "bank_account", length = 30)
+    private String bankAccount;
+
     @Id
     private Integer id = SINGLETON_ID;
 
@@ -152,4 +176,25 @@ public class ReservationPolicy {
                 .map(DayOfWeek::name)
                 .toList();
     }
+
+    public String getBookingCutoffTime() { return bookingCutoffTime; }
+    public void setBookingCutoffTime(String bookingCutoffTime) { this.bookingCutoffTime = bookingCutoffTime; }
+
+    public Integer getPaymentHoldMinutes() { return paymentHoldMinutes; }
+    public void setPaymentHoldMinutes(Integer paymentHoldMinutes) { this.paymentHoldMinutes = paymentHoldMinutes; }
+
+    public Integer getRefundDeadlineHours() { return refundDeadlineHours; }
+    public void setRefundDeadlineHours(Integer refundDeadlineHours) { this.refundDeadlineHours = refundDeadlineHours; }
+
+    public Integer getDoorToleranceMinutes() { return doorToleranceMinutes; }
+    public void setDoorToleranceMinutes(Integer doorToleranceMinutes) { this.doorToleranceMinutes = doorToleranceMinutes; }
+
+    public String getBankName() { return bankName; }
+    public void setBankName(String bankName) { this.bankName = bankName; }
+
+    public String getAccountHolder() { return accountHolder; }
+    public void setAccountHolder(String accountHolder) { this.accountHolder = accountHolder; }
+
+    public String getBankAccount() { return bankAccount; }
+    public void setBankAccount(String bankAccount) { this.bankAccount = bankAccount; }
 }

@@ -125,6 +125,26 @@ public class FileStorageService {
         }
     }
 
+    /** También recoge archivos huérfanos tras un fallo entre la escritura y el commit. */
+    public void purgeReservationReceipts(java.time.Instant before) {
+        StorageArea area = StorageArea.RESERVATION_RECEIPT;
+        Path dir = baseDirectory.resolve(area.getDirectoryName());
+        if (!Files.isDirectory(dir)) return;
+        try (var files = Files.list(dir)) {
+            files.filter(p -> isValidStoredName(p.getFileName().toString())).forEach(p -> {
+                try {
+                    if (!Files.getLastModifiedTime(p).toInstant().isAfter(before)) {
+                        deleteQuietly(area, p.getFileName().toString());
+                    }
+                } catch (IOException ex) {
+                    log.warn("event=receipt_expiry_check_failed", ex);
+                }
+            });
+        } catch (IOException ex) {
+            log.error("event=receipt_purge_failed", ex);
+        }
+    }
+
     /** true si el nombre tiene exactamente el formato generado por este servicio. */
     public boolean isValidStoredName(String fileName) {
         return fileName != null && STORED_NAME_PATTERN.matcher(fileName).matches();

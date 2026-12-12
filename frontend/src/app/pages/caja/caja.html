@@ -301,15 +301,18 @@
             <div class="totales-precuenta">
               <div class="renglon-totales">
                 <span>Subtotal (Sin IGV):</span>
-                <span>S/ {{ (pc.totalAcumulado / 1.18).toFixed(2) }}</span>
+                <span>S/ {{ (totalPagar() / 1.18).toFixed(2) }}</span>
               </div>
               <div class="renglon-totales">
                 <span>IGV (18%):</span>
-                <span>S/ {{ (pc.totalAcumulado - (pc.totalAcumulado / 1.18)).toFixed(2) }}</span>
+                <span>S/ {{ (totalPagar() - (totalPagar() / 1.18)).toFixed(2) }}</span>
               </div>
               <div class="renglon-totales total-resaltado">
+                @if (pc.reservationCredit) {
+                  <span>Adelanto consumible − S/ {{ pc.reservationCredit.toFixed(2) }}</span>
+                }
                 <span>TOTAL A COBRAR:</span>
-                <strong>S/ {{ pc.totalAcumulado.toFixed(2) }}</strong>
+                <strong>S/ {{ totalPagar().toFixed(2) }}</strong>
               </div>
             </div>
           </div>

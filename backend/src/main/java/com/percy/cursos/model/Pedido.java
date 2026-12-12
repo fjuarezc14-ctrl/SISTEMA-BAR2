@@ -29,6 +29,9 @@ public class Pedido {
     @Column(nullable = false, columnDefinition = "bigint default 0")
     private Long version;
 
+    @Column(name = "reserved_credit", precision = 10, scale = 2)
+    private BigDecimal reservedCredit;
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Integer id;
@@ -138,6 +141,40 @@ public class Pedido {
 
     public List<DetallePedido> getDetalles() { return detalles; }
     public void setDetalles(List<DetallePedido> detalles) { this.detalles = detalles; }
+
+    /** Para QR se aparta al enviar el pedido. En POS se aplica al cobrar, bajo la versión de la reserva. */
+    public BigDecimal getReservationCredit() {
+        if (reservedCredit != null) return reservedCredit;
+        Reservation r = tableSession == null ? null : tableSession.getReservation();
+        if (r == null || r.getPaymentKind() != PaymentKind.CONSUMABLE
+                || r.getPaymentStatus() != ReservationPaymentStatus.PAID || totalAcumulado == null) {
+            return BigDecimal.ZERO;
+        }
+        return r.getAmountPaid().subtract(r.getCreditUsed()).max(BigDecimal.ZERO).min(totalAcumulado);
+    }
+
+    public BigDecimal applyReservationCredit() {
+        if (reservedCredit == null) {
+            reservedCredit = getReservationCredit();
+            if (reservedCredit.signum() > 0) {
+                Reservation r = tableSession.getReservation();
+                r.setCreditUsed(r.getCreditUsed().add(reservedCredit));
+            }
+        }
+        return reservedCredit;
+    }
+
+    public void releaseReservationCredit() {
+        if (reservedCredit != null && reservedCredit.signum() > 0) {
+            Reservation r = tableSession.getReservation();
+            r.setCreditUsed(r.getCreditUsed().subtract(reservedCredit));
+            reservedCredit = BigDecimal.ZERO;
+        }
+    }
+
+    public BigDecimal amountToCollect() {
+        return totalAcumulado.subtract(getReservationCredit());
+    }
 
     public TableSession getTableSession() { return tableSession; }
     public void setTableSession(TableSession tableSession) { this.tableSession = tableSession; }

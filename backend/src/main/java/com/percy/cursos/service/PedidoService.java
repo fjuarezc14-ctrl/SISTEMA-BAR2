@@ -111,6 +111,7 @@ public class PedidoService {
             if (pedido == null) {
                 pedido = new Pedido();
                 pedido.setMesa(mesa);
+                pedido.setTableSession(tableSessionRepository.findCurrentByMesaId(mesa.getId()).orElse(null));
                 pedido.setUsuario(usuario);
                 pedido.setTipoPedido("MESA");
                 pedido.setEstado("PENDIENTE");

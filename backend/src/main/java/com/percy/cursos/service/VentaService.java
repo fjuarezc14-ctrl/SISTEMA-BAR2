@@ -158,8 +158,10 @@ public class VentaService {
             throw new ConflictException("La comanda no tiene consumos que cobrar");
         }
 
+        BigDecimal credit = pedido.applyReservationCredit();
+        totalAdeudado = totalAdeudado.subtract(credit);
         // 3. Validar pagos defensivamente
-        if (req.getPagos() == null || req.getPagos().isEmpty()) {
+        if (req.getPagos() == null || (req.getPagos().isEmpty() && totalAdeudado.signum() > 0)) {
             throw new ConflictException("Debe registrar al menos un método de pago");
         }
 
@@ -178,6 +180,7 @@ public class VentaService {
         venta.setTurnoCaja(turnoActual);
         venta.setCashRegister(turnoActual.getCashRegister());
         venta.setFechaHoraEmision(LocalDateTime.now());
+        venta.setReservationCredit(credit);
         venta.setTotalVenta(totalAdeudado);
 
         // Desglose fiscal (Base imponible e IGV 18%)
@@ -250,7 +253,7 @@ public class VentaService {
             List<ItemPagoRequest> pagos, boolean atomicReceipt,
             String tipoComprobante, String documentoCliente, String nombreCliente,
             String direccionCliente) {
-        if (pagos == null || pagos.isEmpty()) {
+        if (pagos == null || (pagos.isEmpty() && pedido.amountToCollect().signum() > 0)) {
             throw new ConflictException("Debe registrar al menos un método de pago para liquidar la orden QR");
         }
         for (ItemPagoRequest pr : pagos) {
@@ -258,7 +261,8 @@ public class VentaService {
                 throw new com.percy.cursos.exception.BadRequestException("Cada monto de pago debe ser mayor a cero");
             }
         }
-        BigDecimal totalAdeudado = pedido.getTotalAcumulado();
+        BigDecimal credit = pedido.applyReservationCredit();
+        BigDecimal totalAdeudado = pedido.getTotalAcumulado().subtract(credit);
         BigDecimal totalPagado = pagos.stream()
                 .map(ItemPagoRequest::getMontoPagado)
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
@@ -283,6 +287,7 @@ public class VentaService {
         venta.setTurnoCaja(turno);
         venta.setCashRegister(turno.getCashRegister());
         venta.setFechaHoraEmision(LocalDateTime.now());
+        venta.setReservationCredit(credit);
         venta.setTotalVenta(totalAdeudado);
 
         BigDecimal subtotal = totalAdeudado.divide(new BigDecimal("1.18"), 2, RoundingMode.HALF_UP);
@@ -384,6 +389,7 @@ public class VentaService {
 
         // 2. Devolver el stock solo de lo que no salió físicamente (o de todo si el admin confirma devolución física)
         Pedido pedido = venta.getPedido();
+        if (pedido != null) pedido.releaseReservationCredit();
         reponerStockAlAnular(venta, pedido, req.isReponerStockEntregado());
 
         // 3. La comanda deja de estar pagada; lo que no se entregó sale de la pantalla de barra/cocina
