@@ -137,7 +137,7 @@ export class Inventario implements OnInit {
       if (status === 'low') summary.low++;
       if (status === 'out') summary.out++;
       if (product.disponible && status !== 'out') summary.available++;
-      summary.value += product.stockActual * (product.costoReferencial ?? 0);
+      if (!product.preparadoPorReceta) summary.value += product.stockActual * (product.costoReferencial ?? 0);
     }
     return summary;
   });
@@ -157,7 +157,7 @@ export class Inventario implements OnInit {
   });
 
   purchaseProducts = computed(() =>
-    this.searchProducts(this.purchaseProductSearch(), this.nuevaCompraItems().map(item => item.productoId))
+    this.searchProducts(this.purchaseProductSearch(), this.nuevaCompraItems().map(item => item.productoId)).filter(p => !p.preparadoPorReceta)
   );
   wasteProducts = computed(() =>
     this.searchProducts(this.wasteProductSearch(), [this.nuevaMerma().productoId])
@@ -297,6 +297,8 @@ export class Inventario implements OnInit {
   }
 
   // Guardar producto: crea o actualiza según productoEditandoId
+  editandoInsumo = computed(() => this.productos().some(p => p.id === this.productoEditandoId() && p.soloInsumo));
+
   guardarProducto(): void {
     if (this.guardando()) return;
     const dto = this.nuevoProd();
@@ -304,7 +306,7 @@ export class Inventario implements OnInit {
       this.notif.mostrar('Ingresa el nombre comercial del producto.');
       return;
     }
-    if (!Number.isFinite(Number(dto.precioVenta)) || Number(dto.precioVenta) <= 0) {
+    if (!Number.isFinite(Number(dto.precioVenta)) || (!this.editandoInsumo() && Number(dto.precioVenta) <= 0)) {
       this.notif.mostrar('El precio de venta debe ser mayor a 0.');
       return;
     }
@@ -483,6 +485,7 @@ export class Inventario implements OnInit {
           list.map((p) => (p.id === actualizado.id ? actualizado : p))
         );
         this.cancelAdjustment();
+        if (this.productos().some(p => p.preparadoPorReceta)) this.cargarDatosGenerales();
         this.notif.mostrar(`Stock de ${actualizado.nombre} actualizado a ${actualizado.stockActual} unidades.`);
       },
       error: (e) => {

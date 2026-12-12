@@ -302,10 +302,7 @@ public class QrOrderWorkflowService {
             if ("HOLD".equalsIgnoreCase(d.getEstadoPreparacion())) {
                 Producto producto = productoRepository.findByIdForUpdate(d.getProducto().getId())
                         .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado"));
-                producto.setStockActual(producto.getStockActual() + d.getCantidad());
-                if (producto.getStockActual() > 0) {
-                    producto.setDisponible(true);
-                }
+                producto.moverExistencias(d.getCantidad());
                 productoRepository.save(producto);
             }
             d.setEstadoPreparacion("ANULADO");

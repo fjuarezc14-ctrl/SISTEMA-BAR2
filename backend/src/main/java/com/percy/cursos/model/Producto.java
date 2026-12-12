@@ -1,6 +1,15 @@
 package com.percy.cursos.model;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import jakarta.persistence.CollectionTable;
+import jakarta.persistence.ElementCollection;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.MapKeyJoinColumn;
+import org.hibernate.annotations.Fetch;
+import org.hibernate.annotations.FetchMode;
+import com.percy.cursos.exception.ConflictException;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -59,6 +68,33 @@ public class Producto {
     @Column(nullable = false, columnDefinition = "bigint default 0")
     private Long version;
 
+    @Column(name = "solo_insumo", nullable = false, columnDefinition = "boolean default false")
+    private boolean soloInsumo;
+
+    // Las recetas apuntan a existencias físicas. No se almacena un segundo stock de porciones.
+    @JsonIgnore
+    @ElementCollection(fetch = FetchType.EAGER)
+    @Fetch(FetchMode.SUBSELECT)
+    @CollectionTable(name = "receta_insumos", joinColumns = @JoinColumn(name = "producto_id"))
+    @MapKeyJoinColumn(name = "insumo_id")
+    @Column(name = "cantidad", nullable = false)
+    private Map<Producto, Integer> receta = new LinkedHashMap<>();
+
+    public boolean isPreparadoPorReceta() { return !receta.isEmpty(); }
+    public boolean isSoloInsumo() { return soloInsumo; }
+
+    public void moverExistencias(int delta) {
+        if (isPreparadoPorReceta()) {
+            if (delta < -getStockActual()) throw new ConflictException("Insumos insuficientes para " + nombre);
+            receta.forEach((insumo, unidades) -> insumo.moverExistencias(Math.multiplyExact(delta, unidades)));
+            return;
+        }
+        long saldo = (long) stockActual + delta;
+        if (saldo < 0 || saldo > Integer.MAX_VALUE) throw new ConflictException("Stock inválido para " + nombre);
+        if (saldo == 0 || stockActual == 0) setDisponible(saldo > 0);
+        stockActual = (int) saldo;
+    }
+
     public Producto() {}
 
     public Producto(Categoria categoria, String nombre, BigDecimal precioVenta, BigDecimal costoReferencial, Integer stockActual, Integer stockMinimo) {
@@ -98,7 +134,11 @@ public class Producto {
     public BigDecimal getCostoReferencial() { return costoReferencial; }
     public void setCostoReferencial(BigDecimal costoReferencial) { this.costoReferencial = costoReferencial; }
 
-    public Integer getStockActual() { return stockActual; }
+    public Integer getStockActual() {
+        if (!isPreparadoPorReceta()) return stockActual;
+        return receta.entrySet().stream()
+                .mapToInt(e -> e.getKey().getStockActual() / e.getValue()).min().orElse(0);
+    }
     public void setStockActual(Integer stockActual) { this.stockActual = stockActual; }
 
     public Integer getStockMinimo() { return stockMinimo; }
@@ -107,6 +147,8 @@ public class Producto {
     public boolean getRequiresPreparation() { return !Boolean.FALSE.equals(requiresPreparation); }
     public void setRequiresPreparation(Boolean requiresPreparation) { this.requiresPreparation = requiresPreparation; }
 
-    public Boolean getDisponible() { return disponible; }
-    public void setDisponible(Boolean disponible) { this.disponible = disponible; }
+    public Boolean getDisponible() {
+        return !soloInsumo && Boolean.TRUE.equals(disponible) && (!isPreparadoPorReceta() || getStockActual() > 0);
+    }
+    public void setDisponible(Boolean disponible) { this.disponible = !soloInsumo && Boolean.TRUE.equals(disponible); }
 }

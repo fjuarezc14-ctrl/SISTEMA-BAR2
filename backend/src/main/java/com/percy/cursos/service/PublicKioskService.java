@@ -278,10 +278,7 @@ public class PublicKioskService {
                 throw new ConflictException("Stock insuficiente para " + producto.getNombre()
                         + " (disponible: " + (producto.getStockActual() != null ? producto.getStockActual() : 0) + ")");
             }
-            producto.setStockActual(producto.getStockActual() - item.quantity());
-            if (producto.getStockActual() == 0) {
-                producto.setDisponible(false);
-            }
+            producto.moverExistencias(-item.quantity());
             productoRepository.save(producto);
 
             String cleanNotes = truncate(InputSanitizer.cleanText(item.notes()), 150);

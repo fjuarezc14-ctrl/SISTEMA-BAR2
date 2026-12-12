@@ -4,7 +4,7 @@ import java.math.BigDecimal;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.PositiveOrZero;
 
 public class ProductoDTO {
 
@@ -22,11 +22,11 @@ public class ProductoDTO {
     private String imagenUrl;
 
     @NotNull(message = "El precio de venta es obligatorio")
-    @Positive(message = "El precio de venta debe ser mayor a 0")
+    @PositiveOrZero
     @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
     private BigDecimal precioVenta;
 
-    @jakarta.validation.constraints.PositiveOrZero
+    @PositiveOrZero
     @jakarta.validation.constraints.Digits(integer = 8, fraction = 2)
     private BigDecimal costoReferencial;
 

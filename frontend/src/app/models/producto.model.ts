@@ -1,6 +1,8 @@
 import { Categoria } from './categoria.model';
 
 export interface Producto {
+  preparadoPorReceta?: boolean;
+  soloInsumo?: boolean;
   id: number;
   categoria: Categoria;
   nombre: string;

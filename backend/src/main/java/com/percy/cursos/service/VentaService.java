@@ -476,10 +476,7 @@ public class VentaService {
         if (producto == null || cantidad <= 0) {
             return;
         }
-        producto.setStockActual(producto.getStockActual() + cantidad);
-        if (producto.getStockActual() > 0) {
-            producto.setDisponible(true);
-        }
+        producto.moverExistencias(cantidad);
         productoRepository.save(producto);
     }
 

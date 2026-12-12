@@ -400,7 +400,7 @@ public class ReportService {
     }
 
     private BigDecimal stockValue(Producto product) {
-        if (product.getCostoReferencial() == null || product.getStockActual() == null) return ZERO;
+        if (product.isPreparadoPorReceta() || product.getCostoReferencial() == null || product.getStockActual() == null) return ZERO;
         return product.getCostoReferencial().multiply(BigDecimal.valueOf(product.getStockActual()));
     }
 

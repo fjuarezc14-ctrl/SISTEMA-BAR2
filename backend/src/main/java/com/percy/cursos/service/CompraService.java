@@ -77,6 +77,7 @@ public class CompraService {
             Producto producto = productoRepository.findById(itemReq.getProductoId())
                     .orElseThrow(() -> new ResourceNotFoundException("Producto no encontrado con ID: " + itemReq.getProductoId()));
 
+            if (producto.isPreparadoPorReceta()) throw new ConflictException("Registra la compra de los insumos de la receta.");
             DetalleCompra detalle = new DetalleCompra(producto, itemReq.getCantidad(), itemReq.getCostoUnitario());
             compra.addDetalle(detalle);
 
@@ -117,10 +118,7 @@ public class CompraService {
         }
 
         // Descontar la merma del inventario
-        producto.setStockActual(producto.getStockActual() - req.getCantidad());
-        if (producto.getStockActual() == 0) {
-            producto.setDisponible(false);
-        }
+        producto.moverExistencias(-req.getCantidad());
         productoRepository.save(producto);
 
         Merma merma = new Merma(producto, supervisor, req.getCantidad(), req.getMotivo(), req.getObservacion());

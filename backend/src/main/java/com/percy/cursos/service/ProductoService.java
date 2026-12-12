@@ -5,6 +5,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.dto.ProductoDTO;
 import com.percy.cursos.exception.ConflictException;
+import com.percy.cursos.exception.BadRequestException;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.Categoria;
 import com.percy.cursos.model.Producto;
@@ -30,12 +31,12 @@ public class ProductoService {
 
     @Transactional(readOnly = true)
     public List<Producto> listarDisponibles() {
-        return productoRepository.findByDisponibleTrue();
+        return productoRepository.findByDisponibleTrue().stream().filter(Producto::getDisponible).toList();
     }
 
     @Transactional(readOnly = true)
     public List<Producto> listarPorCategoria(Integer categoriaId) {
-        return productoRepository.findByCategoriaIdAndDisponibleTrue(categoriaId);
+        return productoRepository.findByCategoriaIdAndDisponibleTrue(categoriaId).stream().filter(Producto::getDisponible).toList();
     }
 
     @Transactional(readOnly = true)
@@ -45,7 +46,9 @@ public class ProductoService {
 
     @Transactional(readOnly = true)
     public List<Producto> obtenerProductosConStockBajo() {
-        return productoRepository.findProductosConStockBajo();
+        return productoRepository.findAll().stream()
+                .filter(p -> p.getStockActual() <= p.getStockMinimo())
+                .sorted(java.util.Comparator.comparingInt(Producto::getStockActual)).toList();
     }
 
     @Transactional(readOnly = true)
@@ -63,6 +66,9 @@ public class ProductoService {
         p.setNombre(dto.getNombre());
         p.setDescripcion(dto.getDescripcion());
         p.setImagenUrl(dto.getImagenUrl());
+        if (!p.isSoloInsumo() && dto.getPrecioVenta().signum() <= 0) {
+            throw new BadRequestException("El precio de venta debe ser mayor a 0");
+        }
         p.setPrecioVenta(dto.getPrecioVenta());
         p.setCostoReferencial(dto.getCostoReferencial());
         p.setStockActual(dto.getStockActual() != null ? dto.getStockActual() : 0);
@@ -85,11 +91,14 @@ public class ProductoService {
         p.setNombre(dto.getNombre());
         p.setDescripcion(dto.getDescripcion());
         p.setImagenUrl(dto.getImagenUrl());
+        if (!p.isSoloInsumo() && dto.getPrecioVenta().signum() <= 0) {
+            throw new BadRequestException("El precio de venta debe ser mayor a 0");
+        }
         p.setPrecioVenta(dto.getPrecioVenta());
         p.setCostoReferencial(dto.getCostoReferencial());
-        if (dto.getStockActual() != null) p.setStockActual(dto.getStockActual());
+        if (!p.isPreparadoPorReceta() && dto.getStockActual() != null) p.setStockActual(dto.getStockActual());
         if (dto.getStockMinimo() != null) p.setStockMinimo(dto.getStockMinimo());
-        if (p.getStockActual() == 0) p.setDisponible(false);
+        if (!p.isPreparadoPorReceta() && p.getStockActual() == 0) p.setDisponible(false);
         else if (dto.getDisponible() != null) p.setDisponible(dto.getDisponible());
         if (dto.getRequiresPreparation() != null) p.setRequiresPreparation(dto.getRequiresPreparation());
 
@@ -113,6 +122,7 @@ public class ProductoService {
 
     public Producto ajustarStock(Integer id, int delta) {
         Producto p = obtenerPorId(id);
+        if (p.isPreparadoPorReceta()) throw new ConflictException("Ajusta las existencias de los insumos de la receta.");
         int stockAnterior = p.getStockActual();
         long nuevoStock = (long) stockAnterior + delta;
         if (nuevoStock > Integer.MAX_VALUE) throw new ConflictException("La cantidad excede el stock máximo.");

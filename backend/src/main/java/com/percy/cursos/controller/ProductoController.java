@@ -74,7 +74,7 @@ public class ProductoController {
     }
 
     private Object catalogo(List<Producto> productos, Principal principal) {
-        return principal != null ? productos : productos.stream().map(p -> catalogo(p, null)).toList();
+        return principal != null ? productos : productos.stream().filter(p -> !p.isSoloInsumo()).map(p -> catalogo(p, null)).toList();
     }
 
     private Object catalogo(Producto p, Principal principal) {

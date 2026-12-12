@@ -149,10 +149,7 @@ public class PedidoService {
                 throw new ConflictException("Stock insuficiente para '" + producto.getNombre() + "'. Stock actual: " + producto.getStockActual());
             }
 
-            producto.setStockActual(producto.getStockActual() - itemReq.getCantidad());
-            if (producto.getStockActual() == 0) {
-                producto.setDisponible(false);
-            }
+            producto.moverExistencias(-itemReq.getCantidad());
             productoRepository.save(producto);
 
             BigDecimal precioUnit = producto.getPrecioVenta();
@@ -406,10 +403,7 @@ public class PedidoService {
         }
 
         Producto producto = detalle.getProducto();
-        producto.setStockActual(producto.getStockActual() + detalle.getCantidad());
-        if (producto.getStockActual() > 0) {
-            producto.setDisponible(true);
-        }
+        producto.moverExistencias(detalle.getCantidad());
         productoRepository.save(producto);
 
         // Bitácora: el ítem se elimina de la comanda, así que aquí queda el motivo, el monto y quién autorizó
@@ -448,8 +442,7 @@ public class PedidoService {
         for (DetallePedido dp : pedido.getDetalles()) {
             dp.setEstadoPreparacion("ANULADO");
             Producto p = dp.getProducto();
-            p.setStockActual(p.getStockActual() + dp.getCantidad());
-            if (p.getStockActual() > 0) p.setDisponible(true);
+            p.moverExistencias(dp.getCantidad());
             productoRepository.save(p);
         }
 

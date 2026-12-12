@@ -110,7 +110,7 @@
                     <td role="cell" data-label="Stock">
                       <div class="stock-availability">
                         <div class="stock-qty-row">
-                          <strong>{{ p.stockActual }} unid.</strong>
+                          <strong>{{ p.stockActual }} {{ p.preparadoPorReceta ? 'porciones' : 'unid.' }}</strong>
                           <span class="badge" [class.badge-libre]="status === 'ok'" [class.badge-cuenta]="status === 'low'"
                             [class.badge-ocupada]="status === 'out'">
                             {{ status === 'out' ? 'Agotado' : status === 'low' ? 'Stock bajo' : 'OK' }}
@@ -120,6 +120,9 @@
                       </div>
                     </td>
                     <td role="cell" class="stock-margin" data-label="Margen unitario">
+                      @if (p.soloInsumo) {
+                        <small>Insumo · Costo {{ p.costoReferencial | currency:'PEN':'S/ ' }}</small>
+                      } @else {
                       @if (p.costoReferencial != null) {
                         <strong class="margin-value" [class.negative-margin]="p.precioVenta < p.costoReferencial">
                           {{ p.precioVenta - p.costoReferencial | currency:'PEN':'S/ ' }}
@@ -128,11 +131,12 @@
                       <small class="margin-breakdown">
                         Venta {{ p.precioVenta | currency:'PEN':'S/ ' }}@if (p.costoReferencial != null) { · Costo {{ p.costoReferencial | currency:'PEN':'S/ ' }} }
                       </small>
+                      }
                     </td>
                     <td role="cell" data-label="En carta">
                       <button type="button" class="btn-secundario stock-switch" role="switch"
                         [attr.aria-label]="'En carta: ' + p.nombre" [attr.aria-checked]="p.disponible"
-                        [disabled]="guardando() || (!p.disponible && status === 'out')" (click)="alternarDisponibilidad(p)">
+                        [disabled]="guardando() || p.soloInsumo || (!p.disponible && status === 'out')" (click)="alternarDisponibilidad(p)">
                         <span aria-hidden="true">{{ p.disponible ? 'Sí' : 'No' }}</span>
                       </button>
                     </td>
@@ -146,10 +150,10 @@
                     </td>
                     <td role="cell" class="stock-action-cell">
                       <div class="acciones-celda">
-                        <button type="button" class="btn-secundario btn-xs" (click)="openPurchase(p)" [disabled]="guardando()">Compra</button>
+                        <button type="button" class="btn-secundario btn-xs" (click)="openPurchase(p)" [disabled]="guardando() || p.preparadoPorReceta">Compra</button>
                         <button type="button" class="btn-secundario btn-xs" (click)="openWaste(p)" [disabled]="guardando() || status === 'out'">Merma</button>
                         <button type="button" class="btn-secundario btn-xs" (click)="startAdjustment(p)"
-                          [attr.aria-expanded]="adjustingProductId() === p.id" [disabled]="guardando()">Ajustar</button>
+                          [attr.aria-expanded]="adjustingProductId() === p.id" [disabled]="guardando() || p.preparadoPorReceta">Ajustar</button>
                         <button type="button" class="btn-secundario btn-xs" (click)="abrirModalEditarProducto(p)" [disabled]="guardando()">Editar</button>
                       </div>
                       @if (adjustingProductId() === p.id) {
@@ -367,7 +371,7 @@
       <div class="form-grid-2">
         <div>
           <label for="pPrecio">Precio Venta (S/)</label>
-          <input id="pPrecio" type="number" appEditableNumber step="0.5" [ngModel]="nuevoProd().precioVenta" (ngModelChange)="nuevoProd.update(n => ({...n, precioVenta: $event}))" />
+          <input id="pPrecio" [readonly]="editandoInsumo()" type="number" appEditableNumber step="0.5" [ngModel]="nuevoProd().precioVenta" (ngModelChange)="nuevoProd.update(n => ({...n, precioVenta: $event}))" />
         </div>
         <div>
           <label for="pCosto">Costo Ref. (S/)</label>

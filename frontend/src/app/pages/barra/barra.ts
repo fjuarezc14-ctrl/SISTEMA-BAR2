@@ -239,7 +239,7 @@ export class Barra implements OnInit, OnDestroy {
 
   cargarProductos(): void {
     this.productoService.listarTodos().subscribe({
-      next: (p) => this.productos.set(p),
+      next: (p) => this.productos.set(p.filter(item => !item.soloInsumo)),
       error: (e) => {
         const mensaje = extraerErrorApi(e, 'No se pudo consultar la disponibilidad de la carta.');
         if (mensaje) this.notif.mostrar(mensaje);
