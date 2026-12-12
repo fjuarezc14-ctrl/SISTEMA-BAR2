@@ -286,7 +286,6 @@ td, .reloj-hora, .badge {
   color: var(--texto-principal);
 }
 
-/* Isotipo de TAITA DISCO (public/logo.svg): copa de cóctel sobre squircle coral-ámbar */
 .logo-badge {
   display: block;
   flex: none;
