@@ -13,8 +13,12 @@ export const errorInterceptor: HttpInterceptorFn = (req, next) => {
 
   return next(req).pipe(
     catchError((err: HttpErrorResponse) => {
-      // No tratar como sesión vencida: login/PIN ni validación de PIN de supervisor (/anular, /cancelar)
-      const esAuth = req.url.includes('/auth/') || req.url.includes('/anular') || req.url.includes('/cancelar');
+      // No tratar como sesión vencida: login/PIN ni validación de PIN de supervisor (/anular, /cancelar, /caja/abrir)
+      const esAuth = req.url.includes('/auth/')
+        || req.url.includes('/anular')
+        || req.url.includes('/cancelar')
+        || req.url.includes('/caja/abrir')
+        || req.url.includes('/waiter-handovers');
       if (err.status === 401 && !esAuth) {
         auth.logout();
         notif.mostrar('Tu sesión venció o no es válida. Ingresa de nuevo.');

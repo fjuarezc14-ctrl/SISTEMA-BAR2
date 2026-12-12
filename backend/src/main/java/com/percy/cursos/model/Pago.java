@@ -48,7 +48,7 @@ public class Pago {
     @Column(name = "vuelto_entregado", precision = 10, scale = 2)
     private BigDecimal vueltoEntregado = BigDecimal.ZERO;
 
-    @Column(name = "referencia_operacion", length = 50)
+    @Column(name = "referencia_operacion", length = 60)
     private String referenciaOperacion;
 
     @Column(name = "fecha_hora_pago", nullable = false)

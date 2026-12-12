@@ -504,6 +504,7 @@ export class Caja implements OnInit, OnDestroy {
   // Selecciona una cuenta (mesa o venta rápida) y carga su detalle sin modificar su estado
   seleccionar(valor: string | null): void {
     this.seleccion.set(valor);
+    this.qrPaymentPendiente.set(null);
     this.preCuenta.set(null);
     if (!valor) return;
 
@@ -785,7 +786,12 @@ export class Caja implements OnInit, OnDestroy {
     const qrActivo = !mostrador ? this.qrPaymentPendiente() : null;
     this.cobrando.set(true);
     if (qrActivo) {
-      this.qrOps.settleInPos(qrActivo.qrPaymentId, req.pagos).subscribe({
+      this.qrOps.settleInPos(qrActivo.qrPaymentId, req.pagos, {
+        tipoComprobante: req.tipoComprobante,
+        documentoCliente: req.documentoCliente,
+        nombreCliente: req.nombreCliente,
+        direccionCliente: req.direccionCliente,
+      }).subscribe({
         next: (settled) => {
           this.cobrando.set(false);
           this.qrPaymentPendiente.set(null);

@@ -243,8 +243,20 @@ public class VentaService {
 
     public Venta recordQrOrderSale(Pedido pedido, TurnoCaja turno, Usuario operator,
             List<ItemPagoRequest> pagos, boolean atomicReceipt) {
+        return recordQrOrderSale(pedido, turno, operator, pagos, atomicReceipt, null, null, null, null);
+    }
+
+    public Venta recordQrOrderSale(Pedido pedido, TurnoCaja turno, Usuario operator,
+            List<ItemPagoRequest> pagos, boolean atomicReceipt,
+            String tipoComprobante, String documentoCliente, String nombreCliente,
+            String direccionCliente) {
         if (pagos == null || pagos.isEmpty()) {
             throw new ConflictException("Debe registrar al menos un método de pago para liquidar la orden QR");
+        }
+        for (ItemPagoRequest pr : pagos) {
+            if (pr == null || pr.getMontoPagado() == null || pr.getMontoPagado().signum() <= 0) {
+                throw new com.percy.cursos.exception.BadRequestException("Cada monto de pago debe ser mayor a cero");
+            }
         }
         BigDecimal totalAdeudado = pedido.getTotalAcumulado();
         BigDecimal totalPagado = pagos.stream()
@@ -254,10 +266,17 @@ public class VentaService {
             throw new ConflictException("El total pagado no coincide con el total de la orden QR");
         }
 
+        String tipo = (tipoComprobante == null || tipoComprobante.isBlank())
+                ? "TICKET_VENTA"
+                : tipoComprobante.trim().toUpperCase();
         CobrarVentaRequest req = new CobrarVentaRequest();
-        req.setTipoComprobante("TICKET_VENTA");
-        req.setNombreCliente(pedido.getReferenciaCliente());
-        Venta venta = comprobanteFactory.crear("TICKET_VENTA", req, totalAdeudado);
+        req.setTipoComprobante(tipo);
+        req.setDocumentoCliente(documentoCliente);
+        req.setNombreCliente((nombreCliente != null && !nombreCliente.isBlank())
+                ? nombreCliente
+                : pedido.getReferenciaCliente());
+        req.setDireccionCliente(direccionCliente);
+        Venta venta = comprobanteFactory.crear(tipo, req, totalAdeudado);
 
         venta.setPedido(pedido);
         venta.setUsuario(operator);

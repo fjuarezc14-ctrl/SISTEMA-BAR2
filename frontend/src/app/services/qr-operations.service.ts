@@ -47,8 +47,20 @@ export class QrOperationsService {
     return this.http.get<QrOrderSummary>(`${this.ordersApi}/${qrPaymentId}`);
   }
 
-  settleInPos(qrPaymentId: number, pagos: import('../models/pago.model').ItemPagoRequest[]): Observable<QrOrderSummary> {
-    return this.http.post<QrOrderSummary>(`${this.ordersApi}/${qrPaymentId}/settle-pos`, { pagos });
+  settleInPos(
+    qrPaymentId: number,
+    pagos: import('../models/pago.model').ItemPagoRequest[],
+    comprobante?: {
+      tipoComprobante?: string | null;
+      documentoCliente?: string | null;
+      nombreCliente?: string | null;
+      direccionCliente?: string | null;
+    },
+  ): Observable<QrOrderSummary> {
+    return this.http.post<QrOrderSummary>(`${this.ordersApi}/${qrPaymentId}/settle-pos`, {
+      pagos,
+      ...(comprobante ?? {}),
+    });
   }
 
   verifyDigital(qrPaymentId: number): Observable<QrOrderSummary> {

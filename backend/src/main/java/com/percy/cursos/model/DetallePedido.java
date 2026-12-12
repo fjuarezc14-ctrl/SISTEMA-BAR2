@@ -92,6 +92,7 @@ public class DetallePedido {
     // Datos de origen expuestos en JSON para el KDS de barra (el Pedido padre se omite por @JsonBackReference)
     public Integer getPedidoId() { return pedido != null ? pedido.getId() : null; }
     public Integer getMesaId() { return pedido != null && pedido.getMesa() != null ? pedido.getMesa().getId() : null; }
+    public String getMesaNumero() { return pedido != null && pedido.getMesa() != null ? pedido.getMesa().getNumeroMesa() : null; }
     public Integer getTableSessionId() {
         return pedido != null && pedido.getTableSession() != null ? pedido.getTableSession().getId() : null;
     }

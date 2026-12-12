@@ -132,7 +132,16 @@ public class QrOrderWorkflowService {
         return toSummary(qr);
     }
 
-    public record SettleQrPosRequest(List<ItemPagoRequest> pagos) {}
+    public record SettleQrPosRequest(
+            @jakarta.validation.Valid List<ItemPagoRequest> pagos,
+            String tipoComprobante,
+            String documentoCliente,
+            String nombreCliente,
+            String direccionCliente) {
+        public SettleQrPosRequest(List<ItemPagoRequest> pagos) {
+            this(pagos, null, null, null, null);
+        }
+    }
 
     /**
      * Cobra una orden QR directamente desde el POS con cualquier método o pago mixto,
@@ -141,6 +150,11 @@ public class QrOrderWorkflowService {
     public QrOrderSummaryResponse settleInPos(Integer qrPaymentId, SettleQrPosRequest req, Usuario operator) {
         if (req == null || req.pagos() == null || req.pagos().isEmpty()) {
             throw new BadRequestException("Debe registrar al menos un método de pago");
+        }
+        for (ItemPagoRequest item : req.pagos()) {
+            if (item == null || item.getMontoPagado() == null || item.getMontoPagado().signum() <= 0) {
+                throw new BadRequestException("Cada monto de pago debe ser mayor a cero");
+            }
         }
         QrOrderPayment qr = findQrPayment(qrPaymentId);
         if (qr.getStatus() != QrPaymentStatus.PENDING_WAITER_CASH
@@ -153,7 +167,8 @@ public class QrOrderWorkflowService {
         releaseOrderToKds(qr.getPedido());
         waiterShifts.linkPersonalPayment(qr, shift);
 
-        ventaService.recordQrOrderSale(qr.getPedido(), shift, operator, req.pagos());
+        ventaService.recordQrOrderSale(qr.getPedido(), shift, operator, req.pagos(), false,
+                req.tipoComprobante(), req.documentoCliente(), req.nombreCliente(), req.direccionCliente());
 
         LocalDateTime now = LocalDateTime.now();
         qr.getPedido().setEstado("PAGADO");

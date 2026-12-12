@@ -53,7 +53,7 @@ public class QrOrderController {
     @PreAuthorize("hasAnyRole('ADMIN', 'MESERO', 'CAJERO')")
     public ResponseEntity<QrOrderSummaryResponse> settleInPos(
             @PathVariable Integer id,
-            @RequestBody QrOrderWorkflowService.SettleQrPosRequest req,
+            @Valid @RequestBody QrOrderWorkflowService.SettleQrPosRequest req,
             Authentication authentication) {
         return ResponseEntity.ok(workflowService.settleInPos(id, req, resolveUser(authentication)));
     }
