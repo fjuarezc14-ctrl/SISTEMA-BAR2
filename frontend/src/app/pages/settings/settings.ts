@@ -2,6 +2,7 @@ import { EditableNumber } from '../../directives/editable-number';
 import { Component, computed, inject, OnDestroy, OnInit, signal } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { DatePipe } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink, RouterLinkActive } from '@angular/router';
 import { map } from 'rxjs/operators';
@@ -67,6 +68,11 @@ export class Settings implements OnInit, OnDestroy {
   private secureImage = inject(SecureImageService);
   private notif = inject(NotificacionService);
   private route = inject(ActivatedRoute);
+  private http = inject(HttpClient);
+
+  devResetEnabled = signal<boolean>(false);
+  showResetModal = signal<boolean>(false);
+  resettingDemo = signal<boolean>(false);
 
   // La sección activa la define la URL: sobrevive a recargas y al botón Atrás
   private sectionParam = toSignal(this.route.paramMap.pipe(map((p) => p.get('section'))), { initialValue: null });
@@ -140,6 +146,26 @@ export class Settings implements OnInit, OnDestroy {
     this.loadRegisters();
     this.loadPaymentSettings();
     this.loadReservationConfig();
+    this.http.get<{ enabled: boolean }>('/api/v1/dev/reset-enabled').subscribe({
+      next: (res) => this.devResetEnabled.set(!!res?.enabled),
+      error: () => this.devResetEnabled.set(false),
+    });
+  }
+
+  confirmDevReset(): void {
+    this.resettingDemo.set(true);
+    this.http.post<{ message: string }>('/api/v1/dev/reset-operations', {}).subscribe({
+      next: (res) => {
+        this.resettingDemo.set(false);
+        this.showResetModal.set(false);
+        this.notif.mostrar(res?.message || 'Registros operativos reiniciados.');
+        this.loadRegisters();
+      },
+      error: (e) => {
+        this.resettingDemo.set(false);
+        this.notif.mostrar(extraerErrorApi(e, 'No se pudieron reiniciar los datos.') ?? 'No se pudieron reiniciar los datos.', 'error');
+      },
+    });
   }
 
   ngOnDestroy(): void {

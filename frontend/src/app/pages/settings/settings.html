@@ -4,6 +4,11 @@
       <h2>Configuración del negocio</h2>
       <p class="settings-subtitulo">Cajas del local y medios de cobro digital que verá el cliente en el kiosco QR</p>
     </div>
+    @if (devResetEnabled()) {
+      <button type="button" class="btn-peligro btn-sm" [disabled]="resettingDemo()" (click)="showResetModal.set(true)">
+        🧹 Reiniciar datos (Dev)
+      </button>
+    }
   </div>
 
   <nav class="settings-pestanas tabs-segmentadas" aria-label="Secciones de Configuración">
@@ -433,6 +438,26 @@
       <div class="modal-botones">
         <button type="button" class="btn-secundario" (click)="showZoneModal.set(false)">Cancelar</button>
         <button type="button" class="btn" [disabled]="saving() || !zf.name.trim()" (click)="saveZone()">Guardar</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (showResetModal()) {
+  <div class="modal-overlay" (click)="!resettingDemo() && showResetModal.set(false)">
+    <div class="modal-contenido" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <h3>🧹 Reiniciar datos operativos (Modo Dev)</h3>
+      <p>
+        Se borrarán <strong>pagos, ventas, pedidos, turnos de caja, reservas y tickets</strong> para empezar desde cero.
+      </p>
+      <p style="font-size:0.9rem;color:var(--texto-secundario);">
+        Se conservan intactos: usuarios, cajas, métodos de pago, zonas, mesas, productos y configuraciones.
+      </p>
+      <div class="modal-botones">
+        <button type="button" class="btn-secundario" [disabled]="resettingDemo()" (click)="showResetModal.set(false)">Cancelar</button>
+        <button type="button" class="btn-peligro" [disabled]="resettingDemo()" (click)="confirmDevReset()">
+          {{ resettingDemo() ? 'Reiniciando...' : 'Sí, reiniciar datos' }}
+        </button>
       </div>
     </div>
   </div>
