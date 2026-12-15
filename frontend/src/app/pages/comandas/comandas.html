@@ -9,14 +9,13 @@
     <!-- Barra superior de selección de mesa -->
     <div class="mesa-selector-barra">
       <div class="zona-destino">
-      @if (!modoSinMesa()) {
         <div class="selector-grupo">
-          <label for="selectMesa">Mesa de Destino:</label>
+          <label for="selectMesa">Destino del pedido:</label>
           <select
             id="selectMesa"
             [ngModel]="mesaSeleccionadaId()"
             (ngModelChange)="seleccionarMesa($event)">
-            <option [ngValue]="null">-- Selecciona una mesa --</option>
+            <option [ngValue]="null">🚶 Sin mesa (Cliente de pie / Mozo)</option>
             @for (m of mesas(); track m.id) {
               <option [ngValue]="m.id">
                 {{ m.numeroMesa }} (Cap: {{ m.capacidad }} | {{ m.estado }})
@@ -24,45 +23,19 @@
             }
           </select>
         </div>
-      } @else {
-        <div class="selector-grupo">
-          <label for="refCliente">Nombre / Referencia del cliente <span class="obligatorio">*</span></label>
-          <input
-            id="refCliente"
-            type="text"
-            maxlength="80"
-            placeholder="Ej. Barra - Carlos / Polo negro"
-            [ngModel]="referenciaCliente()"
-            (ngModelChange)="referenciaCliente.set($event)" />
-        </div>
-      }
 
-      @if (!modoSinMesa() && mesaSeleccionadaId()) {
-        <div class="comensales-grupo">
-          <label for="numComensales">Comensales:</label>
-          <input
-            id="numComensales"
-            type="number" appEditableNumber
-            min="1"
-            max="30"
-            [ngModel]="comensales()"
-            (ngModelChange)="comensales.set($event)" />
-        </div>
-      }
-      </div>
-
-      <!-- Zona 2: modo de pedido (pill compacta) -->
-      <div class="zona-modo">
-        <span class="etiqueta-modo">Modo</span>
-        <button
-          type="button"
-          class="btn-modo-sin-mesa"
-          [class.activo]="modoSinMesa()"
-          [attr.aria-pressed]="modoSinMesa()"
-          [title]="modoSinMesa() ? 'Volver a pedido en mesa' : 'Pedido en Barra (Sin Mesa)'"
-          (click)="alternarModoSinMesa()">
-          {{ modoSinMesa() ? '🪑 Con Mesa' : '⚡ Sin Mesa' }}
-        </button>
+        @if (mesaSeleccionadaId()) {
+          <div class="comensales-grupo">
+            <label for="numComensales">Comensales:</label>
+            <input
+              id="numComensales"
+              type="number" appEditableNumber
+              min="1"
+              max="30"
+              [ngModel]="comensales()"
+              (ngModelChange)="comensales.set($event)" />
+          </div>
+        }
       </div>
 
       <div class="busqueda-grupo">
@@ -141,12 +114,10 @@
         <div>
           <h3>Comanda Actual</h3>
           <p class="ticket-destino">
-            @if (modoSinMesa()) {
-              ⚡ <strong>Pedido en Barra</strong>{{ referenciaCliente().trim() ? ' · ' + referenciaCliente().trim() : ' (falta la referencia)' }}
-            } @else if (mesaActual(); as m) {
+            @if (mesaActual(); as m) {
               📍 <strong>{{ m.numeroMesa }}</strong> ({{ m.estado }})
             } @else {
-              <span class="sin-destino">⚠️ Selecciona una mesa destino</span>
+              🚶 <strong>Sin mesa</strong> · Cliente de pie
             }
           </p>
         </div>

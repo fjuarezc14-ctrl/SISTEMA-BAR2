@@ -238,15 +238,6 @@ export class Comandas implements OnInit {
       this.notif.mostrar('Añade al menos un producto a la comanda.');
       return;
     }
-    if (!this.modoSinMesa() && !this.mesaSeleccionadaId()) {
-      this.notif.mostrar('Selecciona una mesa destino antes de enviar la comanda.');
-      return;
-    }
-    if (this.modoSinMesa() && !this.referenciaCliente().trim()) {
-      this.notif.mostrar('Ingresa un nombre o referencia del cliente para pedidos sin mesa.');
-      return;
-    }
-
     this.enviando.set(true);
 
     const itemsReq: ItemPedidoRequest[] = this.carrito().map((item) => ({
@@ -255,12 +246,13 @@ export class Comandas implements OnInit {
       notasPreparacion: item.notas.trim() ? item.notas.trim() : undefined,
     }));
 
-    const sinMesa = this.modoSinMesa();
+    const sinMesa = this.modoSinMesa() || !this.mesaSeleccionadaId();
+    const refAuto = this.referenciaCliente().trim() || `Mozo: ${this.auth.sesion()?.username ?? 'Salón'}`;
     const req: CrearPedidoRequest = {
       mesaId: sinMesa ? null : this.mesaSeleccionadaId(),
       tipoPedido: sinMesa ? 'VENTA_RAPIDA' : 'MESA',
       numeroComensales: Math.max(1, Number(this.comensales()) || 1),
-      referenciaCliente: sinMesa ? this.referenciaCliente().trim() : undefined,
+      referenciaCliente: sinMesa ? refAuto : undefined,
       items: itemsReq,
     };
 
