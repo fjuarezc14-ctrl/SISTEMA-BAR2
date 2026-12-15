@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.percy.cursos.dto.ApproveReservationRequest;
+import com.percy.cursos.dto.DoorAuditEventResponse;
 import com.percy.cursos.dto.DoorTableAvailabilityResponse;
 import com.percy.cursos.dto.IssueTicketsRequest;
 import com.percy.cursos.dto.IssuedTicketResponse;
@@ -27,6 +28,7 @@ import com.percy.cursos.dto.ScanTicketResponse;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.repository.UsuarioRepository;
+import com.percy.cursos.service.DoorAuditService;
 import com.percy.cursos.service.EventAndTicketService;
 import com.percy.cursos.service.ReservationService;
 import jakarta.validation.Valid;
@@ -44,19 +46,28 @@ public class DoorControlController {
     private final ReservationService reservationService;
     private final EventAndTicketService ticketService;
     private final UsuarioRepository usuarioRepository;
+    private final DoorAuditService doorAuditService;
 
     public DoorControlController(
             ReservationService reservationService,
             EventAndTicketService ticketService,
-            UsuarioRepository usuarioRepository) {
+            UsuarioRepository usuarioRepository,
+            DoorAuditService doorAuditService) {
         this.reservationService = reservationService;
         this.ticketService = ticketService;
         this.usuarioRepository = usuarioRepository;
+        this.doorAuditService = doorAuditService;
     }
 
     @GetMapping("/status")
     public ReservationService.DoorStatus status() {
         return reservationService.doorStatus();
+    }
+
+    @GetMapping("/audit")
+    @PreAuthorize("hasRole('ADMIN')")
+    public List<DoorAuditEventResponse> audit() {
+        return doorAuditService.listRecent();
     }
 
     @GetMapping("/payments")
@@ -66,7 +77,7 @@ public class DoorControlController {
 
     @PostMapping("/payments/{id}")
     public ReservationResponse review(@PathVariable Integer id,
-            @RequestBody com.percy.cursos.service.ReservationPayments.Review review, Authentication authentication) {
+            @Valid @RequestBody com.percy.cursos.service.ReservationPayments.Review review, Authentication authentication) {
         return reservationService.review(id, review, resolveUser(authentication));
     }
 
@@ -183,8 +194,9 @@ public class DoorControlController {
             @Valid @RequestBody ScanTicketRequest req,
             @org.springframework.web.bind.annotation.RequestHeader(value = "X-Door-Reason", required = false) String reason,
             Authentication authentication) {
-        reservationService.requireDoor(resolveUser(authentication), reason, "scanTicket", null);
-        return ResponseEntity.ok(ticketService.scanTicket(req, resolveUser(authentication)));
+        Usuario operator = resolveUser(authentication);
+        ReservationService.DoorStatus status = reservationService.requireDoor(operator, reason, "scanTicket", null);
+        return ResponseEntity.ok(ticketService.scanTicket(req, operator, status.serviceDate()));
     }
 
     private Usuario resolveUser(Authentication authentication) {

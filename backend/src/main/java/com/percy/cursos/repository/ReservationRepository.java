@@ -74,11 +74,11 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
 
     // Búsqueda rápida en puerta por código, nombre de contacto, teléfono, invitado o DNI
     @Query("SELECT DISTINCT r FROM Reservation r LEFT JOIN r.guests g "
-            + "WHERE LOWER(r.reservationCode) LIKE LOWER(CONCAT('%', :q, '%')) "
-            + "OR LOWER(r.contactName) LIKE LOWER(CONCAT('%', :q, '%')) "
-            + "OR LOWER(r.contactPhone) LIKE LOWER(CONCAT('%', :q, '%')) "
-            + "OR LOWER(g.guestName) LIKE LOWER(CONCAT('%', :q, '%')) "
-            + "OR LOWER(g.documentNumber) LIKE LOWER(CONCAT('%', :q, '%')) "
+            + "WHERE LOWER(r.reservationCode) LIKE LOWER(CONCAT('%', :q, '%')) ESCAPE '\\' "
+            + "OR LOWER(r.contactName) LIKE LOWER(CONCAT('%', :q, '%')) ESCAPE '\\' "
+            + "OR LOWER(r.contactPhone) LIKE LOWER(CONCAT('%', :q, '%')) ESCAPE '\\' "
+            + "OR LOWER(g.guestName) LIKE LOWER(CONCAT('%', :q, '%')) ESCAPE '\\' "
+            + "OR LOWER(g.documentNumber) LIKE LOWER(CONCAT('%', :q, '%')) ESCAPE '\\' "
             + "ORDER BY r.reservationDateTime ASC")
     List<Reservation> searchDoorReservations(@Param("q") String query);
 }

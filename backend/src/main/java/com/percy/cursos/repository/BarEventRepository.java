@@ -21,6 +21,13 @@ public interface BarEventRepository extends JpaRepository<BarEvent, Integer> {
     @Query("UPDATE BarEvent e SET e.currentAttendance = e.currentAttendance WHERE e.id = :id")
     void lockForManagement(@Param("id") Integer id);
 
+    // Bloquea el evento asociado a una entrada QR antes de cargarlo en el contexto JPA
+    @Modifying
+    @Query("UPDATE BarEvent e SET e.currentAttendance = e.currentAttendance "
+            + "WHERE e.id = (SELECT t.tier.event.id FROM IssuedTicket t "
+            + "WHERE t.qrToken = :code OR UPPER(t.ticketCode) = UPPER(:code))")
+    void lockForTicketScan(@Param("code") String code);
+
     List<BarEvent> findAllByOrderByEventDateDescStartTimeAsc();
     List<BarEvent> findByStatusOrderByEventDateAscStartTimeAsc(BarEventStatus status);
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)

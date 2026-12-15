@@ -257,7 +257,16 @@ public class EventAndTicketService {
      * si es VALID la marca USED y suma +1 al aforo; si ya fue usada rechaza con 409 Conflict.
      */
     public ScanTicketResponse scanTicket(ScanTicketRequest req, Usuario operator) {
+        return scanTicket(req, operator, LocalDate.now());
+    }
+
+    /**
+     * Valida atómicamente una entrada QR en puerta respecto a la fecha operativa de la jornada.
+     */
+    public ScanTicketResponse scanTicket(ScanTicketRequest req, Usuario operator, LocalDate serviceDate) {
         String tokenOrCode = req.tokenOrCode().trim();
+        // Bloqueo en orden BarEvent -> IssuedTicket (mismo orden que issueTickets) para evitar deadlocks y 409 espurios
+        barEventRepository.lockForTicketScan(tokenOrCode);
         issuedTicketRepository.lockForScan(tokenOrCode);
         IssuedTicket ticket = issuedTicketRepository.findByQrTokenOrTicketCode(tokenOrCode)
                 .orElseThrow(() -> new ResourceNotFoundException("Código de entrada no reconocido"));
@@ -275,7 +284,8 @@ public class EventAndTicketService {
         if (event.getStatus() != BarEventStatus.ACTIVE && event.getStatus() != BarEventStatus.UPCOMING) {
             throw new ConflictException("El evento '" + event.getName() + "' no está activo para ingresos");
         }
-        if (event.getEventDate() != null && event.getEventDate().isAfter(LocalDate.now())) {
+        LocalDate effectiveDate = serviceDate != null ? serviceDate : LocalDate.now();
+        if (event.getEventDate() != null && event.getEventDate().isAfter(effectiveDate)) {
             throw new ConflictException("Esta entrada corresponde al evento '" + event.getName()
                     + "' del " + event.getEventDate() + " y aún no está habilitada para ingreso");
         }

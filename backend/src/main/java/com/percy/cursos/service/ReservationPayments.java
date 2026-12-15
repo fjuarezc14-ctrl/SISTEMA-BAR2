@@ -99,18 +99,28 @@ public class ReservationPayments {
         reservations.forgetOldReceipts(LocalDateTime.ofInstant(before, ZoneId.systemDefault()));
     }
 
-    public record Review(String action, String detail, LocalDateTime receiptUploadedAt) {}
+    public enum ReviewAction { APPROVE, REJECT, REFUND }
+
+    public record Review(
+            @jakarta.validation.constraints.NotNull(message = "La acción es obligatoria")
+            ReviewAction action,
+            @jakarta.validation.constraints.Size(max = 160, message = "El detalle no puede superar 160 caracteres")
+            String detail,
+            LocalDateTime receiptUploadedAt) {}
 
     public Reservation review(Integer id, Review req, Usuario operator, ReservationPolicy policy) {
         if (!List.of("ROLE_ADMIN", "ROLE_HOST", "ROLE_CAJERO").contains(operator.getRol())) {
             throw new AccessDeniedException("Se requiere acceso a Puerta.");
         }
+        if (req == null || req.action() == null) {
+            throw new BadRequestException("Acción inválida");
+        }
         boolean admin = "ROLE_ADMIN".equals(operator.getRol());
-        if (!admin && !"APPROVE".equals(req.action())) throw new AccessDeniedException("Solo administrador");
+        if (!admin && req.action() != ReviewAction.APPROVE) throw new AccessDeniedException("Solo administrador");
         reservations.lockForCheckIn(id);
         var r = reservations.findById(id).orElseThrow(() -> new ResourceNotFoundException("Reserva no encontrada"));
         String detail = InputSanitizer.cleanText(req.detail());
-        if ("REFUND".equals(req.action())) {
+        if (req.action() == ReviewAction.REFUND) {
             if (r.getPaymentStatus() != ReservationPaymentStatus.REFUND_PENDING) {
                 throw new ConflictException("No hay una devolución pendiente.");
             }
@@ -121,16 +131,14 @@ public class ReservationPayments {
             if (r.getReceiptUploadedAt() == null || !r.getReceiptUploadedAt().equals(req.receiptUploadedAt())) {
                 throw new ConflictException("Actualiza la captura antes de revisarla.");
             }
-            if ("APPROVE".equals(req.action())) {
+            if (req.action() == ReviewAction.APPROVE) {
                 confirm(r, r.getPaymentChannel() + "-" + operation(detail));
-            } else if ("REJECT".equals(req.action())) {
+            } else if (req.action() == ReviewAction.REJECT) {
                 if (detail == null || detail.length() > 160) throw new BadRequestException("Indica el motivo del rechazo.");
                 r.setPaymentRejection(detail);
                 r.setReceiptPath(null);
                 r.setReceiptUploadedAt(null);
                 resetDeadline(r, LocalDateTime.now(), policy);
-            } else {
-                throw new BadRequestException("Acción inválida");
             }
         }
         r.setReviewedBy(operator.getUsername());

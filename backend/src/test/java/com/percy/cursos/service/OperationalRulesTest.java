@@ -54,7 +54,7 @@ class OperationalRulesTest {
         var bookings = mock(ReservationRepository.class);
         var service = new ReservationService(bookings, tables, null, mock(BarEventRepository.class),
                 mock(ReservationZoneRepository.class), mock(ReservationPolicyRepository.class),
-                mock(ReservationDateBlockRepository.class), null, null, null);
+                mock(ReservationDateBlockRepository.class), null, null, null, null);
         var first = new Mesa("Z", 2, "LIBRE");
         first.setId(1);
         first.setZoneName("Terraza");
@@ -304,7 +304,7 @@ class OperationalRulesTest {
         var reservations = mock(ReservationRepository.class);
         var policies = mock(com.percy.cursos.repository.ReservationPolicyRepository.class);
         when(policies.findById(any())).thenReturn(Optional.empty());
-        var service = new ReservationService(reservations, null, null, null, null, policies, null, null, null, null);
+        var service = new ReservationService(reservations, null, null, null, null, policies, null, null, null, null, null);
         var reservation = new Reservation();
         reservation.setReservationDateTime(java.time.LocalDateTime.now());
         var policy = new ReservationPolicy();

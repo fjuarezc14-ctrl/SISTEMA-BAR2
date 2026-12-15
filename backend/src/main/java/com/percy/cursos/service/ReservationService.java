@@ -69,6 +69,7 @@ public class ReservationService {
     private final ReservationDateBlockRepository dateBlockRepository;
     private final KioskRateLimitService rateLimitService;
     private final com.percy.cursos.repository.IssuedTicketRepository tickets;
+    private final DoorAuditService doorAuditService;
 
     public ReservationService(
             ReservationRepository reservationRepository,
@@ -79,7 +80,9 @@ public class ReservationService {
             ReservationPolicyRepository policyRepository,
             ReservationDateBlockRepository dateBlockRepository,
             KioskRateLimitService rateLimitService,
-            com.percy.cursos.repository.IssuedTicketRepository tickets, ReservationPayments payments) {
+            com.percy.cursos.repository.IssuedTicketRepository tickets,
+            ReservationPayments payments,
+            DoorAuditService doorAuditService) {
         this.payments = payments;
         this.tickets = tickets;
         this.reservationRepository = reservationRepository;
@@ -90,6 +93,7 @@ public class ReservationService {
         this.policyRepository = policyRepository;
         this.dateBlockRepository = dateBlockRepository;
         this.rateLimitService = rateLimitService;
+        this.doorAuditService = doorAuditService;
     }
 
     @Transactional(readOnly = true)
@@ -493,7 +497,12 @@ public class ReservationService {
                                     ReservationStatus.PARTIAL_CHECKIN,
                                     ReservationStatus.COMPLETED_CHECKIN));
         } else {
-            list = reservationRepository.searchDoorReservations(q);
+            // Limita la búsqueda y escapa comodines SQL para evitar consultas triviales sobre toda la tabla
+            String escaped = truncate(q, 80)
+                    .replace("\\", "\\\\")
+                    .replace("%", "\\%")
+                    .replace("_", "\\_");
+            list = reservationRepository.searchDoorReservations(escaped);
         }
         return list.stream().map(this::toResponse).toList();
     }
@@ -544,12 +553,15 @@ public class ReservationService {
         return new DoorStatus(day && !now.isBefore(start), day, date, policy.getOpeningTime(), start);
     }
 
-    public void requireDoor(Usuario operator, String reason, String action, Reservation reservation) {
+    public DoorStatus requireDoor(Usuario operator, String reason, String action, Reservation reservation) {
+        if (reason != null && reason.length() > 512) {
+            throw new BadRequestException("Motivo de acceso inválido");
+        }
         var status = doorStatus();
         if (reservation != null && !reservation.getReservationDateTime().toLocalDate().equals(status.serviceDate())) {
             throw new ConflictException("DOOR_NOT_OPEN", "La reserva no corresponde a esta jornada.");
         }
-        if (status.open()) return;
+        if (status.open()) return status;
         String motive;
         try {
             motive = reason == null ? null : InputSanitizer.cleanText(
@@ -559,9 +571,11 @@ public class ReservationService {
         }
         if (operator != null && "ROLE_ADMIN".equals(operator.getRol()) && motive != null
                 && motive.length() >= 4 && motive.length() <= 160) {
+            Integer reservationId = reservation == null ? null : reservation.getId();
             log.warn("event=door_override operator={} action={} reservation={} reason={}", operator.getUsername(),
-                    action, reservation == null ? null : reservation.getId(), motive.replaceAll("[\\r\\n]", " "));
-            return;
+                    action, reservationId, motive.replaceAll("[\\r\\n]", " "));
+            doorAuditService.recordOverride(operator, action, reservationId, motive, status.serviceDate());
+            return status;
         }
         throw new ConflictException("DOOR_NOT_OPEN", status.openingDay()
                 ? "Puerta aún cerrada. Acceso desde las " + status.accessFrom().toLocalTime()
@@ -644,7 +658,8 @@ public class ReservationService {
                 ? ReservationStatus.COMPLETED_CHECKIN
                 : ReservationStatus.PARTIAL_CHECKIN);
 
-        barEventRepository.lockForGuestAdmission(LocalDate.now(), BarEventStatus.ACTIVE)
+        LocalDate serviceDate = doorStatus().serviceDate();
+        barEventRepository.lockForGuestAdmission(serviceDate, BarEventStatus.ACTIVE)
                 .stream().findFirst().ifPresent(ev -> {
                     long reservedValid = tickets.countByTierEventIdAndStatus(
                             ev.getId(), com.percy.cursos.model.IssuedTicketStatus.VALID);
@@ -1058,7 +1073,7 @@ public class ReservationService {
             LocalTime open = LocalTime.parse(policy.getOpeningTime());
             LocalTime cutoff = LocalTime.parse(policy.getArrivalCutoffTime());
             return cutoff.isBefore(open) ? date.plusDays(1).atTime(cutoff) : date.atTime(cutoff);
-        } catch (Exception ex) {
+        } catch (java.time.format.DateTimeParseException ex) {
             log.warn("No se pudo calcular la hora límite de llegada: {}", ex.getMessage());
             return null;
         }

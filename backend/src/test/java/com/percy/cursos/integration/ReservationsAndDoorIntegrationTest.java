@@ -922,6 +922,109 @@ class ReservationsAndDoorIntegrationTest {
                 .andExpect(jsonPath("$.status").value("CONFIRMED"));
     }
 
+    @Test
+    @DisplayName("8. Remediación Puerta: escaneo concurrente de tickets distintos, auditoría persistente y escape de búsqueda")
+    void auditRemediationScenarios() throws Exception {
+        // Búsqueda con comodín '%' literal no debe devolver todas las reservas
+        mvc.perform(get("/api/v1/door/reservations")
+                        .header("Authorization", "Bearer " + hostToken)
+                        .param("query", "%"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(0));
+
+        // Auditoría de override solo accesible para ADMIN y persistida tras lookup fuera de horario
+        mvc.perform(get("/api/v1/door/audit")
+                        .header("Authorization", "Bearer " + hostToken))
+                .andExpect(status().isForbidden());
+
+        String closedDay = LocalDate.now().plusDays(2).getDayOfWeek().name();
+        // Asegura puerta cerrada para probar override auditado sin depender de la hora del reloj
+        ReservationPolicy closedPolicy = policyRepository.findById(ReservationPolicy.SINGLETON_ID)
+                .orElseGet(ReservationPolicy::new);
+        closedPolicy.setOpenDays(closedDay);
+        policyRepository.save(closedPolicy);
+
+        mvc.perform(get("/api/v1/door/reservations/lookup")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .header("X-Door-Reason", "Prueba%20auditoria%20puerta")
+                        .param("tokenOrCode", "NOEXISTE"))
+                .andExpect(status().isOk());
+
+        mvc.perform(get("/api/v1/door/audit")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].eventType").value("DOOR_OVERRIDE"))
+                .andExpect(jsonPath("$[0].action").value("lookup"))
+                .andExpect(jsonPath("$[0].reason").value("Prueba auditoria puerta"));
+
+        // Escaneo concurrente de dos entradas distintas del mismo evento sin 409 espurios
+        String eventPayload = """
+                {
+                  "name": "Concurrent Scan Test",
+                  "eventDate": "%s",
+                  "startTime": "21:00:00",
+                  "endTime": "04:00:00",
+                  "maxCapacity": 50,
+                  "tiers": [
+                    { "name": "Cortesia Concurrent", "price": 0, "totalQuota": 10 }
+                  ]
+                }
+                """.formatted(LocalDate.now());
+        String eventJson = mvc.perform(post("/api/v1/events")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(eventPayload))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        Integer tierId = mapper.readTree(eventJson).get("tiers").get(0).get("id").asInt();
+
+        String issueBody = """
+                {
+                  "tierId": %d,
+                  "quantity": 2,
+                  "attendeeName": "Invitado Concurrente",
+                  "attendeeDni": "87654321",
+                  "admitImmediately": false
+                }
+                """.formatted(tierId);
+        String issuedJson = mvc.perform(post("/api/v1/door/tickets/issue")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(issueBody))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        JsonNode issuedArr = mapper.readTree(issuedJson);
+        String token1 = issuedArr.get(0).get("qrToken").asText();
+        String token2 = issuedArr.get(1).get("qrToken").asText();
+
+        java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+        java.util.concurrent.CountDownLatch gate = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.Callable<Integer> scan1 = () -> {
+            gate.await();
+            return mvc.perform(post("/api/v1/door/tickets/scan")
+                            .header("Authorization", "Bearer " + adminToken)
+                            .header("X-Door-Reason", "Escaneo%20concurrente")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tokenOrCode\":\"" + token1 + "\"}"))
+                    .andReturn().getResponse().getStatus();
+        };
+        java.util.concurrent.Callable<Integer> scan2 = () -> {
+            gate.await();
+            return mvc.perform(post("/api/v1/door/tickets/scan")
+                            .header("Authorization", "Bearer " + adminToken)
+                            .header("X-Door-Reason", "Escaneo%20concurrente")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"tokenOrCode\":\"" + token2 + "\"}"))
+                    .andReturn().getResponse().getStatus();
+        };
+        var f1 = pool.submit(scan1);
+        var f2 = pool.submit(scan2);
+        gate.countDown();
+        org.junit.jupiter.api.Assertions.assertEquals(200, f1.get());
+        org.junit.jupiter.api.Assertions.assertEquals(200, f2.get());
+        pool.shutdown();
+    }
+
     private String buildGuestsJson(int count) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < count; i++) {

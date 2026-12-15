@@ -68,10 +68,10 @@ class ReservationPaymentsTest {
         ReservationPayments.expire(r, now.plusMinutes(15));
         assertEquals(ReservationStatus.EXPIRED, r.getStatus());
         assertEquals(ReservationPaymentStatus.NONE, r.getPaymentStatus());
-        assertThrows(ConflictException.class, () -> payments.review(3, review("APPROVE"), host, policy));
+        assertThrows(ConflictException.class, () -> payments.review(3, review(ReservationPayments.ReviewAction.APPROVE), host, policy));
     }
 
-    private ReservationPayments.Review review(String action) {
+    private ReservationPayments.Review review(ReservationPayments.ReviewAction action) {
         return new ReservationPayments.Review(action, "OP123", r.getReceiptUploadedAt());
     }
 
@@ -84,16 +84,16 @@ class ReservationPaymentsTest {
         assertEquals(ReservationStatus.PENDING_PAYMENT, r.getStatus());
         assertEquals(r.getReservationDateTime().plusMinutes(90), r.getPaymentExpiresAt());
         assertThrows(ConflictException.class, () -> flow.upload(r.getPaymentReference(), "BANK", receipt, policy));
-        assertThrows(AccessDeniedException.class, () -> flow.review(3, review("REJECT"), host, policy));
-        var previous = review("APPROVE");
-        flow.review(3, review("REJECT"), admin, policy);
+        assertThrows(AccessDeniedException.class, () -> flow.review(3, review(ReservationPayments.ReviewAction.REJECT), host, policy));
+        var previous = review(ReservationPayments.ReviewAction.APPROVE);
+        flow.review(3, review(ReservationPayments.ReviewAction.REJECT), admin, policy);
         assertNull(r.getReceiptPath());
         assertThrows(ConflictException.class, () -> flow.review(3, previous, host, policy));
         flow.upload(r.getPaymentReference(), "BANK", receipt, policy);
-        flow.review(3, review("APPROVE"), host, policy);
+        flow.review(3, review(ReservationPayments.ReviewAction.APPROVE), host, policy);
         assertEquals(ReservationStatus.CONFIRMED, r.getStatus());
         assertEquals(r.getCheckoutAmount(), r.getAmountPaid());
-        assertThrows(ConflictException.class, () -> flow.review(3, review("APPROVE"), host, policy));
+        assertThrows(ConflictException.class, () -> flow.review(3, review(ReservationPayments.ReviewAction.APPROVE), host, policy));
         ReservationPayments.noShow(r);
         assertEquals(ReservationPaymentStatus.FORFEITED, r.getPaymentStatus());
     }
@@ -142,8 +142,8 @@ class ReservationPaymentsTest {
         r.setPaymentStatus(ReservationPaymentStatus.PAID);
         payments.cancel(r, now);
         assertEquals(ReservationPaymentStatus.REFUND_PENDING, r.getPaymentStatus());
-        assertThrows(AccessDeniedException.class, () -> payments.review(3, review("REFUND"), host, policy));
-        payments.review(3, review("REFUND"), admin, policy);
+        assertThrows(AccessDeniedException.class, () -> payments.review(3, review(ReservationPayments.ReviewAction.REFUND), host, policy));
+        payments.review(3, review(ReservationPayments.ReviewAction.REFUND), admin, policy);
         assertEquals(ReservationPaymentStatus.REFUNDED, r.getPaymentStatus());
         r.setPaymentStatus(ReservationPaymentStatus.PAID);
         payments.cancel(r, r.getReservationDateTime().minusHours(24));
@@ -209,11 +209,14 @@ class ReservationPaymentsTest {
         policy.setOpenDays(now.plusDays(3).getDayOfWeek().name());
         when(policies.findById(1)).thenReturn(Optional.of(policy));
         r.setReservationDateTime(now);
-        var service = new ReservationService(repo, null, null, null, null, policies, null, null, null, payments);
+        var doorAudit = mock(DoorAuditService.class);
+        var service = new ReservationService(repo, null, null, null, null, policies, null, null, null, payments, doorAudit);
         assertEquals("DOOR_NOT_OPEN", assertThrows(ConflictException.class,
                 () -> service.checkInAllGuests(3, host, "motivo")).getCode());
         assertThrows(ConflictException.class, () -> service.findReservationPass("AA", host, null));
         assertThrows(ConflictException.class, () -> service.requireDoor(admin, "   ", "lookup", null));
         service.requireDoor(admin, "Evento privado", "lookup", null);
+        verify(doorAudit).recordOverride(eq(admin), eq("lookup"), isNull(), eq("Evento privado"), any());
+        assertThrows(BadRequestException.class, () -> payments.review(3, review(null), admin, policy));
     }
 }
