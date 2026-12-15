@@ -1,6 +1,11 @@
 <div class="comandas-layout">
   <!-- COLUMNA IZQUIERDA: Catálogo de Tragos y Bebidas -->
   <div class="catalogo-columna">
+    @if (!cajaAbierta()) {
+      <div style="padding:0.75rem 1rem;border-radius:12px;background:var(--color-peligro-suave, rgba(239,68,68,.15));color:var(--color-peligro-texto, #f87171);font-weight:600;margin-bottom:0.75rem;">
+        🔒 Caja cerrada — Pide al cajero abrir turno para poder enviar pedidos a Barra.
+      </div>
+    }
     <!-- Barra superior de selección de mesa -->
     <div class="mesa-selector-barra">
       <div class="zona-destino">

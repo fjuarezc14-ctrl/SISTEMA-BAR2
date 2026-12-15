@@ -12,6 +12,7 @@ import { CrearPedidoRequest, Pedido } from '../../models/pedido.model';
 import { Producto } from '../../models/producto.model';
 import { AuthService } from '../../services/auth.service';
 import { CategoriaService } from '../../services/categoria.service';
+import { CajaService } from '../../services/caja.service';
 import { MesaService } from '../../services/mesa.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { PedidoService } from '../../services/pedido.service';
@@ -34,6 +35,9 @@ export class Comandas implements OnInit {
   private router = inject(Router);
   private mesaService = inject(MesaService);
   private categoriaService = inject(CategoriaService);
+  private cajaService = inject(CajaService);
+
+  cajaAbierta = signal<boolean>(true);
   private productoService = inject(ProductoService);
   private pedidoService = inject(PedidoService);
   private notif = inject(NotificacionService);
@@ -106,6 +110,10 @@ export class Comandas implements OnInit {
 
   ngOnInit(): void {
     this.cargarCatalogos();
+    this.cajaService.hayTurnoAbierto().subscribe({
+      next: (res) => this.cajaAbierta.set(!!res?.anyShiftOpen),
+      error: () => {},
+    });
 
     // Si viene mesaId en queryParams, seleccionarla directamente
     this.route.queryParamMap.subscribe((params) => {
@@ -121,7 +129,14 @@ export class Comandas implements OnInit {
   // Carga inicial de datos
   cargarCatalogos(): void {
     this.cargando.set(true);
-    this.mesaService.listarTodas().subscribe((m) => this.mesas.set(m));
+    this.mesaService.listarTodas().subscribe((m) => {
+      const pendiente = this.mesaSeleccionadaId();
+      this.mesas.set(m);
+      if (pendiente != null) {
+        this.mesaSeleccionadaId.set(null);
+        queueMicrotask(() => this.mesaSeleccionadaId.set(pendiente));
+      }
+    });
     this.categoriaService.listarActivas().subscribe((c) => this.categorias.set(c));
     this.productoService.listarDisponibles().subscribe({
       next: (p: Producto[]) => {
@@ -215,6 +230,10 @@ export class Comandas implements OnInit {
   // Enviar comanda a barra/cocina
   enviarComanda(): void {
     if (this.enviando()) return;
+    if (!this.cajaAbierta()) {
+      this.notif.mostrar('La caja está cerrada. Pide al cajero abrir turno antes de enviar pedidos.');
+      return;
+    }
     if (this.carrito().length === 0) {
       this.notif.mostrar('Añade al menos un producto a la comanda.');
       return;
@@ -256,7 +275,14 @@ export class Comandas implements OnInit {
 
         // Refrescar stock de la carta y estado de las mesas
         this.productoService.listarDisponibles().subscribe((p) => this.productos.set(p));
-        this.mesaService.listarTodas().subscribe((m) => this.mesas.set(m));
+        this.mesaService.listarTodas().subscribe((m) => {
+      const pendiente = this.mesaSeleccionadaId();
+      this.mesas.set(m);
+      if (pendiente != null) {
+        this.mesaSeleccionadaId.set(null);
+        queueMicrotask(() => this.mesaSeleccionadaId.set(pendiente));
+      }
+    });
 
         // Recargar estado de mesa
         if (this.mesaSeleccionadaId()) {
@@ -299,7 +325,14 @@ export class Comandas implements OnInit {
         this.anulacion.set(null);
         this.notif.mostrar(a.tipo === 'ITEM' ? `Ítem ${a.nombre} anulado.` : 'Comanda cancelada.');
         this.productoService.listarDisponibles().subscribe((p) => this.productos.set(p));
-        this.mesaService.listarTodas().subscribe((m) => this.mesas.set(m));
+        this.mesaService.listarTodas().subscribe((m) => {
+      const pendiente = this.mesaSeleccionadaId();
+      this.mesas.set(m);
+      if (pendiente != null) {
+        this.mesaSeleccionadaId.set(null);
+        queueMicrotask(() => this.mesaSeleccionadaId.set(pendiente));
+      }
+    });
         this.seleccionarMesa(this.mesaSeleccionadaId());
       },
       error: (e) => {
