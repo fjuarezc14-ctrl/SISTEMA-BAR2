@@ -54,6 +54,9 @@ public class Usuario {
     @Column(nullable = false, columnDefinition = "bigint default 0")
     private Long version;
 
+    @Column(name = "modulos_permitidos", length = 255)
+    private String modulosPermitidos;
+
     @PrePersist
     public void prePersist() {
         if (this.fechaCreacion == null) {
@@ -98,6 +101,28 @@ public class Usuario {
 
     public Boolean getActivo() { return activo; }
     public void setActivo(Boolean activo) { this.activo = activo; }
+
+    public java.util.List<String> getModulosPermitidos() {
+        if (modulosPermitidos == null || modulosPermitidos.isBlank()) {
+            return java.util.List.of();
+        }
+        return java.util.Arrays.stream(modulosPermitidos.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .toList();
+    }
+
+    public void setModulosPermitidosList(java.util.List<String> modulos) {
+        if (modulos == null || modulos.isEmpty()) {
+            this.modulosPermitidos = null;
+        } else {
+            this.modulosPermitidos = modulos.stream()
+                    .filter(s -> s != null && !s.isBlank())
+                    .map(s -> s.trim().toUpperCase())
+                    .distinct()
+                    .collect(java.util.stream.Collectors.joining(","));
+        }
+    }
 
     public LocalDateTime getFechaCreacion() { return fechaCreacion; }
     public void setFechaCreacion(LocalDateTime fechaCreacion) { this.fechaCreacion = fechaCreacion; }

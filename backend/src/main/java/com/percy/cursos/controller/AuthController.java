@@ -119,7 +119,10 @@ public class AuthController {
 
         String token = jwtService.generateToken(userDetails, rol);
 
-        return ResponseEntity.ok(new AuthResponse(token, userDetails.getUsername(), rol));
+        java.util.List<String> modulos = usuarioRepository.findByUsername(userDetails.getUsername())
+                .map(Usuario::getModulosPermitidos)
+                .orElse(java.util.List.of());
+        return ResponseEntity.ok(new AuthResponse(token, userDetails.getUsername(), rol, modulos));
     }
 
     @PostMapping("/pin-login")
@@ -156,6 +159,6 @@ public class AuthController {
 
         String token = jwtService.generateToken(userDetails, usuario.getRol());
 
-        return ResponseEntity.ok(new AuthResponse(token, usuario.getUsername(), usuario.getRol()));
+        return ResponseEntity.ok(new AuthResponse(token, usuario.getUsername(), usuario.getRol(), usuario.getModulosPermitidos()));
     }
 }

@@ -7,11 +7,17 @@ public class AuthResponse {
 	private final String tokenType = "Bearer";
 	private String username;
 	private String rol;
+	private java.util.List<String> modulosPermitidos;
 
 	public AuthResponse(String token, String username, String rol) {
+		this(token, username, rol, java.util.List.of());
+	}
+
+	public AuthResponse(String token, String username, String rol, java.util.List<String> modulosPermitidos) {
 		this.token = token;
 		this.username = username;
 		this.rol = rol;
+		this.modulosPermitidos = modulosPermitidos != null ? modulosPermitidos : java.util.List.of();
 	}
 
 	public String getToken() {
@@ -28,6 +34,10 @@ public class AuthResponse {
 
 	public String getRol() {
 		return rol;
+	}
+
+	public java.util.List<String> getModulosPermitidos() {
+		return modulosPermitidos;
 	}
 
 }

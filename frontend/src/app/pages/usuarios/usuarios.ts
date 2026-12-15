@@ -155,6 +155,7 @@ export class Usuarios implements OnInit {
       pin: pinLimpio || undefined,
       rol: raw.rol,
       activo: raw.activo ?? true,
+      modulosPermitidos: raw.rol === 'ROLE_ADMIN' ? [] : this.nuevoModulos(),
     };
 
     this.guardando.set(true);
@@ -180,6 +181,42 @@ export class Usuarios implements OnInit {
     });
   }
 
+  readonly catalogoModulos = [
+    { id: 'SERVICIO', label: 'Tablero' },
+    { id: 'MESAS', label: 'Mesas' },
+    { id: 'PEDIDOS', label: 'Pedidos' },
+    { id: 'BARRA', label: 'Barra' },
+    { id: 'CAJA', label: 'Caja' },
+    { id: 'PUERTA', label: 'Puerta' },
+    { id: 'INVENTARIO', label: 'Inventario' },
+    { id: 'REPORTES', label: 'Reportes' },
+  ];
+
+  nuevoModulos = signal<string[]>(AuthService.modulosPorDefectoDeRol('ROLE_MESERO'));
+  editModulos = signal<string[]>([]);
+
+  cambiarRolNuevo(rol: string): void {
+    this.nuevoUsuario.update((n) => ({ ...n, rol }));
+    this.nuevoModulos.set(AuthService.modulosPorDefectoDeRol(rol));
+  }
+
+  toggleModuloNuevo(modulo: string): void {
+    this.nuevoModulos.update((list) =>
+      list.includes(modulo) ? list.filter((m) => m !== modulo) : [...list, modulo],
+    );
+  }
+
+  cambiarRolEdit(rol: string): void {
+    this.editRol.set(rol);
+    this.editModulos.set(AuthService.modulosPorDefectoDeRol(rol));
+  }
+
+  toggleModuloEdit(modulo: string): void {
+    this.editModulos.update((list) =>
+      list.includes(modulo) ? list.filter((m) => m !== modulo) : [...list, modulo],
+    );
+  }
+
   // Abrir modal de edición
   roleLabel(role: string): string {
     if (role === 'ROLE_HOST') return 'Puerta / Recepción';
@@ -193,6 +230,8 @@ export class Usuarios implements OnInit {
     this.editRol.set(u.rol);
     this.editPassword.set('');
     this.editPin.set('');
+    const custom = u.modulosPermitidos;
+    this.editModulos.set(custom && custom.length > 0 ? [...custom] : AuthService.modulosPorDefectoDeRol(u.rol));
   }
 
   // Confirmar edición
@@ -211,6 +250,7 @@ export class Usuarios implements OnInit {
       username: u.username,
       rol: this.editRol(),
       activo: u.activo,
+      modulosPermitidos: this.editRol() === 'ROLE_ADMIN' ? [] : this.editModulos(),
     };
 
     // Contraseña y PIN en blanco: el backend conserva los actuales

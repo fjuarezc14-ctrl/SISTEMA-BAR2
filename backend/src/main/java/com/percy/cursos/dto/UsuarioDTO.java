@@ -23,6 +23,8 @@ public class UsuarioDTO {
 
     private Boolean activo = true;
 
+    private java.util.List<String> modulosPermitidos;
+
     public UsuarioDTO() {}
 
     public Integer getId() { return id; }
@@ -45,4 +47,7 @@ public class UsuarioDTO {
 
     public Boolean getActivo() { return activo; }
     public void setActivo(Boolean activo) { this.activo = activo; }
+
+    public java.util.List<String> getModulosPermitidos() { return modulosPermitidos; }
+    public void setModulosPermitidos(java.util.List<String> modulosPermitidos) { this.modulosPermitidos = modulosPermitidos; }
 }

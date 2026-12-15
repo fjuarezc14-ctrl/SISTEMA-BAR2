@@ -26,6 +26,33 @@ export class AuthService {
   readonly esCajero = computed(() => this._sesion()?.rol === 'ROLE_CAJERO');
   readonly esHost = computed(() => this._sesion()?.rol === 'ROLE_HOST');
 
+  // Módulos por defecto según el rol cuando el usuario no tiene permisos personalizados
+  static modulosPorDefectoDeRol(rol: string | null): string[] {
+    switch (rol) {
+      case 'ROLE_ADMIN':
+        return ['DASHBOARD', 'REPORTES', 'SERVICIO', 'MESAS', 'PEDIDOS', 'BARRA', 'CAJA', 'PUERTA', 'INVENTARIO', 'USUARIOS', 'CONFIGURACION'];
+      case 'ROLE_MESERO':
+        return ['SERVICIO', 'MESAS', 'PEDIDOS'];
+      case 'ROLE_BARTENDER':
+        return ['BARRA'];
+      case 'ROLE_CAJERO':
+        return ['MESAS', 'PEDIDOS', 'CAJA', 'PUERTA'];
+      case 'ROLE_HOST':
+        return ['PUERTA'];
+      default:
+        return [];
+    }
+  }
+
+  tieneModulo(modulo: string): boolean {
+    if (this.esAdmin()) return true;
+    const custom = this._sesion()?.modulosPermitidos;
+    if (custom && custom.length > 0) {
+      return custom.includes(modulo);
+    }
+    return AuthService.modulosPorDefectoDeRol(this.rolActual()).includes(modulo);
+  }
+
   // Estación de trabajo de cada rol: a dónde aterriza tras el login y a dónde vuelve si entra a una ruta prohibida.
   // Debe ser una ruta que el propio rol pueda abrir (si no, los guards entrarían en bucle).
   rutaInicialPorRol(): string {

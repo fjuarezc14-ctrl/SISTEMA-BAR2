@@ -206,12 +206,27 @@
       <input id="uPin" type="text" maxlength="4" [ngModel]="nuevoUsuario().pin" (ngModelChange)="nuevoUsuario.update(n => ({...n, pin: $event}))" placeholder="Ej. 5555" />
 
       <label for="uRol">Rol en el Bar:</label>
-      <select id="uRol" [ngModel]="nuevoUsuario().rol" (ngModelChange)="nuevoUsuario.update(n => ({...n, rol: $event}))">
+      <select id="uRol" [ngModel]="nuevoUsuario().rol" (ngModelChange)="cambiarRolNuevo($event)">
         <option value="ROLE_MESERO">Mesero (Atención y Comandas)</option>
         <option value="ROLE_BARTENDER">Bartender (Pantalla KDS)</option>
         <option value="ROLE_HOST">Puerta / Recepción</option>
+        <option value="ROLE_CAJERO">Cajero (Caja y Cobros)</option>
         <option value="ROLE_ADMIN">Administrador (Control Total)</option>
       </select>
+
+      @if (nuevoUsuario().rol !== 'ROLE_ADMIN') {
+        <div style="margin-top:0.85rem;">
+          <span style="display:block;font-size:0.85rem;font-weight:600;margin-bottom:0.4rem;">Módulos permitidos:</span>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.4rem;">
+            @for (m of catalogoModulos; track m.id) {
+              <label style="display:flex;align-items:center;gap:0.45rem;margin:0;font-size:0.88rem;cursor:pointer;">
+                <input type="checkbox" [checked]="nuevoModulos().includes(m.id)" (change)="toggleModuloNuevo(m.id)" />
+                {{ m.label }}
+              </label>
+            }
+          </div>
+        </div>
+      }
   }
   <ng-container ngProjectAs="[pie]">
     @if (modalCrear()) {
@@ -231,15 +246,27 @@
       <input id="edNombre" type="text" [ngModel]="editNombre()" (ngModelChange)="editNombre.set($event)" placeholder="Ej. Carlos Mendoza" />
 
       <label for="edRol">Cambiar Rol:</label>
-      <select id="edRol" [ngModel]="editRol()" (ngModelChange)="editRol.set($event)">
+      <select id="edRol" [ngModel]="editRol()" (ngModelChange)="cambiarRolEdit($event)">
         <option value="ROLE_MESERO">Mesero</option>
         <option value="ROLE_BARTENDER">Bartender</option>
         <option value="ROLE_HOST">Puerta / Recepción</option>
-        @if (usuarioEditando()?.rol === 'ROLE_CAJERO') {
-          <option value="ROLE_CAJERO">Cajero (histórico)</option>
-        }
+        <option value="ROLE_CAJERO">Cajero</option>
         <option value="ROLE_ADMIN">Administrador</option>
       </select>
+
+      @if (editRol() !== 'ROLE_ADMIN') {
+        <div style="margin-top:0.85rem;">
+          <span style="display:block;font-size:0.85rem;font-weight:600;margin-bottom:0.4rem;">Módulos permitidos:</span>
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0.4rem;">
+            @for (m of catalogoModulos; track m.id) {
+              <label style="display:flex;align-items:center;gap:0.45rem;margin:0;font-size:0.88rem;cursor:pointer;">
+                <input type="checkbox" [checked]="editModulos().includes(m.id)" (change)="toggleModuloEdit(m.id)" />
+                {{ m.label }}
+              </label>
+            }
+          </div>
+        </div>
+      }
 
       <label for="edPass">Nueva Contraseña (opcional, dejar en blanco para mantener la actual):</label>
       <input id="edPass" type="password" autocomplete="new-password" [ngModel]="editPassword()" (ngModelChange)="editPassword.set($event)" placeholder="Mínimo 6 caracteres" />

@@ -7,6 +7,7 @@ export interface Usuario {
   rol: 'ROLE_ADMIN' | 'ROLE_MESERO' | 'ROLE_BARTENDER' | 'ROLE_CAJERO' | string;
   activo: boolean;
   fechaCreacion: string;
+  modulosPermitidos?: string[];
 }
 
 export interface UsuarioDTO {
@@ -17,6 +18,7 @@ export interface UsuarioDTO {
   pin?: string;
   rol: string;
   activo?: boolean;
+  modulosPermitidos?: string[];
 }
 
 export interface PinLoginRequest {

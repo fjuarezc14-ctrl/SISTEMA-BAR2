@@ -12,4 +12,5 @@ export interface AuthResponse {
   tokenType: string;
   username: string;
   rol: string;
+  modulosPermitidos?: string[];
 }

@@ -102,6 +102,7 @@ public class UsuarioService {
         usuario.setPinDigest(pinLimpio == null ? null : pins.digest(pinLimpio));
         usuario.setRol(dto.getRol());
         usuario.setActivo(dto.getActivo() != null ? dto.getActivo() : true);
+        usuario.setModulosPermitidosList(dto.getModulosPermitidos());
 
         return usuarioRepository.save(usuario);
     }
@@ -133,6 +134,9 @@ public class UsuarioService {
         }
         usuario.setRol(dto.getRol());
         usuario.setActivo(nuevoActivo);
+        if (dto.getModulosPermitidos() != null) {
+            usuario.setModulosPermitidosList(dto.getModulosPermitidos());
+        }
 
         return usuarioRepository.save(usuario);
     }
