@@ -1,11 +1,13 @@
 import { Component, inject, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { WaiterShiftService } from '../../services/waiter-shift.service';
+import { BusinessProfileService } from '../../services/business-profile.service';
 
 @Component({
   selector: 'app-waiter-shift-banner',
   imports: [RouterLink],
   template: `
+    @if (businessProfile.profile().waiterPersonalShiftEnabled) {
     @if (hasOpenShift() === false) {
       <div class="shift-banner shift-banner-aviso" role="status">
         <span>⚠ Abre tu turno personal para cobrar efectivo de órdenes QR.</span>
@@ -17,6 +19,7 @@ import { WaiterShiftService } from '../../services/waiter-shift.service';
         <span>Turno personal activo</span>
         <a class="shift-link-inline" routerLink="/caja/mi-turno">Ver Mi turno →</a>
       </div>
+    }
     }
   `,
   styles: `
@@ -66,9 +69,11 @@ import { WaiterShiftService } from '../../services/waiter-shift.service';
 })
 export class WaiterShiftBanner implements OnInit {
   private readonly service = inject(WaiterShiftService);
+  protected readonly businessProfile = inject(BusinessProfileService);
   readonly hasOpenShift = signal<boolean | null>(null);
 
   ngOnInit(): void {
+    this.businessProfile.ensureLoaded();
     this.service.current().subscribe({
       next: view => this.hasOpenShift.set(view.shift?.status === 'OPEN'),
       error: () => this.hasOpenShift.set(null),

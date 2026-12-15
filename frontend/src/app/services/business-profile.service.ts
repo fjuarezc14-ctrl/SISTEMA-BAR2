@@ -8,6 +8,7 @@ export interface BusinessProfile {
   address: string;
   phone: string;
   receiptFooter: string;
+  waiterPersonalShiftEnabled?: boolean;
 }
 
 const DEFAULT_PROFILE: BusinessProfile = {
@@ -16,6 +17,7 @@ const DEFAULT_PROFILE: BusinessProfile = {
   address: 'Av. Principal 456 - Lima',
   phone: '',
   receiptFooter: '¡Gracias por tu visita a TAITA DISCO!',
+  waiterPersonalShiftEnabled: false,
 };
 
 @Injectable({ providedIn: 'root' })

@@ -32,6 +32,9 @@ public class BusinessProfile {
     @Column(name = "receipt_footer", nullable = false, length = 200)
     private String receiptFooter = "¡Gracias por tu visita a TAITA DISCO!";
 
+    @Column(name = "waiter_personal_shift_enabled", nullable = false, columnDefinition = "boolean default false")
+    private Boolean waiterPersonalShiftEnabled = false;
+
     public BusinessProfile() {}
 
     public Integer getId() { return id; }
@@ -51,4 +54,9 @@ public class BusinessProfile {
 
     public String getReceiptFooter() { return receiptFooter; }
     public void setReceiptFooter(String receiptFooter) { this.receiptFooter = receiptFooter; }
+
+    public Boolean getWaiterPersonalShiftEnabled() { return Boolean.TRUE.equals(waiterPersonalShiftEnabled); }
+    public void setWaiterPersonalShiftEnabled(Boolean waiterPersonalShiftEnabled) {
+        this.waiterPersonalShiftEnabled = Boolean.TRUE.equals(waiterPersonalShiftEnabled);
+    }
 }

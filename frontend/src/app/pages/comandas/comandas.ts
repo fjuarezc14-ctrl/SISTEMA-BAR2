@@ -94,7 +94,7 @@ export class Comandas implements OnInit {
     if (q) {
       prods = prods.filter((p) => p.nombre.toLowerCase().includes(q));
     }
-    return prods;
+    return [...prods].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   });
 
   // Cómputos del carrito
