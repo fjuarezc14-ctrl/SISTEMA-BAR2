@@ -147,6 +147,10 @@ export class Comandas implements OnInit {
 
   // Alterna entre pedido en mesa y pedido en barra sin mesa (requiere referencia del cliente)
   alternarModoSinMesa(): void {
+    if (this.auth.esAdmin() || this.auth.esCajero()) {
+      this.router.navigate(['/caja'], { queryParams: { modo: 'mostrador' } });
+      return;
+    }
     const activar = !this.modoSinMesa();
     this.modoSinMesa.set(activar);
     if (activar) {

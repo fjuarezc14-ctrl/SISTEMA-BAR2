@@ -81,6 +81,7 @@ export class Caja implements OnInit, OnDestroy {
   cajaAbierta = computed(() => this.physicalShiftOpen() || this.personalShiftOpen());
   cargando = signal<boolean>(false);
   showWaiterHandovers = signal(false);
+  mostrarResumenTurno = signal(false);
 
   toggleWaiterHandovers(): void {
     this.showWaiterHandovers.update(open => !open);
@@ -344,6 +345,9 @@ export class Caja implements OnInit, OnDestroy {
   ngOnInit(): void {
     this.verificarTurnoCaja(this.route.snapshot.queryParamMap.get('openShift') === 'true');
     this.cargarCuentas();
+    if (this.route.snapshot.queryParamMap.get('modo') === 'mostrador') {
+      this.cambiarModo('MOSTRADOR');
+    }
 
     // Si viene mesaId o qrPaymentId en queryParams, se selecciona en el POS
     this.route.queryParamMap.subscribe((params) => {

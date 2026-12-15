@@ -54,12 +54,23 @@
   <!-- Resumen de Balance del Turno -->
   <app-qr-orders-panel [mode]="auth.esMesero() ? 'WAITER' : 'CASHIER'" [cashCollectionEnabled]="cajaAbierta()" (updated)="onQrUpdated()" />
 
-  @if (auth.esAdmin() || auth.esCajero()) {
-    <button type="button" class="btn-secundario" aria-controls="rendiciones-mozos"
-        [attr.aria-expanded]="showWaiterHandovers()"
-        (click)="toggleWaiterHandovers()">
-      Rendiciones de mozos
-    </button>
+  @if (auth.esAdmin() || auth.esCajero() || turno()) {
+    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+      @if (turno()) {
+        <button type="button" class="btn-secundario btn-sm"
+            [attr.aria-expanded]="mostrarResumenTurno()"
+            (click)="mostrarResumenTurno.set(!mostrarResumenTurno())">
+          {{ mostrarResumenTurno() ? '▲ Ocultar resumen del turno' : '📊 Ver resumen del turno' }}
+        </button>
+      }
+      @if (auth.esAdmin() || auth.esCajero()) {
+        <button type="button" class="btn-secundario btn-sm" aria-controls="rendiciones-mozos"
+            [attr.aria-expanded]="showWaiterHandovers()"
+            (click)="toggleWaiterHandovers()">
+          Rendiciones de mozos
+        </button>
+      }
+    </div>
     @if (showWaiterHandovers()) {
       <app-waiter-handovers-panel id="rendiciones-mozos" [canReceive]="physicalShiftOpen()"
           (received)="onQrUpdated()" />
@@ -67,6 +78,7 @@
   }
 
   @if (turno(); as t) {
+    @if (mostrarResumenTurno()) {
     <div class="balance-grid">
       <div class="tarjeta-balance">
         <span class="balance-titulo">Fondo Inicial</span>
@@ -89,6 +101,7 @@
         <span class="balance-sub">Visa / Mastercard</span>
       </div>
     </div>
+    }
   }
 
   <!-- Resultado del último arqueo ciego (turno cerrado) -->

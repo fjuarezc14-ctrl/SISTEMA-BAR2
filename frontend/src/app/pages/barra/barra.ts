@@ -164,9 +164,9 @@ export class Barra implements OnInit, OnDestroy {
     if (this.procesandoIds().has(item.id)) return;
 
     let siguiente: string;
-    if (item.estadoPreparacion === 'PENDIENTE') siguiente = this.isDirectDispatch(item) ? 'LISTO' : 'EN_PREPARACION';
-    else if (item.estadoPreparacion === 'EN_PREPARACION') siguiente = 'LISTO';
-    else return; // LISTO se despacha con entregar(); nunca retrocede por un toque
+    if (item.estadoPreparacion === 'PENDIENTE' || item.estadoPreparacion === 'EN_PREPARACION') {
+      siguiente = 'LISTO';
+    } else return; // LISTO se despacha con entregar(); nunca retrocede por un toque
 
     this.marcarProcesando(item.id, true);
     this.pedidoService.cambiarEstadoPreparacion(item.id, { estadoPreparacion: siguiente }).subscribe({

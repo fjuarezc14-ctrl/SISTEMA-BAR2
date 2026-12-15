@@ -226,8 +226,8 @@ public class PedidoService {
         if ("ENTREGADO".equals(nuevoEstado)) return entregar(detalle);
         boolean iniciaPreparacion = "PENDIENTE".equals(actual) && "EN_PREPARACION".equals(nuevoEstado)
                 && detalle.getRequiresPreparation();
-        boolean quedaListo = "LISTO".equals(nuevoEstado) && ("EN_PREPARACION".equals(actual)
-                || ("PENDIENTE".equals(actual) && !detalle.getRequiresPreparation()));
+        boolean quedaListo = "LISTO".equals(nuevoEstado)
+                && ("EN_PREPARACION".equals(actual) || "PENDIENTE".equals(actual));
         if (!iniciaPreparacion && !quedaListo) {
             throw new ConflictException("No se puede cambiar el ítem de " + actual + " a " + nuevoEstado);
         }

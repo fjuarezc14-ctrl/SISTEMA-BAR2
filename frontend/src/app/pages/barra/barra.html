@@ -149,14 +149,16 @@
             } @else if (item.estadoPreparacion === 'PENDIENTE' && isDirectDispatch(item)) {
               <button type="button" class="btn btn-kds-accion btn-exito" (click)="entregar(item)"
                 [disabled]="procesandoIds().has(item.id)">{{ item.mesaId != null ? 'Recoger' : 'Despachar' }}</button>
-            } @else if (item.estadoPreparacion === 'PENDIENTE') {
-              <button type="button" class="btn btn-kds-accion btn-aviso" (click)="avanzarEstado(item)" [disabled]="procesandoIds().has(item.id)">
-                ▶ Iniciar Preparación
-              </button>
-            } @else if (item.estadoPreparacion === 'EN_PREPARACION') {
-              <button type="button" class="btn btn-kds-accion btn-exito" (click)="avanzarEstado(item)" [disabled]="procesandoIds().has(item.id)">
-                ✓ Marcar Listo
-              </button>
+            } @else if (item.estadoPreparacion === 'PENDIENTE' || item.estadoPreparacion === 'EN_PREPARACION') {
+              @if (item.mesaId == null && item.pedidoEstado === 'PAGADO') {
+                <button type="button" class="btn btn-kds-accion btn-despachar" (click)="entregar(item)" [disabled]="procesandoIds().has(item.id)">
+                  {{ procesandoIds().has(item.id) ? 'Registrando...' : '✓ Entregar' }}
+                </button>
+              } @else {
+                <button type="button" class="btn btn-kds-accion btn-exito" (click)="avanzarEstado(item)" [disabled]="procesandoIds().has(item.id)">
+                  ✓ Listo para llevar
+                </button>
+              }
             } @else if (item.estadoPreparacion === 'LISTO') {
               <button type="button" class="btn btn-kds-accion btn-despachar" (click)="entregar(item)" [disabled]="procesandoIds().has(item.id)">
                 {{ procesandoIds().has(item.id) ? 'Registrando...' : (item.mesaId != null ? 'Recoger' : 'Entregar') }}
