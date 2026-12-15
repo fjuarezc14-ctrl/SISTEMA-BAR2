@@ -6,11 +6,6 @@
   <a routerLink="/caja/pedidos" routerLinkActive="activo">
     <span aria-hidden="true">📝</span> Pedidos
   </a>
-  @if (auth.esAdmin()) {
-    <a routerLink="/caja/mi-turno" routerLinkActive="activo">
-      <span aria-hidden="true">◷</span> Mi turno
-    </a>
-  }
   @if (!auth.esMesero()) {
   <a routerLink="/caja/comprobantes" routerLinkActive="activo">
     <span aria-hidden="true">🧾</span> Comprobantes

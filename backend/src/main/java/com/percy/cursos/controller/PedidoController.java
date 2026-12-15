@@ -15,12 +15,14 @@ import org.springframework.web.bind.annotation.RestController;
 import com.percy.cursos.dto.AnularItemRequest;
 import com.percy.cursos.dto.CambiarEstadoDetalleRequest;
 import com.percy.cursos.dto.CrearPedidoRequest;
+import com.percy.cursos.exception.ConflictException;
 import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.DetallePedido;
 import com.percy.cursos.model.Pedido;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.repository.UsuarioRepository;
 import com.percy.cursos.service.PedidoService;
+import com.percy.cursos.service.TurnoCajaService;
 import jakarta.validation.Valid;
 
 /**
@@ -34,10 +36,12 @@ public class PedidoController {
 
     private final PedidoService pedidoService;
     private final UsuarioRepository usuarioRepository;
+    private final TurnoCajaService turnoCajaService;
 
-    public PedidoController(PedidoService pedidoService, UsuarioRepository usuarioRepository) {
+    public PedidoController(PedidoService pedidoService, UsuarioRepository usuarioRepository, TurnoCajaService turnoCajaService) {
         this.pedidoService = pedidoService;
         this.usuarioRepository = usuarioRepository;
+        this.turnoCajaService = turnoCajaService;
     }
 
     // 1. Listar todas las comandas registradas
@@ -127,6 +131,9 @@ public class PedidoController {
     public ResponseEntity<Pedido> registrarComanda(
             @Valid @RequestBody CrearPedidoRequest req,
             Authentication authentication) {
+        if (!turnoCajaService.anyShiftOpen()) {
+            throw new ConflictException("La caja está cerrada. Pide al cajero abrir turno antes de tomar pedidos.");
+        }
         Usuario usuario = usuarioRepository.findByUsername(authentication.getName())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario autenticado no encontrado: " + authentication.getName()));
 
