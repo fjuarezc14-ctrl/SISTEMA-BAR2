@@ -539,3 +539,9 @@
   text-align: center;
   text-decoration: none;
 }
+
+@media (max-width: 900px) {
+  .ticket-columna {
+    padding-bottom: 5.5rem;
+  }
+}

@@ -231,7 +231,7 @@ export class Comandas implements OnInit {
   enviarComanda(): void {
     if (this.enviando()) return;
     if (!this.cajaAbierta()) {
-      this.notif.mostrar('La caja está cerrada. Pide al cajero abrir turno antes de enviar pedidos.');
+      this.notif.mostrar('La caja está cerrada. Pide al cajero abrir turno antes de enviar pedidos.', 'error');
       return;
     }
     if (this.carrito().length === 0) {

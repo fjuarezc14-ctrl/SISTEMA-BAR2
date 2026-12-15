@@ -244,8 +244,12 @@
             type="button"
             class="btn btn-exito btn-enviar-barra"
             (click)="enviarComanda()"
-            [disabled]="enviando() || carrito().length === 0">
-            {{ enviando() ? 'Enviando a Barra...' : '🚀 Enviar a Barra / Cocina' }}
+            [disabled]="!cajaAbierta() || enviando() || carrito().length === 0">
+            @if (!cajaAbierta()) {
+              🔒 Caja cerrada
+            } @else {
+              {{ enviando() ? 'Enviando a Barra...' : '🚀 Enviar a Barra / Cocina' }}
+            }
           </button>
         </div>
       }
