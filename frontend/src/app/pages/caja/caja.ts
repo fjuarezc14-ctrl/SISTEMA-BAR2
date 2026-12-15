@@ -134,8 +134,8 @@ export class Caja implements OnInit, OnDestroy {
   );
   unidadesMostrador = computed(() => this.carritoMostrador().reduce((acc, i) => acc + i.cantidad, 0));
 
-  // Parámetros de cobro
-  tipoComprobante = signal<TipoComprobante>('BOLETA');
+  // Parámetros de cobro (Ticket por defecto; Boleta/Factura bajo solicitud)
+  tipoComprobante = signal<TipoComprobante>('TICKET_VENTA');
   // Cliente del comprobante: DNI + nombre (boleta) o RUC + razón social + dirección (factura)
   documentoCliente = signal<string>('');
   nombreCliente = signal<string>('');
