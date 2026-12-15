@@ -1,46 +1,41 @@
 <div class="caja-contenedor">
-  <!-- Cabecera de Control de Caja -->
-  <div class="caja-cabecera modulo-cabecera">
+  <!-- Cabecera compacta de Control de Caja -->
+  <div class="caja-cabecera modulo-cabecera" style="display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:0.75rem;">
     <div>
-      <h2>{{ auth.esAdmin() || auth.esMesero() ? 'Cobro directo' : 'Punto de venta' }}</h2>
-      <p class="modulo-subtitulo">
-        @if (auth.esMesero()) {
+      <h2 style="margin-bottom:0.15rem;">{{ auth.esAdmin() || auth.esMesero() ? 'Cobro directo' : 'Punto de venta' }}</h2>
+      <p class="modulo-subtitulo" style="margin:0;">
+        @if (cargando()) {
+          Consultando turno de caja...
+        } @else if (physicalShiftOpen() && turno(); as t) {
+          Turno abierto desde las {{ t.fechaApertura | date:'HH:mm' }}
+        } @else if (auth.esMesero()) {
           Cobra las mesas a tu cargo con tu turno personal.
         } @else if (auth.esAdmin()) {
-          Cobra mesas y ventas de mostrador desde aquí.
+          Caja cerrada · Cobro directo disponible.
         } @else {
-          Cobra mesas y ventas de mostrador con tu turno de caja.
+          Caja cerrada · Abre un turno para operar.
         }
       </p>
     </div>
-  </div>
 
-  @if (auth.esAdmin() || auth.esCajero()) {
-    <section class="caja-fisica" aria-labelledby="caja-fisica-title">
-      <div>
-        <h3 id="caja-fisica-title">Caja física</h3>
-        <p class="modulo-subtitulo">
-          @if (cargando()) {
-            Consultando tu turno de caja.
-          } @else if (physicalShiftOpen() && turno(); as t) {
-            Turno abierto desde las {{ t.fechaApertura | date:'HH:mm' }}
-          } @else if (auth.esAdmin()) {
-            Caja cerrada. El cobro directo está disponible con tu turno personal.
-          } @else {
-            Caja cerrada. Abre un turno para operar la caja física.
-          }
-        </p>
-      </div>
-      <div class="caja-estado-acciones">
+    @if (auth.esAdmin() || auth.esCajero()) {
+      <div class="caja-estado-acciones" style="display:flex;flex-wrap:wrap;align-items:center;gap:0.5rem;">
         @if (physicalShiftOpen() && turno()?.cashRegister; as cr) {
           <span class="chip-caja-operando" [title]="cr.location || cr.name">
             <span aria-hidden="true">{{ cr.virtualChannel ? '📲' : '🗄️' }}</span>
-            <strong>{{ cr.code }}</strong> · {{ cr.name }}
+            <strong>{{ cr.code }}</strong>
           </span>
+        }
+        @if (turno()) {
+          <button type="button" class="btn-secundario btn-sm"
+              [attr.aria-expanded]="mostrarResumenTurno()"
+              (click)="mostrarResumenTurno.set(!mostrarResumenTurno())">
+            {{ mostrarResumenTurno() ? '▲ Ocultar resumen' : '📊 Resumen' }}
+          </button>
         }
         @if (!cargando() && physicalShiftOpen()) {
           <button type="button" class="btn btn-peligro btn-sm" (click)="abrirCierre()">
-            Cerrar turno de caja
+            Cerrar turno
           </button>
         } @else if (!cargando()) {
           <button type="button" class="btn btn-exito btn-sm" (click)="openShiftModal()">
@@ -48,34 +43,11 @@
           </button>
         }
       </div>
-    </section>
-  }
-
-  <!-- Resumen de Balance del Turno -->
-  <app-qr-orders-panel [mode]="auth.esMesero() ? 'WAITER' : 'CASHIER'" [cashCollectionEnabled]="cajaAbierta()" (updated)="onQrUpdated()" />
-
-  @if (auth.esAdmin() || auth.esCajero() || turno()) {
-    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
-      @if (turno()) {
-        <button type="button" class="btn-secundario btn-sm"
-            [attr.aria-expanded]="mostrarResumenTurno()"
-            (click)="mostrarResumenTurno.set(!mostrarResumenTurno())">
-          {{ mostrarResumenTurno() ? '▲ Ocultar resumen del turno' : '📊 Ver resumen del turno' }}
-        </button>
-      }
-      @if (auth.esAdmin() || auth.esCajero()) {
-        <button type="button" class="btn-secundario btn-sm" aria-controls="rendiciones-mozos"
-            [attr.aria-expanded]="showWaiterHandovers()"
-            (click)="toggleWaiterHandovers()">
-          Rendiciones de mozos
-        </button>
-      }
-    </div>
-    @if (showWaiterHandovers()) {
-      <app-waiter-handovers-panel id="rendiciones-mozos" [canReceive]="physicalShiftOpen()"
-          (received)="onQrUpdated()" />
     }
-  }
+  </div>
+
+  <!-- Resumen de Balance del Turno (plegable) -->
+  <app-qr-orders-panel [mode]="auth.esMesero() ? 'WAITER' : 'CASHIER'" [cashCollectionEnabled]="cajaAbierta()" (updated)="onQrUpdated()" />
 
   @if (turno(); as t) {
     @if (mostrarResumenTurno()) {
@@ -101,6 +73,19 @@
         <span class="balance-sub">Visa / Mastercard</span>
       </div>
     </div>
+    @if (auth.esAdmin() || auth.esCajero()) {
+      <div style="margin-top:0.5rem;">
+        <button type="button" class="btn-secundario btn-sm" aria-controls="rendiciones-mozos"
+            [attr.aria-expanded]="showWaiterHandovers()"
+            (click)="toggleWaiterHandovers()">
+          {{ showWaiterHandovers() ? '▲ Ocultar rendiciones de mozos' : 'Rendiciones de mozos' }}
+        </button>
+        @if (showWaiterHandovers()) {
+          <app-waiter-handovers-panel id="rendiciones-mozos" [canReceive]="physicalShiftOpen()"
+              (received)="onQrUpdated()" />
+        }
+      </div>
+    }
     }
   }
 
