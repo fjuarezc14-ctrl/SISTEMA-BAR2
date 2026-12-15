@@ -16,6 +16,7 @@ import {
   ReservationZoneConfig,
 } from '../../models/reservation-door.model';
 import { CashRegisterService } from '../../services/cash-register.service';
+import { BusinessProfile, BusinessProfileService } from '../../services/business-profile.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { PaymentMethodSettingService } from '../../services/payment-method-setting.service';
 import { ReservationDoorService } from '../../services/reservation-door.service';
@@ -69,10 +70,21 @@ export class Settings implements OnInit, OnDestroy {
   private notif = inject(NotificacionService);
   private route = inject(ActivatedRoute);
   private http = inject(HttpClient);
+  private businessProfileService = inject(BusinessProfileService);
 
   devResetEnabled = signal<boolean>(false);
   showResetModal = signal<boolean>(false);
   resettingDemo = signal<boolean>(false);
+
+  showBusinessModal = signal<boolean>(false);
+  savingBusiness = signal<boolean>(false);
+  businessForm = signal<BusinessProfile>({
+    businessName: 'TAITA DISCO',
+    ruc: '20608912345',
+    address: 'Av. Principal 456 - Lima',
+    phone: '',
+    receiptFooter: '¡Gracias por tu visita a TAITA DISCO!',
+  });
 
   // La sección activa la define la URL: sobrevive a recargas y al botón Atrás
   private sectionParam = toSignal(this.route.paramMap.pipe(map((p) => p.get('section'))), { initialValue: null });
@@ -149,6 +161,35 @@ export class Settings implements OnInit, OnDestroy {
     this.http.get<{ enabled: boolean }>('/api/v1/dev/reset-enabled').subscribe({
       next: (res) => this.devResetEnabled.set(!!res?.enabled),
       error: () => this.devResetEnabled.set(false),
+    });
+    this.businessProfileService.refresh().subscribe({
+      next: (bp) => this.businessForm.set({ ...bp }),
+      error: () => {},
+    });
+  }
+
+  openBusinessModal(): void {
+    this.businessForm.set({ ...this.businessProfileService.profile() });
+    this.showBusinessModal.set(true);
+  }
+
+  patchBusinessForm(patch: Partial<BusinessProfile>): void {
+    this.businessForm.update((f) => ({ ...f, ...patch }));
+  }
+
+  saveBusinessProfile(): void {
+    this.savingBusiness.set(true);
+    this.businessProfileService.update(this.businessForm()).subscribe({
+      next: (saved) => {
+        this.savingBusiness.set(false);
+        this.businessForm.set({ ...saved });
+        this.showBusinessModal.set(false);
+        this.notif.mostrar('Datos del establecimiento guardados.');
+      },
+      error: (e) => {
+        this.savingBusiness.set(false);
+        this.notif.mostrar(extraerErrorApi(e, 'No se pudo guardar el establecimiento.') ?? 'No se pudo guardar el establecimiento.', 'error');
+      },
     });
   }
 

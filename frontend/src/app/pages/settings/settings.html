@@ -4,11 +4,16 @@
       <h2>Configuración del negocio</h2>
       <p class="settings-subtitulo">Cajas del local y medios de cobro digital que verá el cliente en el kiosco QR</p>
     </div>
-    @if (devResetEnabled()) {
-      <button type="button" class="btn-peligro btn-sm" [disabled]="resettingDemo()" (click)="showResetModal.set(true)">
-        🧹 Reiniciar datos (Dev)
+    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+      <button type="button" class="btn-secundario btn-sm" (click)="openBusinessModal()">
+        🏢 Datos del establecimiento
       </button>
-    }
+      @if (devResetEnabled()) {
+        <button type="button" class="btn-peligro btn-sm" [disabled]="resettingDemo()" (click)="showResetModal.set(true)">
+          🧹 Reiniciar datos (Dev)
+        </button>
+      }
+    </div>
   </div>
 
   <nav class="settings-pestanas tabs-segmentadas" aria-label="Secciones de Configuración">
@@ -438,6 +443,39 @@
       <div class="modal-botones">
         <button type="button" class="btn-secundario" (click)="showZoneModal.set(false)">Cancelar</button>
         <button type="button" class="btn" [disabled]="saving() || !zf.name.trim()" (click)="saveZone()">Guardar</button>
+      </div>
+    </div>
+  </div>
+}
+
+@if (showBusinessModal()) {
+  @let bf = businessForm();
+  <div class="modal-overlay" (click)="!savingBusiness() && showBusinessModal.set(false)">
+    <div class="modal-contenido" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <h3>🏢 Datos del establecimiento</h3>
+      <p style="font-size:0.9rem;color:var(--texto-secundario);">
+        Esta información aparece en tickets, boletas y facturas impresas.
+      </p>
+      <label>Nombre comercial
+        <input type="text" maxlength="120" [ngModel]="bf.businessName" (ngModelChange)="patchBusinessForm({ businessName: $event })" />
+      </label>
+      <label>RUC
+        <input type="text" maxlength="20" [ngModel]="bf.ruc" (ngModelChange)="patchBusinessForm({ ruc: $event })" />
+      </label>
+      <label>Dirección
+        <input type="text" maxlength="200" [ngModel]="bf.address" (ngModelChange)="patchBusinessForm({ address: $event })" />
+      </label>
+      <label>Teléfono (opcional)
+        <input type="text" maxlength="30" [ngModel]="bf.phone" (ngModelChange)="patchBusinessForm({ phone: $event })" />
+      </label>
+      <label>Mensaje al pie del comprobante
+        <input type="text" maxlength="200" [ngModel]="bf.receiptFooter" (ngModelChange)="patchBusinessForm({ receiptFooter: $event })" />
+      </label>
+      <div class="modal-botones">
+        <button type="button" class="btn-secundario" [disabled]="savingBusiness()" (click)="showBusinessModal.set(false)">Cancelar</button>
+        <button type="button" class="btn-primario" [disabled]="savingBusiness() || !bf.businessName.trim() || !bf.ruc.trim() || !bf.address.trim()" (click)="saveBusinessProfile()">
+          {{ savingBusiness() ? 'Guardando...' : 'Guardar' }}
+        </button>
       </div>
     </div>
   </div>

@@ -1,6 +1,7 @@
-import { Component, input } from '@angular/core';
+import { Component, inject, input } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { etiquetaComprobante, Venta } from '../../models/venta.model';
+import { BusinessProfileService } from '../../services/business-profile.service';
 
 /**
  * Comprobante térmico imprimible (boleta, factura o ticket).
@@ -14,7 +15,13 @@ import { etiquetaComprobante, Venta } from '../../models/venta.model';
   templateUrl: './comprobante.html',
 })
 export class Comprobante {
+  private businessProfileService = inject(BusinessProfileService);
   venta = input.required<Venta>();
+  protected readonly profile = this.businessProfileService.profile;
 
   protected readonly etiqueta = etiquetaComprobante;
+
+  constructor() {
+    this.businessProfileService.ensureLoaded();
+  }
 }

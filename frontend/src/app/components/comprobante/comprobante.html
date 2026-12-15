@@ -1,9 +1,13 @@
 @let v = venta();
+@let bp = profile();
 <div class="ticket-impresion">
   <div class="ticket-top">
-    <h4>TAITA DISCO</h4>
-    <p>RUC: 20608912345</p>
-    <p>Av. Principal 456 - Lima</p>
+    <h4>{{ bp.businessName }}</h4>
+    <p>RUC: {{ bp.ruc }}</p>
+    <p>{{ bp.address }}</p>
+    @if (bp.phone) {
+      <p>Tel: {{ bp.phone }}</p>
+    }
     <hr />
     <p><strong>{{ etiqueta(v.tipoComprobante) }}</strong></p>
     <p>Nro: {{ v.serieComprobante }}-{{ v.numeroComprobante }}</p>
@@ -53,6 +57,6 @@
       <span>TOTAL:</span><span>S/ {{ v.totalVenta.toFixed(2) }}</span>
     </div>
     <hr />
-    <p class="ticket-gracias">¡Gracias por tu visita a TAITA DISCO!</p>
+    <p class="ticket-gracias">{{ bp.receiptFooter }}</p>
   </div>
 </div>
