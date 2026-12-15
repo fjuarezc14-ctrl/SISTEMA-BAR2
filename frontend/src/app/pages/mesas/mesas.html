@@ -198,7 +198,12 @@
       <input id="numMesa" type="text" [ngModel]="nuevoNumero()" (ngModelChange)="nuevoNumero.set($event)" placeholder="Ej. Mesa 12, Catedral 02" />
 
       <label for="zonaMesa">Zona / Salón</label>
-      <input id="zonaMesa" type="text" [ngModel]="nuevaZona()" (ngModelChange)="nuevaZona.set($event)" placeholder="Ej. Salón Principal, Catedral, Terraza, Box VIP" />
+      <input id="zonaMesa" type="text" list="zonas-disponibles" [ngModel]="nuevaZona()" (ngModelChange)="nuevaZona.set($event)" placeholder="Ej. Salón Principal, Catedral, Terraza, Box VIP" />
+      <datalist id="zonas-disponibles">
+        @for (z of zonasConfiguradas(); track z) {
+          <option [value]="z"></option>
+        }
+      </datalist>
 
       <label for="capMesa">Capacidad Sentados</label>
       <input id="capMesa" type="number" appEditableNumber min="1" max="40" [ngModel]="nuevaCapacidad()" (ngModelChange)="nuevaCapacidad.set($event)" />

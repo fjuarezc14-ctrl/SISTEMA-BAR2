@@ -16,6 +16,7 @@ import com.percy.cursos.dto.PublicReservationAvailabilityResponse;
 import com.percy.cursos.dto.PublicReservationRequest;
 import com.percy.cursos.dto.ReservationResponse;
 import com.percy.cursos.dto.UpdateReservationGuestsRequest;
+import com.percy.cursos.service.KioskRateLimitService;
 import com.percy.cursos.service.ReservationService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -29,15 +30,19 @@ import jakarta.validation.Valid;
 public class PublicReservationController {
 
     private final ReservationService reservationService;
+    private final KioskRateLimitService rateLimitService;
 
-    public PublicReservationController(ReservationService reservationService) {
+    public PublicReservationController(ReservationService reservationService, KioskRateLimitService rateLimitService) {
         this.reservationService = reservationService;
+        this.rateLimitService = rateLimitService;
     }
 
     @GetMapping("/availability")
     public ResponseEntity<PublicReservationAvailabilityResponse> availability(
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime dateTime,
-            @RequestParam(required = false) Integer partySize) {
+            @RequestParam(required = false) Integer partySize,
+            HttpServletRequest request) {
+        rateLimitService.checkReadAllowed(request.getRemoteAddr());
         return ResponseEntity.ok(reservationService.getAvailability(dateTime, partySize));
     }
 

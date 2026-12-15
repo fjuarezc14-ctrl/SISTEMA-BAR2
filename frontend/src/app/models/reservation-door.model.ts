@@ -108,6 +108,7 @@ export interface ReservationDateBlockConfig {
   zoneName: string;
   reason: string;
   active: boolean;
+  affectedReservations?: number;
 }
 
 export interface DoorAvailableTable extends AvailableTable {

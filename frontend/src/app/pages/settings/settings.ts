@@ -603,7 +603,14 @@ export class Settings implements OnInit, OnDestroy {
       next: (created) => {
         this.dateBlocks.update((list) => [...list, created]);
         this.saving.set(false);
-        this.notif.mostrar('Fecha bloqueada para reservas.');
+        if (created.affectedReservations && created.affectedReservations > 0) {
+          this.notif.mostrar(
+            `Fecha bloqueada. Atención: hay ${created.affectedReservations} reserva(s) activa(s) en esa fecha.`,
+            'aviso'
+          );
+        } else {
+          this.notif.mostrar('Fecha bloqueada para reservas.');
+        }
       },
       error: (e) => {
         this.saving.set(false);

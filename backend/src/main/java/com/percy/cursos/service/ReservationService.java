@@ -100,6 +100,9 @@ public class ReservationService {
     public PublicReservationAvailabilityResponse getAvailability(LocalDateTime requestedDateTime, Integer partySize) {
         LocalDateTime target = requestedDateTime != null ? requestedDateTime : LocalDateTime.now();
         LocalDate targetDate = target.toLocalDate();
+        if (targetDate.isAfter(LocalDate.now().plusDays(180))) {
+            throw new BadRequestException("Solo puedes consultar disponibilidad hasta 180 días adelante.");
+        }
         LocalDateTime from = target.minusMinutes(OVERLAP_MINUTES);
         LocalDateTime to = target.plusMinutes(OVERLAP_MINUTES);
 
@@ -266,6 +269,13 @@ public class ReservationService {
         ReservationZone zone = zonePref != null ? zoneRepository.findByNameIgnoreCase(zonePref).orElse(null) : null;
 
         if (!fromDoor) {
+            if (zone != null && !zone.isActive()) {
+                throw new ConflictException("La zona seleccionada no está habilitada para reservas.");
+            }
+            if (!isWithinOpeningWindow(req.reservationDateTime().toLocalTime(), policy)) {
+                throw new BadRequestException("La hora de la reserva debe estar entre "
+                        + policy.getOpeningTime() + " y " + policy.getArrivalCutoffTime() + ".");
+            }
             if (!policy.getOpenDaysList().contains(targetDate.getDayOfWeek().name())) {
                 throw new ConflictException("El local no atiende reservas en el día seleccionado.");
             }
@@ -1066,6 +1076,19 @@ public class ReservationService {
             return (int) Math.max(1, Duration.between(reservationDateTime, cutoffDateTime).toMinutes());
         }
         return policy.getDefaultGraceMinutes();
+    }
+
+    private boolean isWithinOpeningWindow(LocalTime time, ReservationPolicy policy) {
+        try {
+            LocalTime opening = LocalTime.parse(policy.getOpeningTime());
+            LocalTime cutoff = LocalTime.parse(policy.getArrivalCutoffTime());
+            if (cutoff.isBefore(opening)) {
+                return !time.isBefore(opening) || !time.isAfter(cutoff);
+            }
+            return !time.isBefore(opening) && !time.isAfter(cutoff);
+        } catch (java.time.format.DateTimeParseException ex) {
+            return true;
+        }
     }
 
     private LocalDateTime computeCutoffDateTime(LocalDate date, ReservationPolicy policy) {

@@ -1,12 +1,18 @@
 package com.percy.cursos.controller;
 
 import java.time.DayOfWeek;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.core.Authentication;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -26,8 +32,10 @@ import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.ReservationDateBlock;
 import com.percy.cursos.model.ReservationPolicy;
 import com.percy.cursos.model.ReservationZone;
+import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.ReservationDateBlockRepository;
 import com.percy.cursos.repository.ReservationPolicyRepository;
+import com.percy.cursos.repository.ReservationRepository;
 import com.percy.cursos.repository.ReservationZoneRepository;
 import com.percy.cursos.util.InputSanitizer;
 import jakarta.validation.Valid;
@@ -39,33 +47,44 @@ import jakarta.validation.Valid;
 @RestController
 @RequestMapping("/api/v1/admin/reservation-config")
 @PreAuthorize("hasRole('ADMIN')")
+@Transactional
 public class ReservationConfigController {
+
+    private static final Logger log = LoggerFactory.getLogger(ReservationConfigController.class);
 
     private final ReservationPolicyRepository policyRepo;
     private final ReservationZoneRepository zoneRepo;
     private final ReservationDateBlockRepository blockRepo;
+    private final MesaRepository mesaRepo;
+    private final ReservationRepository reservationRepo;
 
     public ReservationConfigController(
             ReservationPolicyRepository policyRepo,
             ReservationZoneRepository zoneRepo,
-            ReservationDateBlockRepository blockRepo) {
+            ReservationDateBlockRepository blockRepo,
+            MesaRepository mesaRepo,
+            ReservationRepository reservationRepo) {
         this.policyRepo = policyRepo;
         this.zoneRepo = zoneRepo;
         this.blockRepo = blockRepo;
+        this.mesaRepo = mesaRepo;
+        this.reservationRepo = reservationRepo;
     }
 
     @GetMapping("/policy")
+    @Transactional(readOnly = true)
     public ResponseEntity<PolicyView> getPolicy() {
         ReservationPolicy p = getOrCreatePolicy();
         return ResponseEntity.ok(toPolicyView(p));
     }
 
     @PutMapping("/policy")
-    public ResponseEntity<PolicyView> updatePolicy(@Valid @RequestBody PolicyView req) {
+    public ResponseEntity<PolicyView> updatePolicy(@Valid @RequestBody PolicyView req, Authentication auth) {
         if (req.autoConfirmMaxPartySize() > req.maxPartySize()) {
             throw new ConflictException("El umbral de auto-confirmación no puede superar el máximo por reserva");
         }
         ReservationPolicy p = getOrCreatePolicy();
+        String prevBank = p.getBankAccount();
         p.setAutoConfirmMaxPartySize(req.autoConfirmMaxPartySize());
         p.setMaxPartySize(req.maxPartySize());
         p.setDefaultGraceMinutes(req.defaultGraceMinutes());
@@ -94,7 +113,11 @@ public class ReservationConfigController {
         String noShow = InputSanitizer.cleanText(req.noShowPolicyText());
         p.setNoShowPolicyText(noShow != null ? noShow
                 : "Si no llegan hasta la hora límite, la mesa será liberada para otro cliente.");
-        return ResponseEntity.ok(toPolicyView(policyRepo.save(p)));
+        ReservationPolicy saved = policyRepo.save(p);
+        boolean bankChanged = !java.util.Objects.equals(prevBank, saved.getBankAccount());
+        log.info("event=reservation_config_updated target=policy operator={} openDays={} opening={} cutoff={} bankChanged={}",
+                operatorName(auth), saved.getOpenDays(), saved.getOpeningTime(), saved.getArrivalCutoffTime(), bankChanged);
+        return ResponseEntity.ok(toPolicyView(saved));
     }
 
     private String normalizeOpenDays(List<String> rawDays) {
@@ -111,6 +134,7 @@ public class ReservationConfigController {
     }
 
     @GetMapping("/zones")
+    @Transactional(readOnly = true)
     public ResponseEntity<List<ZoneView>> listZones() {
         return ResponseEntity.ok(zoneRepo.findAllByOrderByDisplayOrderAscNameAsc().stream()
                 .map(this::toZoneView)
@@ -118,20 +142,27 @@ public class ReservationConfigController {
     }
 
     @PostMapping("/zones")
-    public ResponseEntity<ZoneView> createZone(@Valid @RequestBody ZoneRequest req) {
+    public ResponseEntity<ZoneView> createZone(@Valid @RequestBody ZoneRequest req, Authentication auth) {
         String name = InputSanitizer.cleanText(req.name());
         if (name == null || zoneRepo.existsByNameIgnoreCase(name)) {
             throw new ConflictException("Ya existe una zona con el nombre: " + name);
         }
         ReservationZone zone = new ReservationZone();
         applyZone(zone, req, name);
-        return ResponseEntity.status(HttpStatus.CREATED).body(toZoneView(zoneRepo.save(zone)));
+        ReservationZone saved = zoneRepo.save(zone);
+        log.info("event=reservation_zone_created zone={} paymentMode={} tablePrice={} operator={}",
+                saved.getName(), saved.getPaymentMode(), saved.getTablePrice(), operatorName(auth));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toZoneView(saved));
     }
 
     @PutMapping("/zones/{id}")
-    public ResponseEntity<ZoneView> updateZone(@PathVariable Integer id, @Valid @RequestBody ZoneRequest req) {
+    public ResponseEntity<ZoneView> updateZone(
+            @PathVariable Integer id,
+            @Valid @RequestBody ZoneRequest req,
+            Authentication auth) {
         ReservationZone zone = zoneRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con ID: " + id));
+        String oldName = zone.getName();
         String name = InputSanitizer.cleanText(req.name());
         if (name == null) {
             throw new ConflictException("El nombre de la zona es obligatorio");
@@ -142,44 +173,75 @@ public class ReservationConfigController {
                     throw new ConflictException("Ya existe otra zona con el nombre: " + name);
                 });
         applyZone(zone, req, name);
-        return ResponseEntity.ok(toZoneView(zoneRepo.save(zone)));
+        ReservationZone saved = zoneRepo.save(zone);
+        int renamedTables = 0;
+        int renamedReservations = 0;
+        if (!oldName.equalsIgnoreCase(name)) {
+            renamedTables = mesaRepo.renameZone(oldName, name);
+            renamedReservations = reservationRepo.renameZonePreference(oldName, name);
+        }
+        log.info("event=reservation_zone_updated id={} oldName={} newName={} active={} paymentMode={} tablePrice={} renamedTables={} renamedReservations={} operator={}",
+                id, oldName, name, saved.isActive(), saved.getPaymentMode(), saved.getTablePrice(),
+                renamedTables, renamedReservations, operatorName(auth));
+        return ResponseEntity.ok(toZoneView(saved));
     }
 
     @DeleteMapping("/zones/{id}")
-    public ResponseEntity<Void> deleteZone(@PathVariable Integer id) {
+    public ResponseEntity<Void> deleteZone(@PathVariable Integer id, Authentication auth) {
         ReservationZone zone = zoneRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con ID: " + id));
+        if (mesaRepo.countByZoneNameIgnoreCase(zone.getName()) > 0
+                || reservationRepo.countActiveByZoneName(zone.getName()) > 0
+                || blockRepo.existsByZoneId(id)) {
+            throw new ConflictException(
+                    "No se puede eliminar la zona porque tiene mesas, reservas activas o bloqueos asociados. Desactívala en su lugar.");
+        }
         zoneRepo.delete(zone);
+        log.info("event=reservation_zone_deleted id={} name={} operator={}", id, zone.getName(), operatorName(auth));
         return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/blocks")
+    @Transactional(readOnly = true)
     public ResponseEntity<List<DateBlockView>> listBlocks() {
         return ResponseEntity.ok(blockRepo.findByActiveTrueOrderByBlockDateAsc().stream()
-                .map(this::toBlockView)
+                .map(b -> toBlockView(b, countAffectedReservations(b.getBlockDate(), b.getZone())))
                 .toList());
     }
 
     @PostMapping("/blocks")
-    public ResponseEntity<DateBlockView> createBlock(@Valid @RequestBody DateBlockRequest req) {
+    public ResponseEntity<DateBlockView> createBlock(@Valid @RequestBody DateBlockRequest req, Authentication auth) {
+        if (req.blockDate().isBefore(LocalDate.now())) {
+            throw new BadRequestException("No se puede bloquear una fecha pasada.");
+        }
         ReservationZone zone = null;
         if (req.zoneId() != null) {
             zone = zoneRepo.findById(req.zoneId())
                     .orElseThrow(() -> new ResourceNotFoundException("Zona no encontrada con ID: " + req.zoneId()));
+            if (blockRepo.existsByBlockDateAndZoneIdAndActiveTrue(req.blockDate(), zone.getId())) {
+                throw new ConflictException("Ya existe un bloqueo activo para esta zona en esa fecha.");
+            }
+        } else if (blockRepo.existsByBlockDateAndZoneIsNullAndActiveTrue(req.blockDate())) {
+            throw new ConflictException("Ya existe un bloqueo activo para todo el local en esa fecha.");
         }
         ReservationDateBlock block = new ReservationDateBlock(
                 req.blockDate(),
                 zone,
                 InputSanitizer.cleanText(req.reason()));
-        return ResponseEntity.status(HttpStatus.CREATED).body(toBlockView(blockRepo.save(block)));
+        ReservationDateBlock saved = blockRepo.save(block);
+        long affected = countAffectedReservations(saved.getBlockDate(), zone);
+        log.info("event=reservation_block_created date={} zone={} affectedReservations={} operator={}",
+                saved.getBlockDate(), zone != null ? zone.getName() : "ALL", affected, operatorName(auth));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toBlockView(saved, affected));
     }
 
     @DeleteMapping("/blocks/{id}")
-    public ResponseEntity<Void> deleteBlock(@PathVariable Integer id) {
+    public ResponseEntity<Void> deleteBlock(@PathVariable Integer id, Authentication auth) {
         ReservationDateBlock block = blockRepo.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Bloqueo no encontrado con ID: " + id));
         block.setActive(false);
         blockRepo.save(block);
+        log.info("event=reservation_block_deleted id={} date={} operator={}", id, block.getBlockDate(), operatorName(auth));
         return ResponseEntity.noContent().build();
     }
 
@@ -196,7 +258,8 @@ public class ReservationConfigController {
         if (req.depositValue() != null) zone.setDepositValue(req.depositValue());
         zone.checkoutAmount();
         zone.setName(cleanName);
-        zone.setIcon(req.icon() != null && !req.icon().isBlank() ? req.icon().trim() : "🍸");
+        String cleanIcon = InputSanitizer.cleanText(req.icon());
+        zone.setIcon(cleanIcon != null ? cleanIcon : "🍸");
         zone.setDescription(InputSanitizer.cleanText(req.description()));
         zone.setMinConsumption(req.minConsumption());
         zone.setRequiresApproval(req.requiresApproval());
@@ -235,13 +298,26 @@ public class ReservationConfigController {
                 z.getTablePrice(), z.getPaymentKind());
     }
 
-    private DateBlockView toBlockView(ReservationDateBlock b) {
+    private DateBlockView toBlockView(ReservationDateBlock b, long affectedReservations) {
         return new DateBlockView(
                 b.getId(),
                 b.getBlockDate(),
                 b.getZone() != null ? b.getZone().getId() : null,
                 b.getZone() != null ? b.getZone().getName() : "Todo el local",
                 b.getReason(),
-                b.isActive());
+                b.isActive(),
+                affectedReservations);
+    }
+
+    private long countAffectedReservations(LocalDate blockDate, ReservationZone zone) {
+        LocalDateTime from = blockDate.atStartOfDay();
+        LocalDateTime to = blockDate.plusDays(1).atStartOfDay().minusNanos(1);
+        return zone == null
+                ? reservationRepo.countActiveForDate(from, to)
+                : reservationRepo.countActiveForDateAndZone(from, to, zone.getName());
+    }
+
+    private String operatorName(Authentication auth) {
+        return auth != null ? auth.getName() : "system";
     }
 }

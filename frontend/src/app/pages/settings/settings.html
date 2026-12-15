@@ -240,7 +240,7 @@
           <input type="number" appEditableNumber min="1" max="100" [ngModel]="p.maxPartySize" (ngModelChange)="patchPolicy({ maxPartySize: $event })" />
         </label>
         <label>
-          <span>Tolerancia en puerta (min)</span>
+          <span>Tolerancia tras hora de reserva (min)</span>
           <input type="number" appEditableNumber min="5" max="180" [ngModel]="p.defaultGraceMinutes" (ngModelChange)="patchPolicy({ defaultGraceMinutes: $event })" />
         </label>
 
@@ -279,7 +279,7 @@
             <label>Corte diario (vacío sin corte)<input type="time" [ngModel]="p.bookingCutoffTime" (ngModelChange)="patchPolicy({ bookingCutoffTime: $event })" /></label>
             <label>Minutos para subir la captura<input type="number" min="1" max="120" [ngModel]="p.paymentHoldMinutes" (ngModelChange)="patchPolicy({ paymentHoldMinutes: $event })" /></label>
             <label>Horas para reembolso (0 desactiva)<input type="number" min="0" max="8760" [ngModel]="p.refundDeadlineHours" (ngModelChange)="patchPolicy({ refundDeadlineHours: $event })" /></label>
-            <label>Minutos de acceso antes de abrir<input type="number" min="0" max="180" [ngModel]="p.doorToleranceMinutes" (ngModelChange)="patchPolicy({ doorToleranceMinutes: $event })" /></label>
+            <label>Apertura anticipada de puerta (min)<input type="number" min="0" max="180" [ngModel]="p.doorToleranceMinutes" (ngModelChange)="patchPolicy({ doorToleranceMinutes: $event })" /></label>
           </div>
           <strong>Transferencia bancaria opcional</strong>
           <small>Los datos serán visibles para los clientes. Para Yape y Plin activa «Cobrar reservas» en cada canal.</small>
@@ -395,7 +395,12 @@
         <ul style="margin-top:14px;display:grid;gap:8px;list-style:none;padding:0;">
           @for (b of dateBlocks(); track b.id) {
             <li style="display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between;align-items:center;padding:8px 12px;border:1px solid var(--color-borde,#e4e0d8);border-radius:8px;">
-              <span style="min-width:0;flex:1 1 12rem;"><strong>{{ b.blockDate }}</strong> · {{ b.zoneName }} — {{ b.reason }}</span>
+              <span style="min-width:0;flex:1 1 12rem;">
+                <strong>{{ b.blockDate }}</strong> · {{ b.zoneName }} — {{ b.reason }}
+                @if (b.affectedReservations && b.affectedReservations > 0) {
+                  <span class="badge badge-cuenta" style="margin-left:6px;">{{ b.affectedReservations }} reserva(s) activa(s)</span>
+                }
+              </span>
               <button type="button" class="btn-peligro btn-xs" [disabled]="saving()" (click)="removeDateBlock(b.id)">Quitar</button>
             </li>
           }

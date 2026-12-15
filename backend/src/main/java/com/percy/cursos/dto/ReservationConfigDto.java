@@ -89,5 +89,6 @@ public final class ReservationConfigDto {
             Integer zoneId,
             String zoneName,
             String reason,
-            boolean active) {}
+            boolean active,
+            long affectedReservations) {}
 }

@@ -81,4 +81,26 @@ public interface ReservationRepository extends JpaRepository<Reservation, Intege
             + "OR LOWER(g.documentNumber) LIKE LOWER(CONCAT('%', :q, '%')) ESCAPE '\\' "
             + "ORDER BY r.reservationDateTime ASC")
     List<Reservation> searchDoorReservations(@Param("q") String query);
+
+    @Modifying
+    @Query("UPDATE Reservation r SET r.zonePreference = :newName WHERE LOWER(r.zonePreference) = LOWER(:oldName)")
+    int renameZonePreference(@Param("oldName") String oldName, @Param("newName") String newName);
+
+    @Query("SELECT COUNT(r) FROM Reservation r WHERE LOWER(r.zonePreference) = LOWER(:zoneName) "
+            + "AND r.status IN ('PENDING_PAYMENT', 'PENDING_APPROVAL', 'CONFIRMED', 'PARTIAL_CHECKIN')")
+    long countActiveByZoneName(@Param("zoneName") String zoneName);
+
+    @Query("SELECT COUNT(r) FROM Reservation r WHERE r.reservationDateTime >= :from AND r.reservationDateTime <= :to "
+            + "AND r.status IN ('PENDING_PAYMENT', 'PENDING_APPROVAL', 'CONFIRMED', 'PARTIAL_CHECKIN')")
+    long countActiveForDate(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to);
+
+    @Query("SELECT COUNT(r) FROM Reservation r WHERE r.reservationDateTime >= :from AND r.reservationDateTime <= :to "
+            + "AND r.status IN ('PENDING_PAYMENT', 'PENDING_APPROVAL', 'CONFIRMED', 'PARTIAL_CHECKIN') "
+            + "AND LOWER(r.zonePreference) = LOWER(:zoneName)")
+    long countActiveForDateAndZone(
+            @Param("from") LocalDateTime from,
+            @Param("to") LocalDateTime to,
+            @Param("zoneName") String zoneName);
 }

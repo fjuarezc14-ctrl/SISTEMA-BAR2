@@ -24,4 +24,9 @@ public interface MesaRepository extends JpaRepository<Mesa, Integer> {
     boolean existsByNumeroMesa(String numeroMesa);
     List<Mesa> findByEstado(String estado);
     List<Mesa> findAllByOrderByNumeroMesaAsc();
+    long countByZoneNameIgnoreCase(String zoneName);
+
+    @Modifying
+    @Query("UPDATE Mesa m SET m.zoneName = :newName WHERE LOWER(m.zoneName) = LOWER(:oldName)")
+    int renameZone(@Param("oldName") String oldName, @Param("newName") String newName);
 }

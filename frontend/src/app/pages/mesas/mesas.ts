@@ -17,6 +17,7 @@ import { MesaService } from '../../services/mesa.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { PedidoService } from '../../services/pedido.service';
 import { QrOperationsService } from '../../services/qr-operations.service';
+import { ReservationDoorService } from '../../services/reservation-door.service';
 import { VentaService } from '../../services/venta.service';
 
 const INTERVALO_VIVO_MS = 8000;
@@ -32,6 +33,7 @@ export class Mesas implements OnInit, OnDestroy {
   private mesaService = inject(MesaService);
   private pedidoService = inject(PedidoService);
   private qrOps = inject(QrOperationsService);
+  private reservationDoorService = inject(ReservationDoorService);
   private ventaService = inject(VentaService);
   private notif = inject(NotificacionService);
   private router = inject(Router);
@@ -60,6 +62,7 @@ export class Mesas implements OnInit, OnDestroy {
   nuevaCapacidad = signal<number>(4);
   nuevaCapacidadMaxima = signal<number>(6);
   nuevaZona = signal<string>('Salón Principal');
+  zonasConfiguradas = signal<string[]>([]);
   nuevoReservable = signal<boolean>(true);
   guardando = signal<boolean>(false);
 
@@ -156,6 +159,11 @@ export class Mesas implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.cargarMesas();
+    if (this.auth.esAdmin()) {
+      this.reservationDoorService.listReservationZones()
+        .pipe(catchError(() => of([])))
+        .subscribe((zones) => this.zonasConfiguradas.set(zones.map((z) => z.name)));
+    }
     // Salón en vivo: se sincroniza solo con la pestaña visible y sin superponer peticiones
     this.intervaloVivo = setInterval(() => {
       if (!document.hidden && !this.cargando()) this.cargarMesas(true);

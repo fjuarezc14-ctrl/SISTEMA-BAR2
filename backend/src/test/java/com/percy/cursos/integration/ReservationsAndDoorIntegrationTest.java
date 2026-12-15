@@ -1025,6 +1025,173 @@ class ReservationsAndDoorIntegrationTest {
         pool.shutdown();
     }
 
+    @Test
+    @DisplayName("9. Remediación Reservas y Zonas: renombre propagado, borrado seguro, horario, zona inactiva y bloqueos")
+    void reservationZonesAndConfigRemediation() throws Exception {
+        String suffix = UUID.randomUUID().toString().substring(0, 5);
+        String zoneOld = "ZonaAudit-" + suffix;
+        String zoneNew = "ZonaRenombrada-" + suffix;
+
+        // 1. Crear zona de pago y asignarle una mesa
+        String createZoneJson = """
+                {
+                  "name": "%s",
+                  "icon": "✨",
+                  "description": "Zona auditada",
+                  "minConsumption": 200,
+                  "requiresApproval": true,
+                  "active": true,
+                  "displayOrder": 50,
+                  "paymentMode": "DEPOSIT",
+                  "depositType": "FIXED",
+                  "depositValue": 100,
+                  "tablePrice": 200,
+                  "paymentKind": "CONSUMABLE"
+                }
+                """.formatted(zoneOld);
+        String createdZoneBody = mvc.perform(post("/api/v1/admin/reservation-config/zones")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createZoneJson))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        int zoneId = mapper.readTree(createdZoneBody).get("id").asInt();
+
+        Mesa mesa = new Mesa("AUD-M-" + suffix, 4, "LIBRE");
+        mesa.setZoneName(zoneOld);
+        mesa = mesaRepository.save(mesa);
+
+        // 2. Renombrar la zona y verificar propagación a Mesa (A1)
+        String renameZoneJson = createZoneJson.replace(zoneOld, zoneNew);
+        mvc.perform(put("/api/v1/admin/reservation-config/zones/" + zoneId)
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(renameZoneJson))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.name").value(zoneNew));
+
+        Mesa updatedMesa = mesaRepository.findById(mesa.getId()).orElseThrow();
+        org.junit.jupiter.api.Assertions.assertEquals(zoneNew, updatedMesa.getZoneName());
+
+        // 3. Intentar eliminar zona con mesa asociada -> 409 Conflict (A2)
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/api/v1/admin/reservation-config/zones/" + zoneId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isConflict());
+
+        // Crear y eliminar zona sin dependencias -> 204 No Content (A2)
+        String emptyZoneBody = mvc.perform(post("/api/v1/admin/reservation-config/zones")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(createZoneJson.replace(zoneOld, "ZonaVacia-" + suffix)))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        int emptyZoneId = mapper.readTree(emptyZoneBody).get("id").asInt();
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .delete("/api/v1/admin/reservation-config/zones/" + emptyZoneId)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isNoContent());
+
+        // 4. Desactivar zona y rechazar reserva pública sin mesa para esa zona (M4)
+        String inactiveZoneJson = """
+                {
+                  "name": "%s",
+                  "icon": "✨",
+                  "description": "Inactiva",
+                  "minConsumption": 0,
+                  "requiresApproval": true,
+                  "active": false,
+                  "displayOrder": 51,
+                  "paymentMode": "NONE"
+                }
+                """.formatted("ZonaInactiva-" + suffix);
+        mvc.perform(post("/api/v1/admin/reservation-config/zones")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(inactiveZoneJson))
+                .andExpect(status().isCreated());
+
+        LocalDate futureDate = LocalDate.now().plusDays(10);
+        String inactiveResBody = """
+                {
+                  "contactName": "Cliente Inactiva",
+                  "contactPhone": "9%s",
+                  "reservationDateTime": "%sT21:30:00",
+                  "partySize": 4,
+                  "zonePreference": "ZonaInactiva-%s",
+                  "guests": [{"guestName": "Cliente Inactiva", "isHost": true}]
+                }
+                """.formatted(String.format("%08d", Math.abs(UUID.randomUUID().hashCode()) % 100000000), futureDate, suffix);
+        mvc.perform(post("/api/v1/public/reservations")
+                        .with(r -> { r.setRemoteAddr("10.0.0.91"); return r; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(inactiveResBody))
+                .andExpect(status().isConflict());
+
+        // 5. Validar horario en reserva gratuita (M1) y conteo/duplicado/pasado en bloqueos (M2)
+        ReservationPolicy policy = policyRepository.findById(ReservationPolicy.SINGLETON_ID).orElseThrow();
+        policy.setOpeningTime("21:30");
+        policy.setArrivalCutoffTime("23:00");
+        policyRepository.save(policy);
+
+        String offHoursBody = """
+                {
+                  "contactName": "Cliente Madrugador",
+                  "contactPhone": "9%s",
+                  "reservationDateTime": "%sT10:00:00",
+                  "partySize": 2,
+                  "zonePreference": "Salón Principal",
+                  "guests": [{"guestName": "Cliente Madrugador", "isHost": true}]
+                }
+                """.formatted(String.format("%08d", Math.abs(UUID.randomUUID().hashCode()) % 100000000), futureDate);
+        mvc.perform(post("/api/v1/public/reservations")
+                        .with(r -> { r.setRemoteAddr("10.0.0.92"); return r; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(offHoursBody))
+                .andExpect(status().isBadRequest());
+
+        // Crear una reserva válida en futureDate para probar affectedReservations en el bloqueo
+        Mesa freeMesa = mesaRepository.save(new Mesa("BLK-M-" + suffix, 4, "LIBRE"));
+        String validResBody = """
+                {
+                  "contactName": "Cliente Afectado",
+                  "contactPhone": "9%s",
+                  "reservationDateTime": "%sT21:30:00",
+                  "partySize": 2,
+                  "mesaId": %d,
+                  "zonePreference": "Salón Principal",
+                  "guests": [{"guestName": "Cliente Afectado", "isHost": true}]
+                }
+                """.formatted(String.format("%08d", Math.abs(UUID.randomUUID().hashCode()) % 100000000), futureDate, freeMesa.getId());
+        mvc.perform(post("/api/v1/public/reservations")
+                        .with(r -> { r.setRemoteAddr("10.0.0.93"); return r; })
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validResBody))
+                .andExpect(status().isCreated());
+
+        // Bloquear fecha pasada -> 400 Bad Request
+        mvc.perform(post("/api/v1/admin/reservation-config/blocks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"blockDate\":\"" + LocalDate.now().minusDays(1) + "\",\"reason\":\"Pasada\"}"))
+                .andExpect(status().isBadRequest());
+
+        // Bloquear futureDate -> 201 Created con affectedReservations >= 1
+        mvc.perform(post("/api/v1/admin/reservation-config/blocks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"blockDate\":\"" + futureDate + "\",\"reason\":\"Evento privado\"}"))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.affectedReservations").value(org.hamcrest.Matchers.greaterThanOrEqualTo(1)));
+
+        // Repetir mismo bloqueo -> 409 Conflict
+        mvc.perform(post("/api/v1/admin/reservation-config/blocks")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"blockDate\":\"" + futureDate + "\",\"reason\":\"Duplicado\"}"))
+                .andExpect(status().isConflict());
+    }
+
     private String buildGuestsJson(int count) {
         StringBuilder sb = new StringBuilder("[");
         for (int i = 0; i < count; i++) {

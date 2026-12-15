@@ -12,4 +12,10 @@ public interface ReservationDateBlockRepository extends JpaRepository<Reservatio
     List<ReservationDateBlock> findByBlockDateAndActiveTrue(LocalDate blockDate);
 
     List<ReservationDateBlock> findByActiveTrueOrderByBlockDateAsc();
+
+    boolean existsByZoneId(Integer zoneId);
+
+    boolean existsByBlockDateAndZoneIsNullAndActiveTrue(LocalDate blockDate);
+
+    boolean existsByBlockDateAndZoneIdAndActiveTrue(LocalDate blockDate, Integer zoneId);
 }
