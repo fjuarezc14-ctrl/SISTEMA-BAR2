@@ -137,3 +137,80 @@
 <main [class.main-pantalla-completa]="esLogin()" [class.con-sidebar]="!esLogin()">
   <router-outlet />
 </main>
+
+@if (!esLogin() && auth.logueado()) {
+  <!-- Barra inferior fija en teléfono: 4 accesos prioritarios por rol + menú completo -->
+  <nav class="bottom-nav-movil" aria-label="Navegación rápida móvil">
+    @if (auth.esAdmin()) {
+      <a routerLink="/dashboard" routerLinkActive="activo">
+        <span class="bottom-nav-icono" aria-hidden="true">📊</span>
+        <span class="bottom-nav-texto">Panel</span>
+      </a>
+      <a routerLink="/mesas" routerLinkActive="activo">
+        <span class="bottom-nav-icono" aria-hidden="true">🪑</span>
+        <span class="bottom-nav-texto">Mesas</span>
+      </a>
+      <a routerLink="/caja" routerLinkActive="activo">
+        <span class="bottom-nav-icono" aria-hidden="true">💵</span>
+        <span class="bottom-nav-texto">Caja</span>
+      </a>
+      <a routerLink="/puerta" routerLinkActive="activo">
+        <span class="bottom-nav-icono" aria-hidden="true">🎟️</span>
+        <span class="bottom-nav-texto">Puerta</span>
+      </a>
+    } @else {
+      @if (auth.esMesero()) {
+        <a routerLink="/servicio" routerLinkActive="activo">
+          <span class="bottom-nav-icono" aria-hidden="true">▦</span>
+          <span class="bottom-nav-texto">Tablero</span>
+        </a>
+        <a routerLink="/mesas" routerLinkActive="activo">
+          <span class="bottom-nav-icono" aria-hidden="true">🪑</span>
+          <span class="bottom-nav-texto">Mesas</span>
+        </a>
+        <a routerLink="/caja/pedidos" routerLinkActive="activo">
+          <span class="bottom-nav-icono" aria-hidden="true">📝</span>
+          <span class="bottom-nav-texto">Comanda</span>
+        </a>
+        <a routerLink="/caja/mi-turno" routerLinkActive="activo">
+          <span class="bottom-nav-icono" aria-hidden="true">⏱️</span>
+          <span class="bottom-nav-texto">Turno</span>
+        </a>
+      } @else if (auth.esCajero()) {
+        <a routerLink="/caja" routerLinkActive="activo">
+          <span class="bottom-nav-icono" aria-hidden="true">💵</span>
+          <span class="bottom-nav-texto">Caja</span>
+        </a>
+        <a routerLink="/mesas" routerLinkActive="activo">
+          <span class="bottom-nav-icono" aria-hidden="true">🪑</span>
+          <span class="bottom-nav-texto">Mesas</span>
+        </a>
+        <a routerLink="/puerta" routerLinkActive="activo">
+          <span class="bottom-nav-icono" aria-hidden="true">🎟️</span>
+          <span class="bottom-nav-texto">Puerta</span>
+        </a>
+        <a routerLink="/caja/turnos" routerLinkActive="activo">
+          <span class="bottom-nav-icono" aria-hidden="true">🧾</span>
+          <span class="bottom-nav-texto">Turnos</span>
+        </a>
+      } @else {
+        @if (auth.esBartender()) {
+          <a routerLink="/barra" routerLinkActive="activo">
+            <span class="bottom-nav-icono" aria-hidden="true">🍸</span>
+            <span class="bottom-nav-texto">Barra</span>
+          </a>
+        }
+        @if (auth.esHost()) {
+          <a routerLink="/puerta" routerLinkActive="activo">
+            <span class="bottom-nav-icono" aria-hidden="true">🎟️</span>
+            <span class="bottom-nav-texto">Puerta</span>
+          </a>
+        }
+      }
+    }
+    <button type="button" (click)="menuAbierto.set(true)" [attr.aria-expanded]="menuAbierto()" aria-controls="menu-principal">
+      <span class="bottom-nav-icono" aria-hidden="true">☰</span>
+      <span class="bottom-nav-texto">Menú</span>
+    </button>
+  </nav>
+}

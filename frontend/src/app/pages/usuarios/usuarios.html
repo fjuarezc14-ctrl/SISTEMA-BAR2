@@ -32,7 +32,7 @@
   @if (pestana() === 'personal') {
     <div class="seccion-personal">
       <div class="tabla-scroll" tabindex="0" role="region" aria-label="Personal">
-      <table class="tabla-usuarios tabla-ancha">
+      <table class="tabla-usuarios tabla-ancha tabla-responsiva">
         <thead>
           <tr>
             <th>Nombre Completo</th>
@@ -47,9 +47,9 @@
         <tbody>
           @for (u of usuarios(); track u.id) {
             <tr>
-              <td><strong>{{ u.nombreCompleto }}</strong></td>
-              <td><code>{{ u.username }}</code></td>
-              <td>
+              <td data-label="Nombre"><strong>{{ u.nombreCompleto }}</strong></td>
+              <td data-label="Usuario"><code>{{ u.username }}</code></td>
+              <td data-label="Rol">
                 <span class="badge" [ngClass]="{
                   'badge-admin': u.rol === 'ROLE_ADMIN',
                   'badge-bartender': u.rol === 'ROLE_BARTENDER',
@@ -60,18 +60,18 @@
                   {{ roleLabel(u.rol) }}
                 </span>
               </td>
-              <td>
+              <td data-label="PIN">
                 <span class="pin-codigo">{{ u.tienePin === false ? 'Sin PIN' : '••••' }}</span>
               </td>
-              <td>
+              <td data-label="Estado">
                 @if (u.activo) {
                   <span class="badge badge-libre">ACTIVO</span>
                 } @else {
                   <span class="badge badge-ocupada">BLOQUEADO</span>
                 }
               </td>
-              <td>{{ u.fechaCreacion | date:'shortDate' }}</td>
-              <td>
+              <td data-label="Alta">{{ u.fechaCreacion | date:'shortDate' }}</td>
+              <td class="celda-acciones">
                 <div class="acciones-fila">
                   <button type="button" class="btn btn-secundario btn-xs" (click)="abrirModalEditar(u)">
                     Editar / PIN
@@ -110,7 +110,7 @@
       </div>
 
       <div class="tabla-scroll" tabindex="0" role="region" aria-label="Auditoría de accesos">
-      <table class="tabla-usuarios tabla-ancha">
+      <table class="tabla-usuarios tabla-ancha tabla-responsiva">
         <thead>
           <tr>
             <th>Fecha / Hora</th>
@@ -124,20 +124,20 @@
         <tbody>
           @for (a of accesosFiltrados(); track a.id) {
             <tr [class.fila-fallo]="!a.exitoso">
-              <td>{{ a.fechaHora | date:'medium' }}</td>
-              <td><strong>{{ a.usuario?.username || 'Desconocido' }}</strong></td>
-              <td><code>{{ a.ipTerminal }}</code></td>
-              <td>
+              <td data-label="Fecha">{{ a.fechaHora | date:'medium' }}</td>
+              <td data-label="Usuario"><strong>{{ a.usuario?.username || 'Desconocido' }}</strong></td>
+              <td data-label="IP"><code>{{ a.ipTerminal }}</code></td>
+              <td data-label="Método">
                 <span class="badge badge-secundario">{{ a.metodoIngreso }}</span>
               </td>
-              <td>
+              <td data-label="Resultado">
                 @if (a.exitoso) {
                   <span class="badge badge-libre">ÉXITO</span>
                 } @else {
                   <span class="badge badge-ocupada">DENEGADO</span>
                 }
               </td>
-              <td>{{ a.exitoso ? 'Autenticación Concedida' : 'Credenciales Incorrectas' }}</td>
+              <td data-label="Detalle">{{ a.exitoso ? 'Autenticación Concedida' : 'Credenciales Incorrectas' }}</td>
             </tr>
           }
         </tbody>
@@ -154,7 +154,7 @@
       </p>
 
       <div class="tabla-scroll" tabindex="0" role="region" aria-label="Autorizaciones por PIN">
-      <table class="tabla-usuarios tabla-ancha">
+      <table class="tabla-usuarios tabla-ancha tabla-responsiva">
         <thead>
           <tr>
             <th>Fecha / Hora</th>
@@ -170,14 +170,14 @@
         <tbody>
           @for (an of anulaciones(); track an.id) {
             <tr>
-              <td>{{ an.fechaHora | date:'medium' }}</td>
-              <td><span class="badge badge-secundario">{{ an.tipo }}</span></td>
-              <td>#{{ an.pedidoId }}</td>
-              <td>{{ an.tipo === 'ITEM' ? (an.cantidad + 'x ' + (an.producto?.nombre ?? '')) : an.tipo === 'VENTA' ? 'Comprobante ' + (an.comprobante ?? '') : 'Comanda completa' }}</td>
-              <td>S/ {{ an.montoAnulado.toFixed(2) }}</td>
-              <td>{{ an.motivo }}</td>
-              <td>{{ an.solicitadoPor?.username }}</td>
-              <td><strong>{{ an.autorizadoPor?.username }}</strong></td>
+              <td data-label="Fecha">{{ an.fechaHora | date:'medium' }}</td>
+              <td data-label="Tipo"><span class="badge badge-secundario">{{ an.tipo }}</span></td>
+              <td data-label="Comanda">#{{ an.pedidoId }}</td>
+              <td data-label="Detalle">{{ an.tipo === 'ITEM' ? (an.cantidad + 'x ' + (an.producto?.nombre ?? '')) : an.tipo === 'VENTA' ? 'Comprobante ' + (an.comprobante ?? '') : 'Comanda completa' }}</td>
+              <td data-label="Monto">S/ {{ an.montoAnulado.toFixed(2) }}</td>
+              <td data-label="Motivo">{{ an.motivo }}</td>
+              <td data-label="Solicitó">{{ an.solicitadoPor?.username }}</td>
+              <td data-label="Autorizó"><strong>{{ an.autorizadoPor?.username }}</strong></td>
             </tr>
           } @empty {
             <tr><td colspan="8">No hay anulaciones registradas.</td></tr>

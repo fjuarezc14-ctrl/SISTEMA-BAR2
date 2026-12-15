@@ -116,5 +116,16 @@
     border-radius: var(--radio-lg) var(--radio-lg) 0 0;
     animation-name: slideUp;
   }
+  .panel-lateral::before {
+    content: '';
+    display: block;
+    width: 2.5rem;
+    height: 4px;
+    border-radius: 999px;
+    background: var(--color-borde);
+    margin: 0.55rem auto 0;
+    flex: none;
+  }
   .panel-cabecera, .panel-cuerpo, .panel-pie { padding-inline: var(--card-padding); }
+  .panel-pie > * { flex: 1 1 auto; }
 }

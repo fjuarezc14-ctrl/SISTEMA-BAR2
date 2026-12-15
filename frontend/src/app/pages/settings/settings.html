@@ -40,7 +40,7 @@
       </div>
 
       <div class="tabla-scroll" tabindex="0" role="region" aria-label="Cajas registradoras">
-        <table class="tabla-settings tabla-ancha">
+        <table class="tabla-settings tabla-ancha tabla-responsiva">
           <thead>
             <tr>
               <th>Código</th>
@@ -55,21 +55,21 @@
           <tbody>
             @for (r of registers(); track r.id) {
               <tr [class.fila-inactiva]="!r.active">
-                <td><span class="codigo">{{ r.code }}</span></td>
-                <td>{{ r.name }}</td>
-                <td>{{ r.location || '—' }}</td>
-                <td>{{ r.virtualChannel ? '📲 Virtual' : '🗄️ Física' }}</td>
-                <td>
+                <td data-label="Código"><span class="codigo">{{ r.code }}</span></td>
+                <td data-label="Nombre">{{ r.name }}</td>
+                <td data-label="Ubicación">{{ r.location || '—' }}</td>
+                <td data-label="Tipo">{{ r.virtualChannel ? '📲 Virtual' : '🗄️ Física' }}</td>
+                <td data-label="Estado">
                   <span class="badge" [class.badge-libre]="r.active" [class.badge-ocupada]="!r.active">{{ r.active ? 'Activa' : 'Inactiva' }}</span>
                 </td>
-                <td>
+                <td data-label="Operación">
                   @if (r.occupied) {
                     <span class="operando">● {{ r.currentCashierName }} desde {{ r.currentShiftOpenedAt | date:'HH:mm' }}</span>
                   } @else {
                     <span class="texto-atenuado">Libre</span>
                   }
                 </td>
-                <td>
+                <td class="celda-acciones">
                   <div class="acciones-fila">
                     <button type="button" class="btn-secundario btn-xs" (click)="editRegister(r)">Editar</button>
                     <button type="button" class="btn-xs" [class.btn-aviso]="r.active" [class.btn-exito]="!r.active"
@@ -337,7 +337,7 @@
         <button type="button" class="btn btn-sm" (click)="openNewZone()">+ Nueva zona</button>
       </div>
       <div class="tabla-scroll" style="margin-top:12px;">
-        <table class="tabla-settings tabla-ancha">
+        <table class="tabla-settings tabla-ancha tabla-responsiva">
           <thead>
             <tr>
               <th>Zona</th>
@@ -350,11 +350,11 @@
           <tbody>
             @for (z of reservationZones(); track z.id) {
               <tr>
-                <td>{{ z.icon }} <strong>{{ z.name }}</strong><br><small class="texto-atenuado">{{ z.description }}</small></td>
-                <td>{{ z.minConsumption > 0 ? 'S/ ' + z.minConsumption.toFixed(2) : 'Sin mínimo' }}</td>
-                <td>{{ z.paymentMode && z.paymentMode !== 'NONE' ? 'Pago S/ ' + checkoutPrice(z).toFixed(2) : z.requiresApproval ? 'Requiere aprobación' : 'Automática' }}</td>
-                <td><span class="badge" [class.badge-libre]="z.active" [class.badge-ocupada]="!z.active">{{ z.active ? 'Activa' : 'Inactiva' }}</span></td>
-                <td><button type="button" class="btn-secundario btn-xs" (click)="openEditZone(z)">Editar</button></td>
+                <td data-label="Zona">{{ z.icon }} <strong>{{ z.name }}</strong><br><small class="texto-atenuado">{{ z.description }}</small></td>
+                <td data-label="Mínimo">{{ z.minConsumption > 0 ? 'S/ ' + z.minConsumption.toFixed(2) : 'Sin mínimo' }}</td>
+                <td data-label="Aprobación">{{ z.paymentMode && z.paymentMode !== 'NONE' ? 'Pago S/ ' + checkoutPrice(z).toFixed(2) : z.requiresApproval ? 'Requiere aprobación' : 'Automática' }}</td>
+                <td data-label="Estado"><span class="badge" [class.badge-libre]="z.active" [class.badge-ocupada]="!z.active">{{ z.active ? 'Activa' : 'Inactiva' }}</span></td>
+                <td class="celda-acciones"><button type="button" class="btn-secundario btn-xs" (click)="openEditZone(z)">Editar</button></td>
               </tr>
             }
           </tbody>

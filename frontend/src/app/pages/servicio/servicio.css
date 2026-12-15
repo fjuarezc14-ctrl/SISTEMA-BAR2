@@ -402,9 +402,19 @@
 @media (max-width: 639.98px) {
   .mobile-stage-tabs {
     display: flex;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    gap: 0.4rem;
+    padding-bottom: 0.25rem;
   }
-  .mobile-stage-tabs button { flex: 1 1 auto; padding-inline: 0.5rem; }
+  .mobile-stage-tabs::-webkit-scrollbar { display: none; }
+  .mobile-stage-tabs button {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding-inline: 0.85rem;
+  }
   .kanban-grid {
     grid-template-columns: 1fr;
   }

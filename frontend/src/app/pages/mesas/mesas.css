@@ -533,6 +533,19 @@
   .cuadricula-mesas { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
 }
 
+@media (max-width: 639.98px) {
+  .metricas-barra { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.65rem; }
+  .cuadricula-mesas { grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.25rem), 1fr)); gap: 0.75rem; }
+  .filtros-barra {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .filtros-barra::-webkit-scrollbar { display: none; }
+  .filtros-barra > * { flex: 0 0 auto; white-space: nowrap; }
+}
+
 .qr-modal-img {
   width: min(240px, 100%);
   height: auto;

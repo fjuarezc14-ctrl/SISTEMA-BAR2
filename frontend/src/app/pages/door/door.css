@@ -379,8 +379,8 @@
 @media (max-width: 639.98px) {
   .aforo-card { width: 100%; }
   .scan-row input, .search-row input { flex-basis: 100%; }
-  .door-tabs { width: 100%; }
-  .door-tabs > button { flex: 1 1 auto; justify-content: center; }
+  .scan-row > button, .search-row > button { flex: 1 1 auto; justify-content: center; }
+  .res-head-actions { width: 100%; justify-content: flex-start; }
 }
 @media (max-width: 319.98px) {
   .door-tabs > button, .scan-row > button { flex: 1 1 100%; }

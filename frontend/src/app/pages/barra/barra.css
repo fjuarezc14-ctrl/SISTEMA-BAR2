@@ -387,6 +387,18 @@
   .cuadricula-kds { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
 }
 
+@media (max-width: 639.98px) {
+  .selector-estacion, .filtros-kds {
+    width: 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .selector-estacion::-webkit-scrollbar, .filtros-kds::-webkit-scrollbar { display: none; }
+  .selector-estacion > *, .filtros-kds > * { flex: 0 0 auto; white-space: nowrap; }
+  .kds-acciones > *, .ticket-pie > * { flex: 1 1 auto; }
+}
+
 .ticket-estado-badge {
   display: flex;
   flex-wrap: wrap;

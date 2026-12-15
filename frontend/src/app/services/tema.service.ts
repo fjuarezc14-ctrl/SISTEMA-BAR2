@@ -3,7 +3,7 @@ import { effect, Injectable, signal } from '@angular/core';
 export type Tema = 'claro' | 'oscuro';
 
 const CLAVE = 'tema';
-const COLOR_BARRA: Record<Tema, string> = { claro: '#E0482D', oscuro: '#121110' };
+const COLOR_BARRA: Record<Tema, string> = { claro: '#FAF8F5', oscuro: '#121110' };
 
 /**
  * Modo claro / oscuro de TAITA DISCO.

@@ -505,11 +505,18 @@
 
 @media (max-width: 639.98px) {
   .caja-estado-acciones, .selector-modo-pos, .radio-grupo { max-width: 100%; flex-wrap: wrap; }
-  .cliente-fila, .radio-grupo, .metodos-grid { grid-template-columns: minmax(0, 1fr); }
+  .cliente-fila, .radio-grupo { grid-template-columns: minmax(0, 1fr); }
+  .metodos-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .balance-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.7rem; }
+  .tarjeta-balance { padding: 0.9rem 1rem; }
+  .balance-monto { font-size: 1.35rem; }
 }
 @media (max-width: 479.98px) {
-  .panel-precuenta, .panel-pasarela { padding: 1rem; gap: 1rem; }
+  .panel-precuenta, .panel-pasarela { padding: var(--card-padding); gap: 1rem; }
   .item-mostrador-controles { margin-left: auto; }
+}
+@media (max-width: 359.98px) {
+  .metodos-grid, .balance-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 319.98px) {
   .denominaciones-grid { grid-template-columns: minmax(0, 1fr); }
