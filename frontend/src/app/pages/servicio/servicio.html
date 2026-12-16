@@ -29,18 +29,6 @@
       <a class="btn-enlace" routerLink="/caja/pedidos">
         + Pedido
       </a>
-      <button
-        type="button"
-        class="btn-sonido"
-        [class.activo]="sonidoActivo()"
-        (click)="alternarSonido()"
-        [attr.aria-pressed]="sonidoActivo()"
-        [title]="sonidoActivo() ? 'Silenciar avisos sonoros' : 'Activar avisos sonoros'">
-        {{ sonidoActivo() ? '🔔' : '🔕' }}
-      </button>
-      <button type="button" class="btn-refrescar" (click)="cargarTablero()" [disabled]="cargando()">
-        🔄 Actualizar
-      </button>
     </div>
   </header>
 
@@ -51,8 +39,10 @@
     <button type="button" [class.activo]="etapaMovil() === 'barra'" (click)="etapaMovil.set('barra')">
       Barra ({{ totalEnBarra() }})
     </button>
-    <button type="button" [class.activo]="etapaMovil() === 'listos'" (click)="etapaMovil.set('listos')">
-      Listos ({{ totalListos() }})
+    <button type="button" [class.activo]="etapaMovil() === 'listos'" (click)="etapaMovil.set('listos')"
+      [style.border-color]="totalListos() > 0 ? 'var(--color-exito, #10b981)' : null"
+      [style.color]="totalListos() > 0 && etapaMovil() !== 'listos' ? 'var(--color-exito, #10b981)' : null">
+      {{ totalListos() > 0 ? '🟢 ' : '' }}Listos ({{ totalListos() }})
     </button>
     <button type="button" [class.activo]="etapaMovil() === 'entregar'" (click)="etapaMovil.set('entregar')">
       Entregar ({{ totalColumnaEntrega() }})

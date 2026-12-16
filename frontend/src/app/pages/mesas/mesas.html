@@ -16,17 +16,13 @@
       </p>
     </div>
 
-    <div class="salon-acciones">
-      <span class="pulso-en-vivo" title="El salón se sincroniza solo cada 8 segundos">● En Vivo (8s)</span>
-      <button type="button" class="btn-secundario" (click)="cargarMesas()" [disabled]="cargando()">
-        🔄 Refrescar
-      </button>
-      @if (auth.esAdmin()) {
+    @if (auth.esAdmin()) {
+      <div class="salon-acciones">
         <button type="button" class="btn" (click)="abrirModalCrear()">
           + Nueva Mesa
         </button>
-      }
-    </div>
+      </div>
+    }
   </div>
 
   <!-- Filtro por Estado -->

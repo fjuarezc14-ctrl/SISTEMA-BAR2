@@ -263,7 +263,8 @@ export class Comandas implements OnInit {
         const mesa = this.mesaActual();
         const destinoTexto = sinMesa ? `Barra · ${req.referenciaCliente}` : mesa ? mesa.numeroMesa : 'Mesa';
         this.notif.mostrar(`🚀 Comanda #${pedidoCreado.id} enviada a Barra/Cocina con éxito (${destinoTexto}).`);
-        if (sinMesa) this.referenciaCliente.set('');
+        this.seleccionarMesa(null);
+        this.referenciaCliente.set('');
 
         // Refrescar stock de la carta y estado de las mesas
         this.productoService.listarDisponibles().subscribe((p) => this.productos.set(p));
