@@ -241,8 +241,11 @@ export class Barra implements OnInit, OnDestroy {
   }
 
   cargarProductos(): void {
+    const conCocina = !!this.businessProfile.profile().kitchenEnabled;
     this.productoService.listarTodos().subscribe({
-      next: (p) => this.productos.set(p.filter(item => !item.soloInsumo)),
+      next: (p) => this.productos.set(
+        p.filter((item) => !item.soloInsumo && (conCocina || (item.categoria?.estacion ?? 'BARRA').toUpperCase() !== 'COCINA')),
+      ),
       error: (e) => {
         const mensaje = extraerErrorApi(e, 'No se pudo consultar la disponibilidad de la carta.');
         if (mensaje) this.notif.mostrar(mensaje);

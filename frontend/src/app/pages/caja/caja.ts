@@ -17,6 +17,7 @@ import { AperturaCajaRequest, OpeningChecklist, ResumenPendientesCaja, TurnoCaja
 import { CobrarVentaRequest, ItemPagoRequest, TipoComprobante, Venta } from '../../models/venta.model';
 import { AuthService } from '../../services/auth.service';
 import { CajaService } from '../../services/caja.service';
+import { BusinessProfileService } from '../../services/business-profile.service';
 import { CashRegisterService } from '../../services/cash-register.service';
 import { CategoriaService } from '../../services/categoria.service';
 import { MesaService } from '../../services/mesa.service';
@@ -57,6 +58,7 @@ const PATRON_RUC = /^(10|15|17|20)\d{9}$/;
 export class Caja implements OnInit, OnDestroy {
   protected auth = inject(AuthService);
   private cajaService = inject(CajaService);
+  private businessProfile = inject(BusinessProfileService);
   private waiterShiftService = inject(WaiterShiftService);
   private cashRegisterService = inject(CashRegisterService);
   private ventaService = inject(VentaService);
@@ -121,11 +123,14 @@ export class Caja implements OnInit, OnDestroy {
 
   productosMostrador = computed(() => {
     let lista = this.productosDisponibles();
+    if (!this.businessProfile.profile().kitchenEnabled) {
+      lista = lista.filter((p) => (p.categoria?.estacion ?? 'BARRA').toUpperCase() !== 'COCINA');
+    }
     const cat = this.categoriaMostrador();
     const q = this.busquedaMostrador().trim().toLowerCase();
     if (cat) lista = lista.filter((p) => p.categoria?.id === cat);
     if (q) lista = lista.filter((p) => p.nombre.toLowerCase().includes(q));
-    return lista;
+    return [...lista].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
   });
 
   // Total del carrito sumado en centavos (sin errores de coma flotante)
@@ -344,6 +349,7 @@ export class Caja implements OnInit, OnDestroy {
 
   ngOnInit(): void {
     this.verificarTurnoCaja(this.route.snapshot.queryParamMap.get('openShift') === 'true');
+    this.businessProfile.ensureLoaded();
     this.cargarCuentas();
     if (this.route.snapshot.queryParamMap.get('modo') === 'mostrador') {
       this.cambiarModo('MOSTRADOR');

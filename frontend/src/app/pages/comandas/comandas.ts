@@ -13,6 +13,7 @@ import { Producto } from '../../models/producto.model';
 import { AuthService } from '../../services/auth.service';
 import { CategoriaService } from '../../services/categoria.service';
 import { CajaService } from '../../services/caja.service';
+import { BusinessProfileService } from '../../services/business-profile.service';
 import { MesaService } from '../../services/mesa.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { PedidoService } from '../../services/pedido.service';
@@ -36,6 +37,7 @@ export class Comandas implements OnInit {
   private mesaService = inject(MesaService);
   private categoriaService = inject(CategoriaService);
   private cajaService = inject(CajaService);
+  protected businessProfile = inject(BusinessProfileService);
 
   cajaAbierta = signal<boolean>(true);
   private productoService = inject(ProductoService);
@@ -85,6 +87,9 @@ export class Comandas implements OnInit {
   // Cómputo: Productos filtrados por categoría y búsqueda
   productosFiltrados = computed(() => {
     let prods = this.productos();
+    if (!this.businessProfile.profile().kitchenEnabled) {
+      prods = prods.filter((p) => (p.categoria?.estacion ?? 'BARRA').toUpperCase() !== 'COCINA');
+    }
     const catId = this.categoriaSeleccionadaId();
     const q = this.busqueda().trim().toLowerCase();
 
@@ -110,6 +115,7 @@ export class Comandas implements OnInit {
 
   ngOnInit(): void {
     this.cargarCatalogos();
+    this.businessProfile.ensureLoaded();
     this.cajaService.hayTurnoAbierto().subscribe({
       next: (res) => this.cajaAbierta.set(!!res?.anyShiftOpen),
       error: () => {},
@@ -137,7 +143,10 @@ export class Comandas implements OnInit {
         queueMicrotask(() => this.mesaSeleccionadaId.set(pendiente));
       }
     });
-    this.categoriaService.listarActivas().subscribe((c) => this.categorias.set(c));
+    this.categoriaService.listarActivas().subscribe((c) => {
+      const conCocina = !!this.businessProfile.profile().kitchenEnabled;
+      this.categorias.set(conCocina ? c : c.filter((cat) => (cat.estacion ?? 'BARRA').toUpperCase() !== 'COCINA'));
+    });
     this.productoService.listarDisponibles().subscribe({
       next: (p: Producto[]) => {
         this.productos.set(p);
