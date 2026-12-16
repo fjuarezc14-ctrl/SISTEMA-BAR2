@@ -32,15 +32,8 @@
 
   @if (auth.logueado()) {
     <div class="nav-links">
-      @if (auth.tieneModulo('DASHBOARD')) {
-        <a routerLink="/dashboard" routerLinkActive="activo" title="Dashboard">
-          <span class="nav-icon">📊</span><span class="nav-texto">Dashboard</span>
-        </a>
-      }
-      @if (auth.tieneModulo('REPORTES')) {
-        <a routerLink="/reportes" routerLinkActive="activo" title="Reportes">
-          <span class="nav-icon" aria-hidden="true">▤</span><span class="nav-texto">Reportes</span>
-        </a>
+      @if (auth.esAdmin()) {
+        <span style="font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--texto-atenuado);padding:0.25rem 0.65rem 0.1rem;">Operación</span>
       }
       @if (auth.tieneModulo('SERVICIO')) {
         <a routerLink="/servicio" routerLinkActive="activo" title="Tablero">
@@ -67,9 +60,27 @@
           <span class="nav-icon">💵</span><span class="nav-texto">Caja</span>
         </a>
       }
+
+      @if (auth.esAdmin()) {
+        <span style="font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--texto-atenuado);padding:0.6rem 0.65rem 0.1rem;">Puerta y Reservas</span>
+      }
       @if (auth.tieneModulo('PUERTA')) {
         <a routerLink="/puerta" routerLinkActive="activo" title="Puerta y Reservas">
           <span class="nav-icon">🎟️</span><span class="nav-texto">Puerta</span>
+        </a>
+      }
+
+      @if (auth.esAdmin()) {
+        <span style="font-size:0.68rem;font-weight:700;text-transform:uppercase;letter-spacing:0.08em;color:var(--texto-atenuado);padding:0.6rem 0.65rem 0.1rem;">Gestión</span>
+      }
+      @if (auth.tieneModulo('DASHBOARD')) {
+        <a routerLink="/dashboard" routerLinkActive="activo" title="Dashboard">
+          <span class="nav-icon">📊</span><span class="nav-texto">Dashboard</span>
+        </a>
+      }
+      @if (auth.tieneModulo('REPORTES')) {
+        <a routerLink="/reportes" routerLinkActive="activo" title="Reportes">
+          <span class="nav-icon" aria-hidden="true">▤</span><span class="nav-texto">Reportes</span>
         </a>
       }
       @if (auth.tieneModulo('INVENTARIO')) {
