@@ -143,6 +143,17 @@ public class EventAndTicketService {
         return toEventResponse(event);
     }
 
+    public BarEventResponse deleteTier(Integer eventId, Integer tierId) {
+        BarEvent event = lockEvent(eventId);
+        TicketTier tier = findEventTier(event, tierId);
+        if (tier.getSoldCount() != null && tier.getSoldCount() > 0) {
+            throw new ConflictException("No se puede eliminar una tarifa con entradas emitidas; desactívala en su lugar");
+        }
+        event.getTiers().remove(tier);
+        ticketTierRepository.delete(tier);
+        return toEventResponse(event);
+    }
+
     private long committedAttendance(BarEvent event) {
         return event.getCurrentAttendance() + issuedTicketRepository.countByTierEventIdAndStatus(event.getId(), IssuedTicketStatus.VALID);
     }

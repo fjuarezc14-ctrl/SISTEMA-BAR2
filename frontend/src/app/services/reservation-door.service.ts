@@ -131,6 +131,10 @@ export class ReservationDoorService {
     return this.http.patch<BarEventResponse>(`${this.eventsApi}/${eventId}/tiers/${tierId}/status`, null, { params });
   }
 
+  deleteTier(eventId: number, tierId: number): Observable<BarEventResponse> {
+    return this.http.delete<BarEventResponse>(`${this.eventsApi}/${eventId}/tiers/${tierId}`);
+  }
+
   // --- Control de Puerta: Check-in de Reservas y Entradas QR ---
   searchDoorReservations(query?: string, includeInactive = false): Observable<ReservationResponse[]> {
     let params = new HttpParams();

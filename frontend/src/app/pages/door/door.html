@@ -561,6 +561,9 @@
           <div class="event-row-actions">
             <button type="button" class="btn-secundario btn-sm" (click)="editingTier.set(tier)">Editar tarifa</button>
             <button type="button" class="btn-secundario btn-sm" [disabled]="busy()" (click)="toggleTier(event.id, tier)">{{ tier.active ? 'Desactivar' : 'Activar' }}</button>
+            @if (tier.soldCount === 0) {
+              <button type="button" class="btn-peligro btn-sm" [disabled]="busy()" (click)="deleteTier(event.id, tier)">Eliminar</button>
+            }
           </div>
         </div>
       }

@@ -919,6 +919,10 @@ export class Door implements OnInit, OnDestroy {
     this.applyEventChange(this.doorService.updateTierStatus(eventId, tier.id, !tier.active));
   }
 
+  deleteTier(eventId: number, tier: TicketTierView): void {
+    this.applyEventChange(this.doorService.deleteTier(eventId, tier.id));
+  }
+
   private applyEventChange(request: Observable<BarEventResponse>): void {
     if (this.busy()) return;
     this.busy.set(true);
