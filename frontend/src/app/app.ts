@@ -2,6 +2,7 @@ import { Component, computed, effect, HostListener, inject, OnDestroy, OnInit, s
 import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter, map } from 'rxjs';
+import { HttpClient } from '@angular/common/http';
 import { AuthService } from './services/auth.service';
 import { NotificacionService } from './services/notificacion.service';
 import { TemaService } from './services/tema.service';
@@ -17,6 +18,11 @@ export class App implements OnInit, OnDestroy {
   protected notif = inject(NotificacionService);
   protected tema = inject(TemaService);
   private router = inject(Router);
+  private http = inject(HttpClient);
+
+  // Contador ligero de tragos LISTOS para recoger (solo mozos)
+  listosParaRecoger = signal<number>(0);
+  private listosTimer?: ReturnType<typeof setInterval>;
 
   // URL actual: en rutas públicas (/login, /kiosk, /reservar) se oculta la barra del personal
   private urlActual = toSignal(
@@ -55,11 +61,30 @@ export class App implements OnInit, OnDestroy {
     this.relojTimer = setInterval(() => {
       this.horaActual.set(this.obtenerHora());
     }, 1000);
+    this.actualizarListos();
+    this.listosTimer = setInterval(() => this.actualizarListos(), 10000);
+  }
+
+  private actualizarListos(): void {
+    if (!this.auth.logueado() || !this.auth.esMesero() || this.esLogin()) {
+      this.listosParaRecoger.set(0);
+      return;
+    }
+    this.http.get<Array<{ estadoPreparacion?: string }>>('/api/v1/pedidos/servicio/cola').subscribe({
+      next: (items) => {
+        const count = (items ?? []).filter((i) => i.estadoPreparacion === 'LISTO').length;
+        this.listosParaRecoger.set(count);
+      },
+      error: () => {},
+    });
   }
 
   ngOnDestroy(): void {
     if (this.relojTimer) {
       clearInterval(this.relojTimer);
+    }
+    if (this.listosTimer) {
+      clearInterval(this.listosTimer);
     }
   }
 

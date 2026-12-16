@@ -10,10 +10,7 @@
     <strong>TAITA DISCO</strong>
   </div>
   @if (auth.logueado()) {
-    <span style="margin-left:auto;font-size:0.75rem;font-weight:700;color:var(--color-exito, #10b981);display:inline-flex;align-items:center;gap:0.3rem;padding:0.2rem 0.55rem;border-radius:999px;background:rgba(16,185,129,0.12);" title="Sincronización automática en vivo">
-      ● En vivo
-    </span>
-    <span class="appbar-avatar" [title]="auth.sesion()?.username + ' · ' + obtenerRolNombre(auth.sesion()?.rol)">
+    <span class="appbar-avatar" style="margin-left:auto;" [title]="auth.sesion()?.username + ' · ' + obtenerRolNombre(auth.sesion()?.rol)">
       {{ obtenerRolIcono(auth.sesion()?.rol) }}
     </span>
   }
@@ -167,9 +164,14 @@
       </a>
     } @else {
       @if (auth.esMesero()) {
-        <a routerLink="/servicio" routerLinkActive="activo">
+        <a routerLink="/servicio" routerLinkActive="activo" style="position:relative;">
           <span class="bottom-nav-icono" aria-hidden="true">▦</span>
           <span class="bottom-nav-texto">Tablero</span>
+          @if (listosParaRecoger() > 0) {
+            <span style="position:absolute;top:4px;right:14px;min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:#10b981;color:#fff;font-size:0.7rem;font-weight:800;display:inline-flex;align-items:center;justify-content:center;">
+              {{ listosParaRecoger() }}
+            </span>
+          }
         </a>
         <a routerLink="/mesas" routerLinkActive="activo">
           <span class="bottom-nav-icono" aria-hidden="true">🪑</span>
