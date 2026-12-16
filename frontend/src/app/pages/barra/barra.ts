@@ -10,6 +10,7 @@ import { AuthService } from '../../services/auth.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { PedidoService } from '../../services/pedido.service';
 import { ProductoService } from '../../services/producto.service';
+import { BusinessProfileService } from '../../services/business-profile.service';
 
 type FiltroEstacion = 'TODAS' | 'BARRA' | 'COCINA';
 
@@ -22,6 +23,7 @@ type FiltroEstacion = 'TODAS' | 'BARRA' | 'COCINA';
 export class Barra implements OnInit, OnDestroy {
   private pedidoService = inject(PedidoService);
   private productoService = inject(ProductoService);
+  protected businessProfile = inject(BusinessProfileService);
   private notif = inject(NotificacionService);
   protected auth = inject(AuthService);
 
@@ -103,6 +105,7 @@ export class Barra implements OnInit, OnDestroy {
   });
 
   ngOnInit(): void {
+    this.businessProfile.ensureLoaded();
     this.cargarColaBarra();
     // La carta se carga desde el inicio para mostrar cuántos productos hay agotados en el botón
     if (this.puedeOperar()) this.cargarProductos();

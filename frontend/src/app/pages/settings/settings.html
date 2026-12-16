@@ -485,6 +485,13 @@
         <small style="display:block;color:var(--texto-secundario);margin-top:0.25rem;">
           Desactivado (recomendado para 1 sola caja): los meseros solo toman pedidos y liquidan en Caja. Activado: los meseros ven el aviso de turno personal para llevar efectivo propio.
         </small>
+        <label class="check-habilitar" style="margin:0.75rem 0 0;">
+          <input type="checkbox" [ngModel]="!!bf.kitchenEnabled" (ngModelChange)="patchBusinessForm({ kitchenEnabled: $event })" />
+          El local también vende comida / piqueos (habilitar estación Cocina)
+        </label>
+        <small style="display:block;color:var(--texto-secundario);margin-top:0.25rem;">
+          Desactivado: Barra muestra solo bebidas/tragos sin filtro de Cocina. Activado: habilita los filtros de Barra y Cocina en el KDS.
+        </small>
       </div>
       <div class="modal-botones">
         <button type="button" class="btn-secundario" [disabled]="savingBusiness()" (click)="showBusinessModal.set(false)">Cancelar</button>

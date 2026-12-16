@@ -37,7 +37,8 @@ public class BusinessProfileController {
             @Size(max = 30) String phone,
             @NotBlank(message = "El pie de comprobante es obligatorio")
             @Size(max = 200) String receiptFooter,
-            Boolean waiterPersonalShiftEnabled) {}
+            Boolean waiterPersonalShiftEnabled,
+            Boolean kitchenEnabled) {}
 
     @GetMapping
     public ResponseEntity<BusinessProfile> getProfile() {
@@ -58,6 +59,7 @@ public class BusinessProfileController {
         profile.setPhone(req.phone() != null ? req.phone().trim() : "");
         profile.setReceiptFooter(req.receiptFooter().trim());
         profile.setWaiterPersonalShiftEnabled(Boolean.TRUE.equals(req.waiterPersonalShiftEnabled()));
+        profile.setKitchenEnabled(Boolean.TRUE.equals(req.kitchenEnabled()));
         return ResponseEntity.ok(repository.save(profile));
     }
 }

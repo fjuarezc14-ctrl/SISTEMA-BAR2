@@ -9,6 +9,7 @@ export interface BusinessProfile {
   phone: string;
   receiptFooter: string;
   waiterPersonalShiftEnabled?: boolean;
+  kitchenEnabled?: boolean;
 }
 
 const DEFAULT_PROFILE: BusinessProfile = {
@@ -18,6 +19,7 @@ const DEFAULT_PROFILE: BusinessProfile = {
   phone: '',
   receiptFooter: '¡Gracias por tu visita a TAITA DISCO!',
   waiterPersonalShiftEnabled: false,
+  kitchenEnabled: false,
 };
 
 @Injectable({ providedIn: 'root' })

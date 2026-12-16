@@ -2,58 +2,36 @@
   <!-- Cabecera KDS de Barra -->
   <div class="kds-cabecera">
     <div>
-      <h2>Pantalla KDS · Barra y Cocina</h2>
+      <h2>{{ businessProfile.profile().kitchenEnabled ? 'Barra y Cocina' : 'Barra' }}</h2>
       <p class="kds-subtitulo">{{ resumenCola() }}</p>
     </div>
 
-    <div class="kds-acciones">
-      <span class="pulso-en-vivo">● En Vivo (10s)</span>
-      @if (puedeOperar()) {
+    @if (puedeOperar()) {
+      <div class="kds-acciones">
         <button type="button" class="btn-secundario btn-agotados" (click)="abrirPanelDisponibilidad()">
           🚫 Agotados
           @if (totalAgotados() > 0) {
             <span class="contador-agotados">{{ totalAgotados() }}</span>
           }
         </button>
-      }
-      <button type="button" class="btn-secundario" (click)="cargarColaBarra()" [disabled]="cargando()">
-        🔄 Refrescar
+      </div>
+    }
+  </div>
+
+  <!-- Selector de estación: solo visible si el local tiene Cocina habilitada -->
+  @if (businessProfile.profile().kitchenEnabled) {
+    <div class="selector-estacion" role="group" aria-label="Estación de preparación" style="overflow-x:auto;max-width:100%;">
+      <button type="button" class="estacion-btn" [class.activo]="estacionFiltro() === 'TODAS'" (click)="estacionFiltro.set('TODAS')">
+        Todas ({{ items().length }})
+      </button>
+      <button type="button" class="estacion-btn" [class.activo]="estacionFiltro() === 'BARRA'" (click)="estacionFiltro.set('BARRA')">
+        🍸 Barra ({{ totalBarra() }})
+      </button>
+      <button type="button" class="estacion-btn" [class.activo]="estacionFiltro() === 'COCINA'" (click)="estacionFiltro.set('COCINA')">
+        🍔 Cocina ({{ totalCocina() }})
       </button>
     </div>
-  </div>
-
-  <!-- Selector de estación: cada equipo ve solo lo suyo -->
-  <div class="selector-estacion" role="group" aria-label="Estación de preparación">
-    <button type="button" class="estacion-btn" [class.activo]="estacionFiltro() === 'TODAS'" (click)="estacionFiltro.set('TODAS')">
-      Todas ({{ items().length }})
-    </button>
-    <button type="button" class="estacion-btn" [class.activo]="estacionFiltro() === 'BARRA'" (click)="estacionFiltro.set('BARRA')">
-      🍸 Solo Barra ({{ totalBarra() }})
-    </button>
-    <button type="button" class="estacion-btn" [class.activo]="estacionFiltro() === 'COCINA'" (click)="estacionFiltro.set('COCINA')">
-      🍔 Solo Cocina ({{ totalCocina() }})
-    </button>
-  </div>
-
-  <!-- Métricas KDS (de la estación seleccionada) -->
-  <div class="metricas-kds">
-    <div class="tarjeta-kds">
-      <span class="num-kds">{{ totalCola() }}</span>
-      <span class="txt-kds">En Cola</span>
-    </div>
-    <div class="tarjeta-kds kds-pendientes">
-      <span class="num-kds">{{ pendientes() }}</span>
-      <span class="txt-kds">Pendientes (Gris)</span>
-    </div>
-    <div class="tarjeta-kds kds-preparando">
-      <span class="num-kds">{{ enPreparacion() }}</span>
-      <span class="txt-kds">En Preparación (Azul)</span>
-    </div>
-    <div class="tarjeta-kds kds-listos">
-      <span class="num-kds">{{ listos() }}</span>
-      <span class="txt-kds">Listos para recoger (Verde)</span>
-    </div>
-  </div>
+  }
 
   <!-- Filtros Rápidos -->
   <div class="filtros-kds">
@@ -74,16 +52,9 @@
     <button
       type="button"
       class="filtro-btn"
-      [class.activo]="filtro() === 'EN_PREPARACION'"
-      (click)="filtro.set('EN_PREPARACION')">
-      En Preparación ({{ enPreparacion() }})
-    </button>
-    <button
-      type="button"
-      class="filtro-btn"
       [class.activo]="filtro() === 'LISTO'"
       (click)="filtro.set('LISTO')">
-      Listos para recoger ({{ listos() }})
+      Listos ({{ listos() }})
     </button>
   </div>
 

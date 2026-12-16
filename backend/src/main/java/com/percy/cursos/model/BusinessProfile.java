@@ -35,6 +35,9 @@ public class BusinessProfile {
     @Column(name = "waiter_personal_shift_enabled", nullable = false, columnDefinition = "boolean default false")
     private Boolean waiterPersonalShiftEnabled = false;
 
+    @Column(name = "kitchen_enabled", nullable = false, columnDefinition = "boolean default false")
+    private Boolean kitchenEnabled = false;
+
     public BusinessProfile() {}
 
     public Integer getId() { return id; }
@@ -58,5 +61,10 @@ public class BusinessProfile {
     public Boolean getWaiterPersonalShiftEnabled() { return Boolean.TRUE.equals(waiterPersonalShiftEnabled); }
     public void setWaiterPersonalShiftEnabled(Boolean waiterPersonalShiftEnabled) {
         this.waiterPersonalShiftEnabled = Boolean.TRUE.equals(waiterPersonalShiftEnabled);
+    }
+
+    public Boolean getKitchenEnabled() { return Boolean.TRUE.equals(kitchenEnabled); }
+    public void setKitchenEnabled(Boolean kitchenEnabled) {
+        this.kitchenEnabled = Boolean.TRUE.equals(kitchenEnabled);
     }
 }
