@@ -372,7 +372,10 @@
 }
 
 .ticket-kds, .tarjeta-kds { min-width: 0; padding: var(--card-padding); }
-.ticket-header, .ticket-pie, .fila-disp { flex-wrap: wrap; }
+.ticket-header, .ticket-pie { flex-wrap: wrap; }
+.fila-disp { flex-wrap: nowrap; align-items: center; gap: 0.75rem; }
+.fila-disp > div { min-width: 0; flex: 1; }
+.btn-disp { flex-shrink: 0; white-space: nowrap; }
 @media (max-width: 319.98px) {
   .kds-acciones > *, .ticket-pie > *, .btn-disp { width: 100%; }
   .ticket-orden, .ticket-espera { min-width: 0; }
