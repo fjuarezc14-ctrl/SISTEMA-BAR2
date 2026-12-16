@@ -48,7 +48,7 @@ export class Mesas implements OnInit, OnDestroy {
   qrUrlTexto = computed(() => {
     const m = this.qrModalMesa();
     if (!m?.qrToken) return '';
-    return `${window.location.origin}/kiosk/${m.qrToken}`;
+    return `${window.location.origin}/m/${m.qrToken}`;
   });
   cargando = signal<boolean>(false);
   filtro = signal<string>('TODAS');
@@ -66,8 +66,9 @@ export class Mesas implements OnInit, OnDestroy {
   nuevoReservable = signal<boolean>(true);
   guardando = signal<boolean>(false);
 
-  // Modal para trasladar o fusionar la cuenta de una mesa con otra
+  // Modal para trasladar o fusionar la cuenta de una mesa con otra, y confirmación de eliminación
   moverMesa = signal<{ mesa: Mesa; tipo: 'TRASLADAR' | 'FUSIONAR' } | null>(null);
+  mesaAEliminar = signal<Mesa | null>(null);
   destinoId = signal<number | null>(null);
 
   // Panel de detalle vivo: al depender del id y de los signals cargados, se refresca solo con el polling
@@ -255,11 +256,12 @@ export class Mesas implements OnInit, OnDestroy {
     if (this.sincronizando) return;
     this.sincronizando = true;
     if (!silencioso) this.cargando.set(true);
+    let parcialFallida = false;
     forkJoin({
       mesas: this.mesaService.listarTodas(),
-      pedidos: this.pedidoService.listarActivosEnMesas().pipe(catchError(() => of([] as Pedido[]))),
-      sesiones: this.qrOps.listActiveSessions().pipe(catchError(() => of([] as TableSession[]))),
-      ordenesQr: this.qrOps.listPendingOrders().pipe(catchError(() => of([] as QrOrderSummary[]))),
+      pedidos: this.pedidoService.listarActivosEnMesas().pipe(catchError(() => { parcialFallida = true; return of([] as Pedido[]); })),
+      sesiones: this.qrOps.listActiveSessions().pipe(catchError(() => { parcialFallida = true; return of([] as TableSession[]); })),
+      ordenesQr: this.qrOps.listPendingOrders().pipe(catchError(() => { parcialFallida = true; return of([] as QrOrderSummary[]); })),
     }).subscribe({
       next: ({ mesas, pedidos, sesiones, ordenesQr }) => {
         this.mesas.set(mesas);
@@ -268,6 +270,9 @@ export class Mesas implements OnInit, OnDestroy {
         this.ordenesQrPendientes.set(ordenesQr);
         this.sincronizando = false;
         this.cargando.set(false);
+        if (parcialFallida && !silencioso) {
+          this.notif.mostrar('No se pudo cargar toda la información del salón.', 'aviso');
+        }
       },
       error: () => {
         this.sincronizando = false;
@@ -480,13 +485,25 @@ export class Mesas implements OnInit, OnDestroy {
 
   // Eliminar mesa (solo Admin y si está libre; el backend rechaza mesas con historial)
   eliminarMesa(mesa: Mesa): void {
-    if (!confirm(`¿Estás seguro de eliminar la ${mesa.numeroMesa}?`)) return;
+    this.mesaAEliminar.set(mesa);
+  }
+
+  confirmarEliminarMesa(): void {
+    const mesa = this.mesaAEliminar();
+    if (!mesa || this.guardando()) return;
+    this.guardando.set(true);
     this.mesaService.eliminar(mesa.id).subscribe({
       next: () => {
+        this.guardando.set(false);
+        this.mesaAEliminar.set(null);
         this.mesas.update((list) => list.filter((m) => m.id !== mesa.id));
         this.notif.mostrar(`Mesa ${mesa.numeroMesa} eliminada.`);
       },
-      error: (e) => this.mostrarError(e, 'No se puede eliminar la mesa.'),
+      error: (e) => {
+        this.guardando.set(false);
+        this.mesaAEliminar.set(null);
+        this.mostrarError(e, 'No se puede eliminar la mesa.');
+      },
     });
   }
 
@@ -551,7 +568,7 @@ export class Mesas implements OnInit, OnDestroy {
     this.qrModalMesa.set(mesa);
     this.qrDataUrl.set(null);
     if (!mesa.qrToken) return;
-    const url = `${window.location.origin}/kiosk/${mesa.qrToken}`;
+    const url = `${window.location.origin}/m/${mesa.qrToken}`;
     try {
       const QRCode = (await import('qrcode')).default;
       const dataUrl = await QRCode.toDataURL(url, { width: 280, margin: 2 });

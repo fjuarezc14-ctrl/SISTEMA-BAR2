@@ -18,6 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import com.percy.cursos.dto.MesaDTO;
+import com.percy.cursos.exception.ResourceNotFoundException;
 import com.percy.cursos.model.Mesa;
 import com.percy.cursos.service.MesaService;
 import jakarta.validation.Valid;
@@ -41,7 +42,8 @@ public class MesaController {
     }
 
     private Usuario operator(Authentication auth) {
-        return users.findByUsername(auth.getName()).orElseThrow();
+        return users.findByUsername(auth.getName())
+                .orElseThrow(() -> new ResourceNotFoundException("Usuario autenticado no encontrado"));
     }
 
     // 1. Listar todas las mesas ordenadas (para la cuadrícula interactiva de salón)

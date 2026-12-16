@@ -106,6 +106,7 @@ public class TableSessionService {
 
     /** Permite al mozo asignado o a un Administrador transferir la mesa a otro mozo activo. */
     public TableSessionResponse reassignSession(Integer sessionId, Integer newWaiterId, Usuario operator, boolean isAdmin) {
+        tableSessionRepository.lockForClaim(sessionId);
         TableSession session = tableSessionRepository.findById(sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Sesión de mesa no encontrada"));
         if (session.getStatus() == TableSessionStatus.CLOSED) {
@@ -132,7 +133,10 @@ public class TableSessionService {
         qrOrderPaymentRepository.findByTableSessionIdOrderByCreatedAtDesc(saved.getId()).stream()
                 .filter(order -> order.getStatus() == QrPaymentStatus.PENDING_DIGITAL_VERIFY
                         || order.getStatus() == QrPaymentStatus.PENDING_WAITER_CASH)
-                .forEach(order -> order.getPedido().setUsuario(newWaiter));
+                .forEach(order -> {
+                    order.getPedido().setUsuario(newWaiter);
+                    pedidoRepository.save(order.getPedido());
+                });
 
         // Transferir también la comanda POS activa de la mesa para que el nuevo mozo pueda cobrarla
         pedidoRepository.findActivoPorMesa(saved.getMesa().getId()).ifPresent(activeOrder -> {

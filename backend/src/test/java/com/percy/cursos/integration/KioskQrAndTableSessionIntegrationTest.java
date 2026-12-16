@@ -548,6 +548,93 @@ class KioskQrAndTableSessionIntegrationTest {
         }
     }
 
+    @Test
+    @DisplayName("6. Remediación Mesas: PUT ignora cambio arbitrario de estado, valida estado en filtro, traslada y fusiona")
+    void mesaAuditRemediationScenarios() throws Exception {
+        mvc.perform(post("/api/v1/caja/abrir")
+                        .header("Authorization", "Bearer " + cashierToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"fondoInicial\":100.00}"))
+                .andExpect(status().isCreated());
+
+        String suffix = UUID.randomUUID().toString().substring(0, 5);
+        Mesa m1 = createFreeTestTable("AUD-M1-" + suffix);
+        Mesa m2 = createFreeTestTable("AUD-M2-" + suffix);
+
+        // Abrir m1 -> OCUPADA
+        mvc.perform(post("/api/v1/mesas/" + m1.getId() + "/abrir")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.estado").value("OCUPADA"));
+
+        // PUT /mesas/{id} con estado="LIBRE" actualiza capacidad pero NO cambia el estado (A1)
+        String updatePayload = """
+                {
+                  "numeroMesa": "%s",
+                  "capacidad": 6,
+                  "capacidadMaxima": 8,
+                  "zoneName": "Salón Principal",
+                  "reservable": true,
+                  "estado": "LIBRE"
+                }
+                """.formatted(m1.getNumeroMesa());
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                        .put("/api/v1/mesas/" + m1.getId())
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updatePayload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.capacidad").value(6))
+                .andExpect(jsonPath("$.estado").value("OCUPADA"));
+
+        // Filtro con estado inválido -> 400 Bad Request (B3)
+        mvc.perform(get("/api/v1/mesas/estado/INVALIDO")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest());
+
+        // Crear comanda en m1 y trasladarla a m2 (libre)
+        var producto = productoRepository.findAll().stream()
+                .filter(p -> Boolean.TRUE.equals(p.getDisponible()) && p.getStockActual() >= 5 && !p.isSoloInsumo())
+                .findFirst().orElseThrow();
+        String orderBody1 = """
+                {
+                  "mesaId": %d,
+                  "numeroComensales": 2,
+                  "items": [{"productoId": %d, "cantidad": 1}]
+                }
+                """.formatted(m1.getId(), producto.getId());
+        mvc.perform(post("/api/v1/pedidos")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody1))
+                .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/v1/mesas/trasladar")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("origenId", String.valueOf(m1.getId()))
+                        .param("destinoId", String.valueOf(m2.getId())))
+                .andExpect(status().isOk());
+
+        org.junit.jupiter.api.Assertions.assertEquals("LIBRE", mesaRepository.findById(m1.getId()).orElseThrow().getEstado());
+        org.junit.jupiter.api.Assertions.assertEquals("OCUPADA", mesaRepository.findById(m2.getId()).orElseThrow().getEstado());
+
+        // Abrir m1 de nuevo con otra comanda y fusionarla en m2
+        mvc.perform(post("/api/v1/pedidos")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(orderBody1))
+                .andExpect(status().isCreated());
+
+        mvc.perform(post("/api/v1/mesas/fusionar")
+                        .header("Authorization", "Bearer " + adminToken)
+                        .param("origenId", String.valueOf(m1.getId()))
+                        .param("destinoId", String.valueOf(m2.getId())))
+                .andExpect(status().isOk());
+
+        org.junit.jupiter.api.Assertions.assertEquals("LIBRE", mesaRepository.findById(m1.getId()).orElseThrow().getEstado());
+        org.junit.jupiter.api.Assertions.assertEquals("OCUPADA", mesaRepository.findById(m2.getId()).orElseThrow().getEstado());
+    }
+
     private void assertWaiterPendingOrder(String token, int orderId, boolean visible) throws Exception {
         mvc.perform(get("/api/v1/qr-orders/pending").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())

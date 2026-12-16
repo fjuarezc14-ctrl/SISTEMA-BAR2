@@ -407,3 +407,18 @@
     </div>
   </div>
 }
+
+@if (mesaAEliminar(); as me) {
+  <div class="modal-overlay" (click)="!guardando() && mesaAEliminar.set(null)">
+    <div class="modal-contenido" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
+      <h3>Eliminar mesa</h3>
+      <p>¿Estás seguro de eliminar la <strong>{{ me.numeroMesa }}</strong>? Esta acción no se puede deshacer.</p>
+      <div class="modal-botones">
+        <button type="button" class="btn-secundario" [disabled]="guardando()" (click)="mesaAEliminar.set(null)">Cancelar</button>
+        <button type="button" class="btn-peligro" [disabled]="guardando()" (click)="confirmarEliminarMesa()">
+          {{ guardando() ? 'Eliminando...' : 'Sí, eliminar' }}
+        </button>
+      </div>
+    </div>
+  </div>
+}

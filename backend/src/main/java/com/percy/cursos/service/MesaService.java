@@ -4,7 +4,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.percy.cursos.dto.MesaDTO;
@@ -22,10 +25,14 @@ import com.percy.cursos.repository.MesaRepository;
 import com.percy.cursos.repository.PedidoRepository;
 import com.percy.cursos.repository.QrOrderPaymentRepository;
 import com.percy.cursos.repository.TableSessionRepository;
+import com.percy.cursos.util.InputSanitizer;
 
 @Service
 @Transactional
 public class MesaService {
+
+    private static final Logger log = LoggerFactory.getLogger(MesaService.class);
+    private static final Set<String> VALID_STATES = Set.of("LIBRE", "OCUPADA", "PIDIENDO_CUENTA");
 
     private final MesaRepository mesaRepository;
     private final PedidoRepository pedidoRepository;
@@ -53,7 +60,11 @@ public class MesaService {
 
     @Transactional(readOnly = true)
     public List<Mesa> listarPorEstado(String estado) {
-        return mesaRepository.findByEstado(estado);
+        String normalized = estado == null ? "" : estado.trim().toUpperCase();
+        if (!VALID_STATES.contains(normalized)) {
+            throw new BadRequestException("Estado de mesa inválido: " + estado);
+        }
+        return mesaRepository.findByEstado(normalized);
     }
 
     @Transactional(readOnly = true)
@@ -63,29 +74,34 @@ public class MesaService {
     }
 
     public Mesa crear(MesaDTO dto) {
-        if (mesaRepository.existsByNumeroMesa(dto.getNumeroMesa())) {
-            throw new ConflictException("Ya existe una mesa registrada como: " + dto.getNumeroMesa());
+        String numeroMesa = cleanRequiredTableNumber(dto.getNumeroMesa());
+        if (mesaRepository.existsByNumeroMesa(numeroMesa)) {
+            throw new ConflictException("Ya existe una mesa registrada como: " + numeroMesa);
         }
 
         Mesa mesa = new Mesa();
-        mesa.setNumeroMesa(dto.getNumeroMesa());
+        mesa.setNumeroMesa(numeroMesa);
         mesa.setCapacidad(dto.getCapacidad());
         mesa.setCapacidadMaxima(resolveMaxCapacity(dto.getCapacidad(), dto.getCapacidadMaxima()));
         mesa.setZoneName(cleanZoneName(dto.getZoneName()));
         mesa.setReservable(dto.getReservable() != null ? dto.getReservable() : Boolean.TRUE);
         mesa.setEstado("LIBRE");
 
-        return mesaRepository.save(mesa);
+        Mesa saved = mesaRepository.save(mesa);
+        log.info("event=mesa_created id={} numeroMesa={} zone={}",
+                saved != null ? saved.getId() : mesa.getId(), mesa.getNumeroMesa(), mesa.getZoneName());
+        return saved;
     }
 
     public Mesa actualizar(Integer id, MesaDTO dto) {
         Mesa mesa = obtenerPorId(id);
+        String numeroMesa = cleanRequiredTableNumber(dto.getNumeroMesa());
 
-        if (!mesa.getNumeroMesa().equals(dto.getNumeroMesa()) && mesaRepository.existsByNumeroMesa(dto.getNumeroMesa())) {
-            throw new ConflictException("Ya existe una mesa registrada como: " + dto.getNumeroMesa());
+        if (!mesa.getNumeroMesa().equals(numeroMesa) && mesaRepository.existsByNumeroMesa(numeroMesa)) {
+            throw new ConflictException("Ya existe una mesa registrada como: " + numeroMesa);
         }
 
-        mesa.setNumeroMesa(dto.getNumeroMesa());
+        mesa.setNumeroMesa(numeroMesa);
         mesa.setCapacidad(dto.getCapacidad());
         mesa.setCapacidadMaxima(resolveMaxCapacity(dto.getCapacidad(), dto.getCapacidadMaxima()));
         if (dto.getZoneName() != null) {
@@ -94,11 +110,12 @@ public class MesaService {
         if (dto.getReservable() != null) {
             mesa.setReservable(dto.getReservable());
         }
-        if (dto.getEstado() != null) {
-            mesa.setEstado(dto.getEstado());
-        }
+        // El estado no se sobreescribe desde PUT /mesas/{id}; solo transiciona por abrir, solicitar-cuenta o liberar
 
-        return mesaRepository.save(mesa);
+        Mesa saved = mesaRepository.save(mesa);
+        log.info("event=mesa_updated id={} numeroMesa={} zone={}",
+                saved != null ? saved.getId() : mesa.getId(), mesa.getNumeroMesa(), mesa.getZoneName());
+        return saved;
     }
 
     private Integer resolveMaxCapacity(Integer capacidad, Integer capacidadMaxima) {
@@ -109,6 +126,14 @@ public class MesaService {
             throw new BadRequestException("El aforo máximo no puede ser menor a la capacidad sentados");
         }
         return capacidadMaxima;
+    }
+
+    private String cleanRequiredTableNumber(String raw) {
+        String cleaned = InputSanitizer.cleanText(raw);
+        if (cleaned == null) {
+            throw new BadRequestException("El identificador de mesa es obligatorio");
+        }
+        return cleaned.length() > 30 ? cleaned.substring(0, 30) : cleaned;
     }
 
     private String cleanZoneName(String raw) {
@@ -133,6 +158,7 @@ public class MesaService {
                     + " porque tiene comandas en el historial; puedes renombrarla o dejarla sin uso");
         }
         mesaRepository.delete(mesa);
+        log.info("event=mesa_deleted id={} numeroMesa={}", id, mesa.getNumeroMesa());
     }
 
     public Mesa cambiarEstado(Integer id, String nuevoEstado) {
@@ -167,7 +193,10 @@ public class MesaService {
         }
         mesa.setOpenedByWaiterId("ROLE_MESERO".equals(operator.getRol()) ? operator.getId() : null);
         mesa.setEstado("OCUPADA");
-        return mesaRepository.save(mesa);
+        Mesa saved = mesaRepository.save(mesa);
+        log.info("event=mesa_opened id={} numeroMesa={} by={}",
+                saved != null ? saved.getId() : mesa.getId(), mesa.getNumeroMesa(), operator.getUsername());
+        return saved;
     }
 
     public Mesa solicitarCuenta(Integer id, Usuario operator) {
@@ -197,10 +226,6 @@ public class MesaService {
             throw new ConflictException("La " + mesa.getNumeroMesa()
                     + " tiene una comanda sin cobrar. Cóbrala o cancélala antes de liberar la mesa");
         }
-        if (detallePedidoRepository.existsUndeliveredByMesaId(id)) {
-            throw new ConflictException("La " + mesa.getNumeroMesa()
-                    + " aún tiene ítems pendientes de recoger o entregar en mesa");
-        }
         currentSession.ifPresent(session -> {
             if (qrOrderPaymentRepository.hasPendingSettlementInSession(session.getId())) {
                 throw new ConflictException("La " + mesa.getNumeroMesa()
@@ -211,11 +236,15 @@ public class MesaService {
             tableSessionRepository.save(session);
         });
         mesa.setEstado("LIBRE");
-        return mesaRepository.save(mesa);
+        Mesa saved = mesaRepository.save(mesa);
+        log.info("event=mesa_freed id={} numeroMesa={} by={}",
+                saved != null ? saved.getId() : mesa.getId(), mesa.getNumeroMesa(), operator.getUsername());
+        return saved;
     }
 
     // Liberación interna tras el cobro de una comanda POS (mantiene la mesa ocupada si hay QR o entregas KDS pendientes)
     public Mesa liberarMesaForzado(Integer id, Usuario operator) {
+        mesaRepository.lockForReservation(id);
         Mesa mesa = obtenerPorId(id);
         boolean kdsPendiente = detallePedidoRepository.existsUndeliveredByMesaId(id);
         var currentSession = tableSessionRepository.findCurrentByMesaId(id);
@@ -241,13 +270,19 @@ public class MesaService {
     public Mesa toggleQrEnabled(Integer id, boolean enabled) {
         Mesa mesa = obtenerPorId(id);
         mesa.setQrEnabled(enabled);
-        return mesaRepository.save(mesa);
+        Mesa saved = mesaRepository.save(mesa);
+        log.info("event=mesa_qr_toggled id={} numeroMesa={} enabled={}",
+                saved != null ? saved.getId() : mesa.getId(), mesa.getNumeroMesa(), enabled);
+        return saved;
     }
 
     public Mesa regenerateQrToken(Integer id) {
         Mesa mesa = obtenerPorId(id);
         mesa.setQrToken(UUID.randomUUID().toString());
-        return mesaRepository.save(mesa);
+        Mesa saved = mesaRepository.save(mesa);
+        log.info("event=mesa_qr_regenerated id={} numeroMesa={}",
+                saved != null ? saved.getId() : mesa.getId(), mesa.getNumeroMesa());
+        return saved;
     }
 
     public void trasladarMesa(Integer mesaOrigenId, Integer mesaDestinoId, Usuario operator) {
@@ -268,8 +303,9 @@ public class MesaService {
         if (!"LIBRE".equalsIgnoreCase(mesaDestino.getEstado())) {
             throw new ConflictException("La mesa de destino " + mesaDestino.getNumeroMesa() + " no está libre");
         }
-        if (tableSessionRepository.findCurrentByMesaId(mesaOrigenId).isPresent()) {
-            throw new ConflictException("La " + mesaOrigen.getNumeroMesa() + " tiene una sesión QR activa; ciérrala o liquídala antes de trasladar la mesa");
+        if (tableSessionRepository.findCurrentByMesaId(mesaOrigenId).isPresent()
+                || tableSessionRepository.findCurrentByMesaId(mesaDestinoId).isPresent()) {
+            throw new ConflictException("Alguna de las mesas tiene una sesión QR activa; ciérrala o liquídala antes de trasladar la mesa");
         }
 
         Pedido pedidoActivo = pedidoRepository.findActivoPorMesa(mesaOrigenId)
@@ -278,11 +314,14 @@ public class MesaService {
         pedidoActivo.setMesa(mesaDestino);
         pedidoRepository.save(pedidoActivo);
 
+        mesaDestino.setOpenedByWaiterId(mesaOrigen.getOpenedByWaiterId());
         mesaDestino.setEstado(mesaOrigen.getEstado());
         mesaOrigen.setEstado("LIBRE");
 
         mesaRepository.save(mesaDestino);
         mesaRepository.save(mesaOrigen);
+        log.info("event=mesa_transferred origin={} dest={} orderId={} by={}",
+                mesaOrigen.getNumeroMesa(), mesaDestino.getNumeroMesa(), pedidoActivo.getId(), operator.getUsername());
     }
 
     public void fusionarMesas(Integer mesaOrigenId, Integer mesaDestinoId, Usuario operator) {
@@ -303,8 +342,9 @@ public class MesaService {
         if ("LIBRE".equalsIgnoreCase(mesaDestino.getEstado())) {
             throw new ConflictException("La mesa de destino " + mesaDestino.getNumeroMesa() + " está libre. Use 'trasladar mesa' si desea mover la cuenta");
         }
-        if (tableSessionRepository.findCurrentByMesaId(mesaOrigenId).isPresent()) {
-            throw new ConflictException("La " + mesaOrigen.getNumeroMesa() + " tiene una sesión QR activa; ciérrala o liquídala antes de fusionar");
+        if (tableSessionRepository.findCurrentByMesaId(mesaOrigenId).isPresent()
+                || tableSessionRepository.findCurrentByMesaId(mesaDestinoId).isPresent()) {
+            throw new ConflictException("Alguna de las mesas tiene una sesión QR activa; ciérrala o liquídala antes de fusionar");
         }
 
         Pedido pedidoOrigen = pedidoRepository.findActivoPorMesa(mesaOrigenId)
@@ -336,5 +376,7 @@ public class MesaService {
 
         mesaOrigen.setEstado("LIBRE");
         mesaRepository.save(mesaOrigen);
+        log.info("event=mesa_merged origin={} dest={} originOrderId={} destOrderId={} by={}",
+                mesaOrigen.getNumeroMesa(), mesaDestino.getNumeroMesa(), pedidoOrigen.getId(), pedidoDestino.getId(), operator.getUsername());
     }
 }
