@@ -96,6 +96,16 @@
 			<scope>runtime</scope>
 		</dependency>
 
+		<!-- Migraciones versionadas de base de datos (Flyway) -->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-flyway</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>org.flywaydb</groupId>
+			<artifactId>flyway-database-postgresql</artifactId>
+		</dependency>
+
 		<!-- SEMANA 5: utilidades de test de Spring Security (mockUser, etc.) -->
 		<dependency>
 			<groupId>org.springframework.security</groupId>

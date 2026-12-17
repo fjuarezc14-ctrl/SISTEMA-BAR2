@@ -110,6 +110,7 @@ class InitialBarDataTest {
 
     @Test
     void emptyDatabaseGetsAnOperableDemoWithoutDuplicatingPurchasedStock() {
+        env.setProperty("app.seed.demo-staff", "true");
         env.setProperty("app.seed.demo-cashier", "true");
         LocalDateTime now = LocalDateTime.of(2026, 12, 5, 23, 48);
         seed.seed(now);
@@ -167,6 +168,7 @@ class InitialBarDataTest {
 
     @Test
     void respectsConfiguredAdminPinAndOptionalCashier() {
+        env.setProperty("app.seed.demo-staff", "true");
         env.setProperty("app.seed.admin-password", "personalizada");
         env.setProperty("app.seed.admin-pin", "2222");
         seed.seed(LocalDateTime.of(2026, 12, 5, 12, 0));
@@ -213,6 +215,20 @@ class InitialBarDataTest {
         verify(roles).save(argThat(role -> "ROLE_HOST".equals(role.getNombre())));
         assertEquals("COCINA", oldCategory.getEstacion());
         verify(users, never()).save(any());
+        verifyNoInteractions(invoices, reservations, events, issued);
+    }
+
+    @Test
+    void prodProfileNeverSeedsDemoUsersEvenIfFlagIsTrue() {
+        env.setActiveProfiles("prod");
+        env.setProperty("app.seed.demo-staff", "true");
+        env.setProperty("app.seed.demo-cashier", "true");
+        env.setProperty("app.seed.admin-password", "ClaveSegura123");
+        env.setProperty("app.seed.admin-pin", "9876");
+
+        seed.seed(LocalDateTime.of(2026, 12, 5, 12, 0));
+
+        verify(users, times(1)).save(argThat(user -> "admin".equals(user.getUsername())));
         verifyNoInteractions(invoices, reservations, events, issued);
     }
 }

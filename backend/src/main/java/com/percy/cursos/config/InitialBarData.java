@@ -7,6 +7,7 @@ import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.List;
 import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -89,7 +90,9 @@ public class InitialBarData {
         boolean emptyRoom = tables.count() == 0;
         boolean emptyCatalog = categories.count() == 0 && products.count() == 0;
         boolean emptySuppliers = suppliers.count() == 0;
-        boolean demoStaff = env.getProperty("app.seed.demo-staff", Boolean.class, true);
+        boolean isProd = env.acceptsProfiles(Profiles.of("prod"));
+        // En producción nunca se crean cuentas o escenarios de demostración, incluso si APP_SEED_DEMO=true
+        boolean demoStaff = !isProd && env.getProperty("app.seed.demo-staff", Boolean.class, false);
         boolean demoScenario = demoStaff && firstStaff && emptyRoom && emptyCatalog && emptySuppliers
                 && reservations.count() == 0 && events.count() == 0;
         boolean demoExtras = demoScenario && env.getProperty("app.seed.demo-extras", Boolean.class, true);
@@ -127,14 +130,15 @@ public class InitialBarData {
     }
 
     private Usuario seedStaff(boolean demoStaff) {
-        String password = env.getProperty("app.seed.admin-password", "admin123");
+        boolean isProd = env.acceptsProfiles(Profiles.of("prod"));
+        String password = env.getProperty("app.seed.admin-password", isProd ? "" : "admin123");
         if (password.isBlank()) {
             throw new IllegalStateException("Defina APP_ADMIN_PASSWORD para crear el administrador inicial");
         }
         if (password.length() < 6) {
             throw new IllegalStateException("APP_ADMIN_PASSWORD debe tener al menos 6 caracteres");
         }
-        String configuredPin = env.getProperty("app.seed.admin-pin", "1111");
+        String configuredPin = env.getProperty("app.seed.admin-pin", isProd ? "" : "1111");
         String adminPin = configuredPin.isBlank() ? null : configuredPin;
         if (adminPin != null && !adminPin.matches("[0-9]{4}")) {
             throw new IllegalStateException("APP_ADMIN_PIN debe tener exactamente 4 dígitos");
