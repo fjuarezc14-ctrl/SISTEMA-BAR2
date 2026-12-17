@@ -597,8 +597,9 @@ export class Reserve implements OnInit, OnDestroy {
   }
 
   updateGuest(index: number, field: 'guestName' | 'documentNumber', value: string): void {
+    const clean = field === 'documentNumber' ? value.replace(/\D+/g, '').slice(0, 12) : value;
     this.guests.update((list) =>
-      list.map((g, i) => (i === index ? { ...g, [field]: value } : g))
+      list.map((g, i) => (i === index ? { ...g, [field]: clean } : g))
     );
   }
 

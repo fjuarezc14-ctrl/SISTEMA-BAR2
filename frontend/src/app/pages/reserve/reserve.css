@@ -410,6 +410,11 @@
   border-color: var(--bg-activo);
   color: var(--texto-sobre-ink);
 }
+.occasion-chip:not(.activo):hover {
+  background: var(--bg-destacado);
+  border-color: var(--color-borde);
+  color: var(--texto-principal);
+}
 
 .guests-section h3 { margin: 0 0 0.15rem; font-size: 1.05rem; }
 .guests-hint { margin: 0; font-size: 0.83rem; color: var(--texto-secundario); }

@@ -173,7 +173,7 @@
                 <span class="guest-idx">#{{ $index + 1 }}</span>
                 <input type="text" maxlength="100" [placeholder]="$index === 0 ? 'Titular *' : 'Nombre invitado'"
                   [ngModel]="g.guestName" (ngModelChange)="updateGuest($index, 'guestName', $event)" />
-                <input type="text" maxlength="15" placeholder="DNI (opcional)"
+                <input type="text" inputmode="numeric" maxlength="12" placeholder="DNI / CE (opcional)"
                   [ngModel]="g.documentNumber" (ngModelChange)="updateGuest($index, 'documentNumber', $event)" />
               </div>
             }
@@ -463,7 +463,7 @@
                   <input type="text" maxlength="100"
                     [placeholder]="$index === 0 ? 'Nombre del titular *' : 'Nombre del invitado *'"
                     [ngModel]="g.guestName" (ngModelChange)="updateGuest($index, 'guestName', $event)" />
-                  <input type="text" maxlength="15" placeholder="DNI (opcional)"
+                  <input type="text" inputmode="numeric" maxlength="12" placeholder="DNI / CE (opcional)"
                     [ngModel]="g.documentNumber" (ngModelChange)="updateGuest($index, 'documentNumber', $event)" />
                 </div>
               }
