@@ -228,105 +228,156 @@
 @if (section() === 'reservations') {
   @let p = policyForm();
   <section class="settings-seccion" style="display:grid;gap:20px;">
-    <article class="tarjeta-qr" style="padding:18px;">
-      <h3>Reglas generales de reservas</h3>
-      <div class="grid-2" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px;">
-        <label>
-          <span>Auto-confirmar hasta (personas)</span>
-          <input type="number" appEditableNumber min="1" max="40" [ngModel]="p.autoConfirmMaxPartySize" (ngModelChange)="patchPolicy({ autoConfirmMaxPartySize: $event })" />
-        </label>
-        <label>
-          <span>Máximo por reserva web</span>
-          <input type="number" appEditableNumber min="1" max="100" [ngModel]="p.maxPartySize" (ngModelChange)="patchPolicy({ maxPartySize: $event })" />
-        </label>
-        <label>
-          <span>Tolerancia tras hora de reserva (min)</span>
-          <input type="number" appEditableNumber min="5" max="180" [ngModel]="p.defaultGraceMinutes" (ngModelChange)="patchPolicy({ defaultGraceMinutes: $event })" />
-        </label>
+    <article class="tarjeta-qr" style="padding:18px;display:grid;gap:16px;">
+      <div>
+        <h3 style="margin-bottom:0.2rem;">Reglas generales de reservas</h3>
+        <p class="seccion-desc" style="margin:0;">Configura horarios, pagos y mensajes que verá el cliente en <code>/reservar</code>.</p>
+      </div>
 
-        <div style="grid-column:1/-1;padding:12px;border:1px solid var(--color-borde,#e4e0d8);border-radius:12px;background:var(--bg-destacado,#f4f2ee);display:grid;gap:12px;">
-          <div>
-            <strong style="font-size:0.95rem;">Horario de la discoteca y hora límite de llegada</strong>
-            <p class="seccion-desc" style="margin:2px 0 0;">Los clientes solo podrán elegir los días activos; la hora de apertura y límite se aplicarán automáticamente.</p>
-          </div>
-          <div>
-            <span style="display:block;font-size:0.85rem;font-weight:600;margin-bottom:6px;">Días de atención *</span>
-            <div style="display:flex;flex-wrap:wrap;gap:6px;">
-              @for (d of weekDays; track d.key) {
-                <button
-                  type="button"
-                  class="btn-secundario btn-xs"
-                  [style.background]="isOpenDay(d.key) ? 'var(--color-primario, #e0482d)' : ''"
-                  [style.color]="isOpenDay(d.key) ? '#fff' : ''"
-                  [style.borderColor]="isOpenDay(d.key) ? 'var(--color-primario, #e0482d)' : ''"
-                  (click)="toggleOpenDay(d.key)">
-                  {{ d.label }}
-                </button>
-              }
-            </div>
-          </div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;">
-            <label>
-              <span>Hora de apertura *</span>
-              <input type="time" [ngModel]="p.openingTime" (ngModelChange)="patchPolicy({ openingTime: $event })" />
-            </label>
-            <label>
-              <span>Hora límite de llegada *</span>
-              <input type="time" [ngModel]="p.arrivalCutoffTime" (ngModelChange)="patchPolicy({ arrivalCutoffTime: $event })" />
-            </label>
-          </div>
-          <div class="payment-fields">
-            <label>Corte diario (vacío sin corte)<input type="time" [ngModel]="p.bookingCutoffTime" (ngModelChange)="patchPolicy({ bookingCutoffTime: $event })" /></label>
-            <label>Minutos para subir la captura<input type="number" min="1" max="120" [ngModel]="p.paymentHoldMinutes" (ngModelChange)="patchPolicy({ paymentHoldMinutes: $event })" /></label>
-            <label>Horas para reembolso (0 desactiva)<input type="number" min="0" max="8760" [ngModel]="p.refundDeadlineHours" (ngModelChange)="patchPolicy({ refundDeadlineHours: $event })" /></label>
-            <label>Apertura anticipada de puerta (min)<input type="number" min="0" max="180" [ngModel]="p.doorToleranceMinutes" (ngModelChange)="patchPolicy({ doorToleranceMinutes: $event })" /></label>
-          </div>
-          <strong>Transferencia bancaria opcional</strong>
-          <small>Los datos serán visibles para los clientes. Para Yape y Plin activa «Cobrar reservas» en cada canal.</small>
-          <div class="payment-fields">
-            <label>Banco<input maxlength="60" [ngModel]="p.bankName" (ngModelChange)="patchPolicy({ bankName: $event })" /></label>
-            <label>Titular<input maxlength="100" [ngModel]="p.accountHolder" (ngModelChange)="patchPolicy({ accountHolder: $event })" /></label>
-            <label>Cuenta o CCI<input inputmode="numeric" maxlength="30" [ngModel]="p.bankAccount" (ngModelChange)="patchPolicy({ bankAccount: $event })" /></label>
-          </div>
-          <label>
-            <span>WhatsApp de reservas (opcional)</span>
-            <input type="tel" inputmode="numeric" maxlength="15" placeholder="Código de país y número"
-              [ngModel]="p.whatsappContactPhone ?? ''" (ngModelChange)="patchPolicy({ whatsappContactPhone: $event || null })" />
-            <small>Contacto público para recuperar el pase. Usa solo dígitos, incluido el código de país.</small>
-          </label>
-          <label>
-            <span>Aviso de liberación de mesa (si llegan después de la hora límite)</span>
-            <input type="text" maxlength="250" [ngModel]="p.noShowPolicyText ?? ''" (ngModelChange)="patchPolicy({ noShowPolicyText: $event })"
-              placeholder="Ej. Si no llegan hasta la hora límite, la mesa será liberada para otro cliente." />
-          </label>
-          <div style="padding:10px 12px;border-radius:10px;background:var(--bg-superficie,#fff);border:1px dashed var(--color-borde,#d6d0c4);font-size:0.84rem;display:grid;gap:4px;">
-            <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--texto-atenuado,#78716c);">Vista previa del mensaje para el cliente</span>
-            <span>📅 Días disponibles: <strong>{{ openDaysPreviewLabel() }}</strong></span>
-            <span>🎉 <em>"Tu reserva fue hecha para el Viernes... Abrimos a las <strong>{{ formatTime12h(p.openingTime) }}</strong> y tienen hasta las <strong>{{ formatTime12h(p.arrivalCutoffTime) }}</strong> para llegar."</em></span>
-            @if (p.bookingCutoffTime) { <span>Reserva hasta las {{ formatTime12h(p.bookingCutoffTime) }} del mismo día.</span> }
-            <span>Tendrás {{ p.paymentHoldMinutes }} min para enviar la captura.
-              {{ p.refundDeadlineHours ? 'Reembolso si cancelas con más de ' + p.refundDeadlineHours + ' h.' : 'Sin reembolso.' }}</span>
-            <small class="texto-atenuado">⚠️ {{ p.noShowPolicyText || 'Si no llegan hasta la hora límite, la mesa será liberada para otro cliente.' }}</small>
+      <!-- Bloque 1: Horarios y aforo -->
+      <div style="padding:14px;border:1px solid var(--color-borde-suave);border-radius:12px;background:var(--bg-destacado);display:grid;gap:12px;">
+        <div>
+          <strong style="font-size:0.95rem;">🕒 1. Horarios y aforo</strong>
+          <p class="seccion-desc" style="margin:2px 0 0;">Define qué días atienden, la hora límite de llegada y cuántos invitados se aprueban solos.</p>
+        </div>
+
+        <div>
+          <span style="display:block;font-size:0.85rem;font-weight:600;margin-bottom:6px;">Días de atención *</span>
+          <div style="display:flex;flex-wrap:wrap;gap:6px;">
+            @for (d of weekDays; track d.key) {
+              <button
+                type="button"
+                class="btn-secundario btn-xs"
+                [style.background]="isOpenDay(d.key) ? 'var(--color-primario, #e0482d)' : ''"
+                [style.color]="isOpenDay(d.key) ? '#fff' : ''"
+                [style.borderColor]="isOpenDay(d.key) ? 'var(--color-primario, #e0482d)' : ''"
+                (click)="toggleOpenDay(d.key)">
+                {{ d.label }}
+              </button>
+            }
           </div>
         </div>
-        <label style="grid-column:1/-1;">
-          <span>Aviso de costo base</span>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+          <label style="margin:0;">
+            <span>Hora de apertura *</span>
+            <input type="time" [ngModel]="p.openingTime" (ngModelChange)="patchPolicy({ openingTime: $event })" />
+            <small class="texto-atenuado">Hora en que abre la discoteca.</small>
+          </label>
+          <label style="margin:0;">
+            <span>Hora límite de llegada *</span>
+            <input type="time" [ngModel]="p.arrivalCutoffTime" (ngModelChange)="patchPolicy({ arrivalCutoffTime: $event })" />
+            <small class="texto-atenuado">Si no llegan hasta esta hora, la mesa se puede liberar.</small>
+          </label>
+          <label style="margin:0;">
+            <span>Corte diario de reservas web</span>
+            <input type="time" [ngModel]="p.bookingCutoffTime" (ngModelChange)="patchPolicy({ bookingCutoffTime: $event })" />
+            <small class="texto-atenuado">Hora límite para reservar el mismo día (vacío = sin corte).</small>
+          </label>
+          <label style="margin:0;">
+            <span>Auto-confirmar hasta (personas)</span>
+            <input type="number" appEditableNumber min="1" max="40" [ngModel]="p.autoConfirmMaxPartySize" (ngModelChange)="patchPolicy({ autoConfirmMaxPartySize: $event })" />
+            <small class="texto-atenuado">Grupos mayores pasan a "Por aprobar" en Puerta.</small>
+          </label>
+          <label style="margin:0;">
+            <span>Máximo por reserva web</span>
+            <input type="number" appEditableNumber min="1" max="100" [ngModel]="p.maxPartySize" (ngModelChange)="patchPolicy({ maxPartySize: $event })" />
+            <small class="texto-atenuado">Tope de personas permitidas por solicitud.</small>
+          </label>
+          <label style="margin:0;">
+            <span>Tolerancia de llegada (min)</span>
+            <input type="number" appEditableNumber min="5" max="180" [ngModel]="p.defaultGraceMinutes" (ngModelChange)="patchPolicy({ defaultGraceMinutes: $event })" />
+            <small class="texto-atenuado">Minutos extra antes de marcar No-Show.</small>
+          </label>
+          <label style="margin:0;">
+            <span>Apertura anticipada de puerta (min)</span>
+            <input type="number" min="0" max="180" [ngModel]="p.doorToleranceMinutes" (ngModelChange)="patchPolicy({ doorToleranceMinutes: $event })" />
+            <small class="texto-atenuado">Minutos antes de la apertura en que Puerta puede hacer check-in.</small>
+          </label>
+        </div>
+      </div>
+
+      <!-- Bloque 2: Pagos, adelantos y contacto -->
+      <div style="padding:14px;border:1px solid var(--color-borde-suave);border-radius:12px;background:var(--bg-destacado);display:grid;gap:12px;">
+        <div>
+          <strong style="font-size:0.95rem;">💳 2. Pagos, adelantos y contacto</strong>
+          <p class="seccion-desc" style="margin:2px 0 0;">Aplica solo a las zonas donde actives adelanto. Para Yape/Plin activa «Cobrar reservas» en la pestaña QRs Yape / Plin.</p>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;">
+          <label style="margin:0;">
+            <span>Minutos para subir captura</span>
+            <input type="number" min="1" max="120" [ngModel]="p.paymentHoldMinutes" (ngModelChange)="patchPolicy({ paymentHoldMinutes: $event })" />
+            <small class="texto-atenuado">Tiempo que se retiene la mesa mientras el cliente paga.</small>
+          </label>
+          <label style="margin:0;">
+            <span>Horas para reembolso</span>
+            <input type="number" min="0" max="8760" [ngModel]="p.refundDeadlineHours" (ngModelChange)="patchPolicy({ refundDeadlineHours: $event })" />
+            <small class="texto-atenuado">0 = sin devolución por cancelación ni inasistencia.</small>
+          </label>
+          <label style="margin:0;">
+            <span>WhatsApp de reservas (opcional)</span>
+            <input type="tel" inputmode="numeric" maxlength="15" placeholder="Ej. 51999888777"
+              [ngModel]="p.whatsappContactPhone ?? ''" (ngModelChange)="patchPolicy({ whatsappContactPhone: $event || null })" />
+            <small class="texto-atenuado">Solo dígitos con código de país (para recuperar el pase).</small>
+          </label>
+        </div>
+
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;">
+          <label style="margin:0;">
+            <span>Banco (transferencia opcional)</span>
+            <input maxlength="60" placeholder="Ej. BCP / Interbank" [ngModel]="p.bankName" (ngModelChange)="patchPolicy({ bankName: $event })" />
+          </label>
+          <label style="margin:0;">
+            <span>Titular de la cuenta</span>
+            <input maxlength="100" [ngModel]="p.accountHolder" (ngModelChange)="patchPolicy({ accountHolder: $event })" />
+          </label>
+          <label style="margin:0;">
+            <span>Cuenta o CCI</span>
+            <input inputmode="numeric" maxlength="30" [ngModel]="p.bankAccount" (ngModelChange)="patchPolicy({ bankAccount: $event })" />
+          </label>
+        </div>
+      </div>
+
+      <!-- Bloque 3: Textos visibles al cliente -->
+      <div style="padding:14px;border:1px solid var(--color-borde-suave);border-radius:12px;background:var(--bg-destacado);display:grid;gap:10px;">
+        <div>
+          <strong style="font-size:0.95rem;">💬 3. Mensajes que verá el cliente en /reservar</strong>
+          <p class="seccion-desc" style="margin:2px 0 0;">Textos informativos mostrados durante la reserva y en el pase QR.</p>
+        </div>
+
+        <label style="margin:0;">
+          <span>Aviso de liberación de mesa (no-show)</span>
+          <input type="text" maxlength="250" [ngModel]="p.noShowPolicyText ?? ''" (ngModelChange)="patchPolicy({ noShowPolicyText: $event })"
+            placeholder="Ej. Si no llegan hasta la hora límite, la mesa será liberada." />
+        </label>
+        <label style="margin:0;">
+          <span>Aviso de costo base / consumo mínimo</span>
           <input type="text" maxlength="200" [ngModel]="p.defaultPricingNotice" (ngModelChange)="patchPolicy({ defaultPricingNotice: $event })" />
         </label>
-        <label style="grid-column:1/-1;">
+        <label style="margin:0;">
           <span>Código de vestimenta</span>
           <input type="text" maxlength="250" [ngModel]="p.dressCodeText" (ngModelChange)="patchPolicy({ dressCodeText: $event })" />
         </label>
-        <label style="grid-column:1/-1;">
+        <label style="margin:0;">
           <span>Reglas de ingreso (+18 / DNI)</span>
           <input type="text" maxlength="250" [ngModel]="p.entryRulesText" (ngModelChange)="patchPolicy({ entryRulesText: $event })" />
         </label>
-        <label style="grid-column:1/-1;">
+        <label style="margin:0;">
           <span>Beneficio o nota de cumpleaños</span>
           <input type="text" maxlength="200" [ngModel]="p.birthdayPerkText ?? ''" (ngModelChange)="patchPolicy({ birthdayPerkText: $event })" />
         </label>
+
+        <div style="padding:10px 12px;border-radius:10px;background:var(--bg-superficie,#fff);border:1px dashed var(--color-borde,#d6d0c4);font-size:0.84rem;display:grid;gap:4px;margin-top:4px;">
+          <span style="font-size:0.75rem;font-weight:700;text-transform:uppercase;color:var(--texto-atenuado,#78716c);">Vista previa del resumen para el cliente</span>
+          <span>📅 Días: <strong>{{ openDaysPreviewLabel() }}</strong> · Apertura <strong>{{ formatTime12h(p.openingTime) }}</strong> · Límite llegada <strong>{{ formatTime12h(p.arrivalCutoffTime) }}</strong> · Auto-confirma hasta <strong>{{ p.autoConfirmMaxPartySize }} pers.</strong></span>
+          @if (p.bookingCutoffTime) { <span>⏰ Reservas web el mismo día hasta las <strong>{{ formatTime12h(p.bookingCutoffTime) }}</strong>.</span> }
+          <span>💳 {{ p.paymentHoldMinutes }} min para enviar captura · {{ p.refundDeadlineHours ? 'Reembolso cancelando con más de ' + p.refundDeadlineHours + ' h.' : 'Sin reembolso.' }}</span>
+          <small class="texto-atenuado">⚠️ {{ p.noShowPolicyText || 'Si no llegan hasta la hora límite, la mesa será liberada para otro cliente.' }}</small>
+        </div>
       </div>
-      <div style="margin-top:14px;">
+
+      <div>
         <button type="button" class="btn btn-sm" [disabled]="saving()" (click)="savePolicy()">
           {{ saving() ? 'Guardando...' : 'Guardar reglas' }}
         </button>
