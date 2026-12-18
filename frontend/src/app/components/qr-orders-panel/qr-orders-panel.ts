@@ -52,9 +52,12 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
 
   private pollTimer?: ReturnType<typeof setInterval>;
 
-  unclaimedSessions = computed(() =>
-    this.sessions().filter((s) => s.status === 'WAITING_WAITER')
-  );
+  unclaimedSessions = computed(() => {
+    const mesasConOrdenVisible = new Set(this.visibleOrders().map((o) => o.tableId));
+    return this.sessions().filter(
+      (s) => s.status === 'WAITING_WAITER' && !mesasConOrdenVisible.has(s.tableId)
+    );
+  });
 
   // Agrupa sesiones de una misma reserva multi-mesa (ej. Mesa 01 + Mesa 04) en una sola tarjeta
   unclaimedGroups = computed(() => {
