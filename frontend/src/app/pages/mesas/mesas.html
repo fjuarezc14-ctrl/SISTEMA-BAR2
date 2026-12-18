@@ -83,10 +83,10 @@
              (click)="m.estado !== 'LIBRE' && abrirDetalle(m)">
           <div class="mesa-cabecera">
             <div class="mesa-titulo-zona">
-              <span class="mesa-icono-zona">{{ obtenerIconoZona(m.numeroMesa) }}</span>
+              <span class="mesa-icono-zona">{{ obtenerIconoZona(m) }}</span>
               <div>
                 <span class="mesa-numero">{{ m.numeroMesa }}</span>
-                <span class="mesa-zona-sub">{{ obtenerZona(m.numeroMesa) }}</span>
+                <span class="mesa-zona-sub">{{ obtenerZona(m) }}</span>
               </div>
             </div>
             <span class="badge" [ngClass]="{
@@ -99,6 +99,9 @@
           </div>
 
           <div class="mesa-info">
+            @if (etiquetaReservaGrupo(m); as resGrupo) {
+              <span class="mesa-sesion-tag">{{ resGrupo }}</span>
+            }
             @if (sesionDe(m); as ses) {
               <span class="mesa-sesion-tag" [class.esperando]="ses.status === 'WAITING_WAITER'">
                 {{ ses.assignedWaiterName ? '👤 Atiende: ' + ses.assignedWaiterName : '⏳ Esperando mozo (QR)' }}
