@@ -92,7 +92,7 @@ export class Mesas implements OnInit, OnDestroy {
   // Título y estado del panel lateral de detalle
   tituloDetalle = computed(() => {
     const m = this.mesaDetalle();
-    return m ? `${this.obtenerIconoZona(m.numeroMesa)} ${m.numeroMesa}` : '';
+    return m ? `${this.obtenerIconoZona(m)} ${m.numeroMesa}` : '';
   });
   subtituloDetalle = computed(() => {
     const m = this.mesaDetalle();
@@ -196,7 +196,7 @@ export class Mesas implements OnInit, OnDestroy {
   etiquetaReservaGrupo(mesa: Mesa): string | null {
     const ses = this.sesionDe(mesa);
     if (!ses?.reservationId) return null;
-    const hermanas = this.sesionesQr()
+    const hermanas = this.sesionesActivas()
       .filter((s) => s.reservationId === ses.reservationId && s.tableId !== mesa.id)
       .map((s) => s.tableNumber);
     const code = ses.reservationCode ? ` ${ses.reservationCode}` : '';
