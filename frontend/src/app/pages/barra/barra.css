@@ -283,6 +283,8 @@
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   color: var(--color-primario);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .trago-nombre {
