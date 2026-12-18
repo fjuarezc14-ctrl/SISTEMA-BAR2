@@ -275,7 +275,7 @@
             @if (addingGuestForId() === r.id) {
               <div class="add-guest-inline">
                 <input type="text" maxlength="100" placeholder="Nombre del invitado *" [ngModel]="newGuestName()" (ngModelChange)="newGuestName.set($event)" />
-                <input type="text" maxlength="15" placeholder="DNI (opcional)" [ngModel]="newGuestDni()" (ngModelChange)="newGuestDni.set($event)" />
+                <input type="text" inputmode="numeric" maxlength="12" placeholder="DNI / CE (opcional)" [ngModel]="newGuestDni()" (ngModelChange)="onNewGuestDniChange($event)" />
                 <button type="button" class="btn-primario btn-sm" [disabled]="busy() || !newGuestName().trim()" (click)="submitAddGuest(r.id)">Añadir</button>
                 <button type="button" class="btn-secundario btn-sm" (click)="addingGuestForId.set(null)">✕</button>
               </div>
@@ -284,7 +284,7 @@
             <div class="res-foot">
               <div class="res-foot-left">
                 <button type="button" class="btn-secundario btn-sm" [disabled]="!r.qrToken" (click)="openReservationQr(r)">🪪 QR</button>
-                @if (r.qrToken && r.status !== 'CANCELLED' && r.status !== 'NO_SHOW' && r.guests.length < 20) {
+                @if (r.qrToken && r.status !== 'CANCELLED' && r.status !== 'NO_SHOW' && r.guests.length < r.partySize) {
                   <button type="button" class="btn-secundario btn-sm" (click)="openAddGuest(r.id)">+ Invitado</button>
                 }
               </div>

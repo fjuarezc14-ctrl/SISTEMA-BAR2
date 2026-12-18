@@ -210,6 +210,9 @@ public class TableSessionService {
                 session.getOpenedAt(),
                 session.getClaimedAt(),
                 waitingMinutes,
-                pendingCount, pedidoRepository.findActivoPorMesa(session.getMesa().getId()).isPresent());
+                pendingCount,
+                pedidoRepository.findActivoPorMesa(session.getMesa().getId()).isPresent(),
+                session.getReservation() != null ? session.getReservation().getId() : null,
+                session.getReservation() != null ? session.getReservation().getReservationCode() : null);
     }
 }

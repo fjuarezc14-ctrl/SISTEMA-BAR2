@@ -78,6 +78,8 @@ export interface TableSession {
   waitingMinutes: number;
   pendingQrOrdersCount: number;
   hasOpenPosOrder?: boolean;
+  reservationId?: number | null;
+  reservationCode?: string | null;
 }
 
 export interface WaiterOption {

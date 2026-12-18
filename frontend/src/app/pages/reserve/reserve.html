@@ -220,11 +220,17 @@
   } @else {
     @if (step() === 1) {
       <section class="booking-intro">
-        <div>
-          <strong>{{ openDaysSummary() }}</strong>
-          <span>Apertura {{ formatTime12h(policy()?.openingTime || '21:30') }} · Llegada hasta {{ formatTime12h(policy()?.arrivalCutoffTime || '23:00') }}</span>
-        </div>
-        <small>{{ hasPaidZones() ? 'El costo depende de la zona elegida.' : policy()?.defaultPricingNotice || 'Reserva sin costo · Solo consumo' }}</small>
+        @if (policy(); as p) {
+          <div>
+            <strong>{{ openDaysSummary() }}</strong>
+            <span>Apertura {{ formatTime12h(p.openingTime) }} · Llegada hasta {{ formatTime12h(p.arrivalCutoffTime) }}</span>
+          </div>
+          <small>{{ hasPaidZones() ? 'El costo depende de la zona elegida.' : p.defaultPricingNotice || 'Reserva sin costo · Solo consumo' }}</small>
+        } @else {
+          <div>
+            <strong>Cargando horarios…</strong>
+          </div>
+        }
         <details>
           <summary>Condiciones de ingreso y vestimenta</summary>
           <p>{{ policy()?.entryRulesText }} · {{ policy()?.dressCodeText }}</p>
