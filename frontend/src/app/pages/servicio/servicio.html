@@ -61,32 +61,36 @@
           <p class="col-vacia">Sin mesas ni cobros QR pendientes</p>
         }
 
-        @for (s of sesionesSinMesero(); track s.id) {
-          @let urgencia = nivelUrgencia(s.waitingMinutes);
+        @for (g of gruposSinMesero(); track g.key) {
+          @let urgencia = nivelUrgencia(g.waitingMinutes);
           <div
             class="card-kanban card-espera"
             [class.card-alerta]="urgencia === 'alerta'"
             [class.card-critico]="urgencia === 'critico'">
             <div class="card-top">
-              <strong>{{ s.tableNumber }}</strong>
-              <span class="tag tag-espera" [class.tag-critico]="urgencia === 'critico'">QR escaneado</span>
+              <strong>{{ g.label }}</strong>
+              <span class="tag tag-espera" [class.tag-critico]="urgencia === 'critico'">
+                {{ g.reservationCode ? '🎟️ Reserva ' + g.reservationCode : 'QR escaneado' }}
+              </span>
             </div>
-            <p class="card-meta">Esperando mesero · {{ s.waitingMinutes }} min</p>
+            <p class="card-meta">Esperando mesero · {{ g.waitingMinutes }} min</p>
             <div class="card-acciones">
               <button
                 type="button"
                 class="btn-primario"
-                [disabled]="estaProcesando('claim-' + s.id)"
-                (click)="tomarMesa(s)">
+                [disabled]="estaProcesando('claim-' + g.primary.id)"
+                (click)="tomarGrupoMesa(g)">
                 Tomar mesa
               </button>
-              <button
-                type="button"
-                class="btn-fantasma"
-                [disabled]="estaProcesando('free-' + s.tableId)"
-                (click)="liberarMesa(s.tableId, s.tableNumber)">
-                Liberar vacía
-              </button>
+              @if (g.sessions.length === 1) {
+                <button
+                  type="button"
+                  class="btn-fantasma"
+                  [disabled]="estaProcesando('free-' + g.primary.tableId)"
+                  (click)="liberarMesa(g.primary.tableId, g.primary.tableNumber)">
+                  Liberar vacía
+                </button>
+              }
             </div>
           </div>
         }

@@ -121,10 +121,53 @@ export class Servicio implements OnInit, OnDestroy {
     return myName != null && waiterName === myName;
   }
 
-  // Columna 1A: Sesiones esperando mesero (sin asignar)
+  // Columna 1A: Sesiones esperando mesero (agrupadas por reserva si son multi-mesa)
   sesionesSinMesero = computed(() =>
     this.sesiones().filter((s) => s.status === 'WAITING_WAITER' && s.assignedWaiterId == null)
   );
+
+  gruposSinMesero = computed(() => {
+    const grupos: {
+      key: string;
+      primary: TableSession;
+      label: string;
+      reservationCode: string | null;
+      waitingMinutes: number;
+      sessions: TableSession[];
+    }[] = [];
+    const byRes = new Map<number, typeof grupos[number]>();
+    for (const s of this.sesionesSinMesero()) {
+      if (s.reservationId != null) {
+        const existing = byRes.get(s.reservationId);
+        if (existing) {
+          existing.sessions.push(s);
+          existing.label = existing.sessions.map((x) => x.tableNumber).join(' + ');
+          existing.waitingMinutes = Math.max(existing.waitingMinutes, s.waitingMinutes);
+          continue;
+        }
+        const entry = {
+          key: `res-${s.reservationId}`,
+          primary: s,
+          label: s.tableNumber,
+          reservationCode: s.reservationCode ?? null,
+          waitingMinutes: s.waitingMinutes,
+          sessions: [s],
+        };
+        byRes.set(s.reservationId, entry);
+        grupos.push(entry);
+      } else {
+        grupos.push({
+          key: `ses-${s.id}`,
+          primary: s,
+          label: s.tableNumber,
+          reservationCode: null,
+          waitingMinutes: s.waitingMinutes,
+          sessions: [s],
+        });
+      }
+    }
+    return grupos;
+  });
 
   // Columna 1B: Órdenes QR pendientes de cobro en POS
   ordenesPorCobrar = computed(() =>
@@ -181,7 +224,7 @@ export class Servicio implements OnInit, OnDestroy {
     );
   });
 
-  totalPorTomarCobrar = computed(() => this.sesionesSinMesero().length + this.ordenesPorCobrar().length);
+  totalPorTomarCobrar = computed(() => this.gruposSinMesero().length + this.ordenesPorCobrar().length);
   totalEnBarra = computed(() => this.gruposEnBarra().reduce((acc, g) => acc + g.items.length, 0));
   totalListos = computed(() => this.gruposListos().reduce((acc, g) => acc + g.items.length, 0));
   totalPorEntregar = computed(() => this.gruposRecogidos().reduce((acc, g) => acc + g.items.length, 0));
@@ -227,14 +270,14 @@ export class Servicio implements OnInit, OnDestroy {
     this.procesando.set(next);
   }
 
-  tomarMesa(session: TableSession): void {
-    const key = `claim-${session.id}`;
+  tomarGrupoMesa(grupo: { primary: TableSession; label: string; sessions: TableSession[] }): void {
+    const key = `claim-${grupo.primary.id}`;
     if (this.estaProcesando(key)) return;
     this.setProcesando(key, true);
-    this.qrOps.claimSession(session.id).subscribe({
+    forkJoin(grupo.sessions.map((s) => this.qrOps.claimSession(s.id))).subscribe({
       next: () => {
         this.setProcesando(key, false);
-        this.notif.mostrar(`${session.tableNumber} asignada a tu turno`);
+        this.notif.mostrar(`${grupo.label} asignada a tu turno`);
         this.cargarTablero(true);
       },
       error: (err) => {
@@ -243,6 +286,10 @@ export class Servicio implements OnInit, OnDestroy {
         this.cargarTablero(true);
       },
     });
+  }
+
+  tomarMesa(session: TableSession): void {
+    this.tomarGrupoMesa({ primary: session, label: session.tableNumber, sessions: [session] });
   }
 
   cobrarEnPos(orden: QrOrderSummary): void {
