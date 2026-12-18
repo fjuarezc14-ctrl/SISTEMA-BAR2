@@ -56,6 +56,55 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
     this.sessions().filter((s) => s.status === 'WAITING_WAITER')
   );
 
+  // Agrupa sesiones de una misma reserva multi-mesa (ej. Mesa 01 + Mesa 04) en una sola tarjeta
+  unclaimedGroups = computed(() => {
+    const groups: {
+      key: string;
+      primaryId: number;
+      label: string;
+      reservationCode: string | null;
+      waitingMinutes: number;
+      pendingQrOrdersCount: number;
+      sessions: TableSession[];
+    }[] = [];
+    const byRes = new Map<number, typeof groups[number]>();
+
+    for (const s of this.unclaimedSessions()) {
+      if (s.reservationId != null) {
+        const existing = byRes.get(s.reservationId);
+        if (existing) {
+          existing.sessions.push(s);
+          existing.label = existing.sessions.map((x) => x.tableNumber).join(' + ');
+          existing.waitingMinutes = Math.max(existing.waitingMinutes, s.waitingMinutes);
+          existing.pendingQrOrdersCount += s.pendingQrOrdersCount;
+          continue;
+        }
+        const entry = {
+          key: `res-${s.reservationId}`,
+          primaryId: s.id,
+          label: s.tableNumber,
+          reservationCode: s.reservationCode ?? null,
+          waitingMinutes: s.waitingMinutes,
+          pendingQrOrdersCount: s.pendingQrOrdersCount,
+          sessions: [s],
+        };
+        byRes.set(s.reservationId, entry);
+        groups.push(entry);
+      } else {
+        groups.push({
+          key: `ses-${s.id}`,
+          primaryId: s.id,
+          label: s.tableNumber,
+          reservationCode: null,
+          waitingMinutes: s.waitingMinutes,
+          pendingQrOrdersCount: s.pendingQrOrdersCount,
+          sessions: [s],
+        });
+      }
+    }
+    return groups;
+  });
+
   waitingCashOrders = computed(() =>
     this.orders().filter((o) => o.paymentStatus === 'PENDING_WAITER_CASH')
   );
@@ -122,12 +171,16 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   }
 
   claimTable(session: TableSession): void {
+    this.claimGroup({ primaryId: session.id, label: session.tableNumber, sessions: [session] });
+  }
+
+  claimGroup(group: { primaryId: number; label: string; sessions: TableSession[] }): void {
     if (this.busyId()) return;
-    this.busyId.set(session.id);
-    this.qrOps.claimSession(session.id).subscribe({
+    this.busyId.set(group.primaryId);
+    forkJoin(group.sessions.map((s) => this.qrOps.claimSession(s.id))).subscribe({
       next: () => {
         this.busyId.set(null);
-        this.notif.mostrar(`Ahora atiendes ${session.tableNumber}`, 'exito');
+        this.notif.mostrar(`Ahora atiendes ${group.label}`, 'exito');
         this.refresh();
         this.updated.emit();
       },

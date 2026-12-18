@@ -5,25 +5,26 @@
       <button type="button" class="btn-sm" (click)="refresh()">↻ Actualizar</button>
     </div>
 
-    @if (mode() === 'WAITER' && canClaimTable() && unclaimedSessions().length > 0) {
+    @if (mode() === 'WAITER' && canClaimTable() && unclaimedGroups().length > 0) {
       <div class="bolsa-mozos">
-        <span class="bolsa-titulo">Mesas esperando atención ({{ unclaimedSessions().length }})</span>
+        <span class="bolsa-titulo">Mesas esperando atención ({{ unclaimedGroups().length }})</span>
         <div class="bolsa-grid">
-          @for (s of unclaimedSessions(); track s.id) {
-            <div class="bolsa-card" [class.urgente]="s.waitingMinutes >= 2">
+          @for (g of unclaimedGroups(); track g.key) {
+            <div class="bolsa-card" [class.urgente]="g.waitingMinutes >= 2">
               <div>
-                <strong>{{ s.tableNumber }}</strong>
+                <strong>{{ g.label }}</strong>
                 <small>
-                  {{ s.pendingQrOrdersCount }} orden(es) · hace {{ s.waitingMinutes }} min
-                  @if (s.waitingMinutes >= 2) { · ⚠ Demora }
+                  @if (g.reservationCode) { 🎟️ Reserva {{ g.reservationCode }} · }
+                  {{ g.pendingQrOrdersCount }} orden(es) · hace {{ g.waitingMinutes }} min
+                  @if (g.waitingMinutes >= 2) { · ⚠ Demora }
                 </small>
               </div>
               @if (auth.esMesero() || auth.esAdmin()) {
               <button
                 type="button"
                 class="btn-primario btn-sm"
-                [disabled]="busyId() === s.id"
-                (click)="claimTable(s)">
+                [disabled]="busyId() === g.primaryId"
+                (click)="claimGroup(g)">
                 Atender Mesa
               </button>
               }

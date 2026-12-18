@@ -92,7 +92,7 @@ export class Mesas implements OnInit, OnDestroy {
   // Título y estado del panel lateral de detalle
   tituloDetalle = computed(() => {
     const m = this.mesaDetalle();
-    return m ? `${this.obtenerIconoZona(m.numeroMesa)} ${m.numeroMesa}` : '';
+    return m ? `${this.obtenerIconoZona(m)} ${m.numeroMesa}` : '';
   });
   subtituloDetalle = computed(() => {
     const m = this.mesaDetalle();
@@ -175,19 +175,34 @@ export class Mesas implements OnInit, OnDestroy {
     if (this.intervaloVivo) clearInterval(this.intervaloVivo);
   }
 
-  obtenerIconoZona(numeroMesa: string): string {
-    const n = numeroMesa.toUpperCase();
-    if (n.includes('VIP') || n.includes('BARRA')) return '🍸';
-    if (n.includes('TERRAZA')) return '⛱️';
+  obtenerIconoZona(mesa: Mesa): string {
+    const z = (mesa.zoneName || mesa.numeroMesa).toUpperCase();
+    if (z.includes('VIP') || z.includes('BOX')) return '🍸';
+    if (z.includes('TERRAZA')) return '⛱️';
+    if (z.includes('CATEDRAL')) return '🏛️';
+    if (z.includes('BARRA')) return '🍹';
     return '🍽️';
   }
 
-  obtenerZona(numeroMesa: string): string {
-    const n = numeroMesa.toUpperCase();
+  obtenerZona(mesa: Mesa): string {
+    if (mesa.zoneName && mesa.zoneName.trim()) return mesa.zoneName;
+    const n = mesa.numeroMesa.toUpperCase();
     if (n.includes('VIP')) return 'VIP Lounge';
     if (n.includes('BARRA')) return 'Barra';
     if (n.includes('TERRAZA')) return 'Terraza';
     return 'Salón Principal';
+  }
+
+  etiquetaReservaGrupo(mesa: Mesa): string | null {
+    const ses = this.sesionDe(mesa);
+    if (!ses?.reservationId) return null;
+    const hermanas = this.sesionesActivas()
+      .filter((s) => s.reservationId === ses.reservationId && s.tableId !== mesa.id)
+      .map((s) => s.tableNumber);
+    const code = ses.reservationCode ? ` ${ses.reservationCode}` : '';
+    return hermanas.length > 0
+      ? `🎟️ Reserva${code} · Unida con ${hermanas.join(', ')}`
+      : `🎟️ Reserva${code}`;
   }
 
   // --- Datos de la comanda de cada mesa ---

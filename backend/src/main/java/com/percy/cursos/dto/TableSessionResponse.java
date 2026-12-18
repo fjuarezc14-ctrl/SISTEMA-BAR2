@@ -17,4 +17,6 @@ public record TableSessionResponse(
         LocalDateTime claimedAt,
         long waitingMinutes,
         int pendingQrOrdersCount,
-        boolean hasOpenPosOrder) {}
+        boolean hasOpenPosOrder,
+        Integer reservationId,
+        String reservationCode) {}

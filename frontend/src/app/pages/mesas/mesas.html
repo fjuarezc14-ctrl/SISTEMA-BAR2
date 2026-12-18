@@ -83,10 +83,10 @@
              (click)="m.estado !== 'LIBRE' && abrirDetalle(m)">
           <div class="mesa-cabecera">
             <div class="mesa-titulo-zona">
-              <span class="mesa-icono-zona">{{ obtenerIconoZona(m.numeroMesa) }}</span>
+              <span class="mesa-icono-zona">{{ obtenerIconoZona(m) }}</span>
               <div>
                 <span class="mesa-numero">{{ m.numeroMesa }}</span>
-                <span class="mesa-zona-sub">{{ obtenerZona(m.numeroMesa) }}</span>
+                <span class="mesa-zona-sub">{{ obtenerZona(m) }}</span>
               </div>
             </div>
             <span class="badge" [ngClass]="{
@@ -99,6 +99,9 @@
           </div>
 
           <div class="mesa-info">
+            @if (etiquetaReservaGrupo(m); as resGrupo) {
+              <span class="mesa-sesion-tag">{{ resGrupo }}</span>
+            }
             @if (sesionDe(m); as ses) {
               <span class="mesa-sesion-tag" [class.esperando]="ses.status === 'WAITING_WAITER'">
                 {{ ses.assignedWaiterName ? '👤 Atiende: ' + ses.assignedWaiterName : '⏳ Esperando mozo (QR)' }}
@@ -174,12 +177,11 @@
       <input id="numMesa" type="text" [ngModel]="nuevoNumero()" (ngModelChange)="nuevoNumero.set($event)" placeholder="Ej. Mesa 12, Catedral 02" />
 
       <label for="zonaMesa">Zona / Salón</label>
-      <input id="zonaMesa" type="text" list="zonas-disponibles" [ngModel]="nuevaZona()" (ngModelChange)="nuevaZona.set($event)" placeholder="Ej. Salón Principal, Catedral, Terraza, Box VIP" />
-      <datalist id="zonas-disponibles">
+      <select id="zonaMesa" [ngModel]="nuevaZona()" (ngModelChange)="nuevaZona.set($event)">
         @for (z of zonasConfiguradas(); track z) {
-          <option [value]="z"></option>
+          <option [value]="z">{{ z }}</option>
         }
-      </datalist>
+      </select>
 
       <label for="capMesa">Capacidad Sentados</label>
       <input id="capMesa" type="number" appEditableNumber min="1" max="40" [ngModel]="nuevaCapacidad()" (ngModelChange)="nuevaCapacidad.set($event)" />

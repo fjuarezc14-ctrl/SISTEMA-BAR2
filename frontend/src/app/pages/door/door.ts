@@ -461,13 +461,22 @@ export class Door implements OnInit, OnDestroy {
     this.newGuestDni.set('');
   }
 
+  onNewGuestDniChange(raw: string): void {
+    this.newGuestDni.set((raw || '').replace(/\D+/g, '').slice(0, 12));
+  }
+
   submitAddGuest(reservationId: number): void {
     const guestName = this.newGuestName().trim();
     if (!guestName || this.busy()) return;
+    const dni = this.newGuestDni().trim();
+    if (dni && (dni.length < 8 || dni.length > 12)) {
+      this.notif.mostrar('El DNI o CE debe tener entre 8 y 12 dígitos', 'aviso');
+      return;
+    }
     this.busy.set(true);
     this.doorService.addReservationGuest(reservationId, {
       guestName,
-      documentNumber: this.newGuestDni().trim() || undefined,
+      documentNumber: dni || undefined,
       isHost: false,
     }).subscribe({
       next: (updated) => {
@@ -785,7 +794,10 @@ export class Door implements OnInit, OnDestroy {
     try {
       this.mediaStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
       this.cameraActive.set(true);
-      setTimeout(() => void this.startCameraLoop(), 150);
+      setTimeout(() => {
+        document.getElementById('door-qr-video')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        void this.startCameraLoop();
+      }, 150);
     } catch {
       this.notif.mostrar('No se pudo acceder a la cámara del dispositivo', 'error');
     }
