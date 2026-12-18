@@ -113,11 +113,9 @@
       <span class="icono-bloqueo">🔒</span>
       @if (cargando()) {
         <p role="status">Consultando tu turno…</p>
-      } @else if (auth.esMesero() || auth.esAdmin()) {
-        <h3>Abre tu turno personal para cobrar</h3>
-        <a class="btn btn-exito" routerLink="/caja/mi-turno">Abrir mi turno</a>
       } @else {
-        <h3>El cobro en el punto de venta requiere un turno de caja abierto</h3>
+        <h3>Abre el turno de caja para empezar a cobrar</h3>
+        <button type="button" class="btn btn-exito" (click)="openShiftModal()">Abrir turno de caja</button>
       }
     </div>
   } @else {
