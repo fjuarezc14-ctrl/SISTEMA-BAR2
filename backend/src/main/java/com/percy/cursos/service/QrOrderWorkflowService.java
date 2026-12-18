@@ -341,7 +341,9 @@ public class QrOrderWorkflowService {
     }
 
     private void claimSessionIfUnassigned(TableSession session, Usuario operator) {
-        if (session.getAssignedWaiter() == null && "ROLE_MESERO".equalsIgnoreCase(operator.getRol())) {
+        if (session.getAssignedWaiter() == null
+                && ("ROLE_MESERO".equalsIgnoreCase(operator.getRol())
+                        || "ROLE_ADMIN".equalsIgnoreCase(operator.getRol()))) {
             session.setAssignedWaiter(operator);
             session.setStatus(TableSessionStatus.ACTIVE);
             session.setClaimedAt(LocalDateTime.now());
