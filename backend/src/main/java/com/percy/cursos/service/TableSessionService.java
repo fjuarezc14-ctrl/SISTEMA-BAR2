@@ -68,8 +68,7 @@ public class TableSessionService {
      * si otro mozo intenta tomarla al mismo tiempo, @Version o el estado ya ACTIVE lanza 409 Conflict.
      */
     public TableSessionResponse claimSession(Integer sessionId, Usuario waiter) {
-        tableSessionRepository.lockForClaim(sessionId);
-        TableSession session = tableSessionRepository.findById(sessionId)
+        TableSession session = tableSessionRepository.findByIdForUpdate(sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Sesión de mesa no encontrada"));
 
         if (session.getStatus() == TableSessionStatus.CLOSED) {
@@ -106,8 +105,7 @@ public class TableSessionService {
 
     /** Permite al mozo asignado o a un Administrador transferir la mesa a otro mozo activo. */
     public TableSessionResponse reassignSession(Integer sessionId, Integer newWaiterId, Usuario operator, boolean isAdmin) {
-        tableSessionRepository.lockForClaim(sessionId);
-        TableSession session = tableSessionRepository.findById(sessionId)
+        TableSession session = tableSessionRepository.findByIdForUpdate(sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Sesión de mesa no encontrada"));
         if (session.getStatus() == TableSessionStatus.CLOSED) {
             throw new ConflictException("No se puede reasignar una sesión cerrada");
@@ -151,8 +149,7 @@ public class TableSessionService {
 
     /** Cierra la sesión activa y libera la mesa si no quedan órdenes pendientes de cobro/verificación. */
     public TableSessionResponse closeSession(Integer sessionId, Usuario operator) {
-        tableSessionRepository.lockForClaim(sessionId);
-        TableSession session = tableSessionRepository.findById(sessionId)
+        TableSession session = tableSessionRepository.findByIdForUpdate(sessionId)
                 .orElseThrow(() -> new ResourceNotFoundException("Sesión de mesa no encontrada"));
         WaiterOwnership.require(operator, session.getAssignedWaiter() == null ? null : session.getAssignedWaiter().getId());
         if (session.getStatus() == TableSessionStatus.CLOSED) {

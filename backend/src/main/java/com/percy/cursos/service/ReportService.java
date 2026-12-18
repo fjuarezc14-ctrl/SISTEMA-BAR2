@@ -197,27 +197,47 @@ public class ReportService {
     }
 
     private Content sales(ReportPeriod period, Integer registerId) {
-        List<Venta> sales = queries.sales(period.from(), period.to(), registerId);
+        List<Object[]> headers = queries.saleHeaders(period.from(), period.to(), registerId);
+        List<Object[]> details = queries.saleDetailRows(period.from(), period.to(), registerId);
         Map<Integer, Ranking> productRank = new HashMap<>();
         Map<Integer, Ranking> categoryRank = new HashMap<>();
         Map<Integer, Ranking> hourly = new TreeMap<>();
-        for (Venta sale : sales) {
-            int hour = sale.getFechaHoraEmision().getHour();
+        BigDecimal totalSales = ZERO;
+        for (Object[] row : headers) {
+            LocalDateTime issuedAt = (LocalDateTime) row[0];
+            BigDecimal amount = (BigDecimal) row[1];
+            totalSales = totalSales.add(amount);
+            int hour = issuedAt.getHour();
             Ranking hourTotal = hourly.computeIfAbsent(hour, key -> new Ranking("%02d:00".formatted(key)));
             hourTotal.quantity++;
-            hourTotal.revenue = hourTotal.revenue.add(sale.getTotalVenta());
-            for (DetalleVenta detail : sale.getDetalles()) {
-                Producto product = detail.getProducto();
-                var category = product.getCategoria();
-                productRank.computeIfAbsent(product.getId(), key -> new Ranking(product.getNombre())).add(detail);
-                categoryRank.computeIfAbsent(category == null ? null : category.getId(),
-                        key -> new Ranking(category == null ? "Sin categoría" : category.getNombre())).add(detail);
-            }
+            hourTotal.revenue = hourTotal.revenue.add(amount);
+        }
+        for (Object[] row : details) {
+            Integer prodId = (Integer) row[0];
+            String prodName = (String) row[1];
+            Integer catId = (Integer) row[2];
+            String catName = (String) row[3];
+            int qty = (Integer) row[4];
+            BigDecimal subtotal = (BigDecimal) row[5];
+            BigDecimal unitCost = (BigDecimal) row[6];
+            BigDecimal refCost = (BigDecimal) row[7];
+            BigDecimal effectiveCost = unitCost != null ? unitCost : refCost;
+            BigDecimal profit = effectiveCost == null ? ZERO
+                    : subtotal.subtract(effectiveCost.multiply(BigDecimal.valueOf(qty)));
+            Ranking pRank = productRank.computeIfAbsent(prodId, key -> new Ranking(prodName));
+            pRank.quantity += qty;
+            pRank.revenue = pRank.revenue.add(subtotal);
+            pRank.profit = pRank.profit.add(profit);
+            Ranking cRank = categoryRank.computeIfAbsent(catId,
+                    key -> new Ranking(catName == null ? "Sin categoría" : catName));
+            cRank.quantity += qty;
+            cRank.revenue = cRank.revenue.add(subtotal);
+            cRank.profit = cRank.profit.add(profit);
         }
         return new Content(List.of("La utilidad usa el costo registrado al momento de vender (o el costo referencial actual en ventas antiguas). Se omiten los ítems sin costo.",
                         "El ranking incluye productos de carta. Las entradas también se cuentan en el total y en las ventas por hora."),
-                List.of(metric("Ventas", Format.MONEY, sum(sales, Venta::getTotalVenta)),
-                        metric("Comprobantes", Format.NUMBER, sales.size()),
+                List.of(metric("Ventas", Format.MONEY, totalSales),
+                        metric("Comprobantes", Format.NUMBER, headers.size()),
                         metric("Utilidad bruta estimada", Format.MONEY, sum(new ArrayList<>(productRank.values()), rank -> rank.profit))),
                 List.of(rankingSection("Productos", "Producto", productRank), rankingSection("Categorías", "Categoría", categoryRank),
                         section("Ventas por hora", hourly.values().stream().map(rank -> row(rank.name, rank.quantity, rank.revenue)).toList(),
@@ -314,7 +334,7 @@ public class ReportService {
         var losses = queries.losses(period.from(), period.to());
         var cancellations = queries.cancellations(period.from(), period.to(), registerId);
         var lowStock = stock.stream().filter(product -> product.getStockActual() != null && product.getStockMinimo() != null
-                && product.getStockActual() < product.getStockMinimo()).toList();
+                && product.getStockActual() <= product.getStockMinimo()).toList();
         return new Content(List.of("El stock es una foto actual valorizada al costo referencial. Compras, mermas y stock corresponden al local.",
                         "La caja filtra las anulaciones que pueden vincularse a una venta de esa caja."),
                 List.of(metric("Stock valorizado", Format.MONEY, sum(stock, this::stockValue)),

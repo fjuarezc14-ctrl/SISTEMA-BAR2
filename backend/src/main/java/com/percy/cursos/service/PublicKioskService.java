@@ -194,8 +194,8 @@ public class PublicKioskService {
             MultipartFile receiptFile,
             String clientIp) {
         rateLimitService.checkAllowed(clientIp);
-        TableSession session = findActiveSessionByToken(sessionToken);
-        tableSessionRepository.lockForClaim(session.getId());
+        // QA-024: Bloqueo pesimista desde primera lectura sobre TableSession para evitar carrera con closeSession
+        TableSession session = findActiveSessionByTokenForUpdate(sessionToken);
         Mesa mesa = session.getMesa();
         if (!mesa.isQrEnabled()) {
             throw new ConflictException("Los pedidos por QR están deshabilitados temporalmente para esta mesa");
@@ -410,6 +410,20 @@ public class PublicKioskService {
             throw new BadRequestException("Sesión de mesa inválida");
         }
         TableSession session = tableSessionRepository.findBySessionToken(sessionToken.trim())
+                .orElseThrow(() -> new ResourceNotFoundException("Sesión de mesa no encontrada"));
+        if (session.getStatus() == TableSessionStatus.CLOSED) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.GONE,
+                    "Esta sesión ya finalizó. Escanea el QR de tu mesa para iniciar una nueva atención.");
+        }
+        return session;
+    }
+
+    private TableSession findActiveSessionByTokenForUpdate(String sessionToken) {
+        if (sessionToken == null || sessionToken.isBlank()) {
+            throw new BadRequestException("Sesión de mesa inválida");
+        }
+        TableSession session = tableSessionRepository.findBySessionTokenForUpdate(sessionToken.trim())
                 .orElseThrow(() -> new ResourceNotFoundException("Sesión de mesa no encontrada"));
         if (session.getStatus() == TableSessionStatus.CLOSED) {
             throw new org.springframework.web.server.ResponseStatusException(

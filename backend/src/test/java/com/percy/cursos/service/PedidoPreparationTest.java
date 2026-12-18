@@ -27,8 +27,10 @@ class PedidoPreparationTest {
 
     @Test
     void legacyProductsStillRequirePreparation() {
+        // Regla comercial aprobada (QA-001): barra puede pasar directo PENDIENTE -> LISTO, manteniendo EN_PREPARACION opcional
         item(null);
-        assertThrows(ConflictException.class, () -> orders.cambiarEstadoPreparacion(1, "LISTO"));
+        assertEquals("LISTO", orders.cambiarEstadoPreparacion(1, "LISTO").getEstadoPreparacion());
+        item(true);
         assertEquals("EN_PREPARACION", orders.cambiarEstadoPreparacion(1, "EN_PREPARACION").getEstadoPreparacion());
         assertEquals("LISTO", orders.cambiarEstadoPreparacion(1, "LISTO").getEstadoPreparacion());
     }

@@ -32,6 +32,25 @@ public class ReportQueries {
                 """, " AND v.cashRegister.id = :registerId", registerId, from, to);
     }
 
+    /** Proyección ligera de cabeceras de venta para evitar hidratación EAGER de entidades asociadas. */
+    public List<Object[]> saleHeaders(LocalDateTime from, LocalDateTime to, Integer registerId) {
+        return inRange(Object[].class, """
+                SELECT v.fechaHoraEmision, v.totalVenta FROM Venta v
+                WHERE v.estado = 'EMITIDA' AND v.fechaHoraEmision >= :from AND v.fechaHoraEmision < :to
+                """, " AND v.cashRegister.id = :registerId", registerId, from, to);
+    }
+
+    /** Proyección ligera de ítems vendidos para reportes sin hidratar entidades ni recetas EAGER. */
+    public List<Object[]> saleDetailRows(LocalDateTime from, LocalDateTime to, Integer registerId) {
+        return inRange(Object[].class, """
+                SELECT p.id, p.nombre, c.id, c.nombre, d.cantidad, d.subtotal, d.costoUnitario, p.costoReferencial
+                FROM DetalleVenta d
+                JOIN d.producto p LEFT JOIN p.categoria c
+                JOIN d.venta v
+                WHERE v.estado = 'EMITIDA' AND v.fechaHoraEmision >= :from AND v.fechaHoraEmision < :to
+                """, " AND v.cashRegister.id = :registerId", registerId, from, to);
+    }
+
     public List<TurnoCaja> shifts(LocalDateTime from, LocalDateTime to, Integer registerId) {
         return inRange(TurnoCaja.class, """
                 SELECT t FROM TurnoCaja t LEFT JOIN FETCH t.cashRegister JOIN FETCH t.usuario

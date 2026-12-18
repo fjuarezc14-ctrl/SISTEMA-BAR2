@@ -1,0 +1,101 @@
+name: bar-v4-qa
+
+services:
+  bar-database-qa:
+    image: postgres:16-alpine
+    container_name: bar-database-qa
+    restart: "no"
+    environment:
+      POSTGRES_DB: jaranabar_qa
+      POSTGRES_USER: jaranabar_qa
+      POSTGRES_PASSWORD: QaOnlyPass2026!
+      TZ: America/Lima
+    ports:
+      - "127.0.0.1:19182:5432"
+    volumes:
+      - bar_v4_qa_postgres_data:/var/lib/postgresql/data
+    networks:
+      - bar-v4-qa-net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U jaranabar_qa -d jaranabar_qa"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
+
+  bar-backend-qa:
+    build:
+      context: ../backend
+      dockerfile: Dockerfile
+    image: bar-v4-qa-backend:qa
+    container_name: bar-backend-qa
+    restart: "no"
+    depends_on:
+      bar-database-qa:
+        condition: service_healthy
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      TZ: America/Lima
+      SERVER_PORT: 8080
+      SPRING_DATASOURCE_URL: jdbc:postgresql://bar-database-qa:5432/jaranabar_qa
+      SPRING_DATASOURCE_USERNAME: jaranabar_qa
+      SPRING_DATASOURCE_PASSWORD: QaOnlyPass2026!
+      PAYMENT_PROVIDER: manual
+      PAYMENT_WEBHOOK_SECRET: ""
+      JWT_SECRET: UWFvbmx5U2VjcmV0S2V5Rm9ySmFyYW5hQmFyUUFUZXN0aW5nMjAyNkJhc2U2NA==
+      PIN_PEPPER: UWFvbmx5U2VjcmV0S2V5Rm9ySmFyYW5hQmFyUUFUZXN0aW5nMjAyNkJhc2U2NA==
+      CORS_ALLOWED_ORIGIN: http://127.0.0.1:19181,http://localhost:19181
+      APP_SEED_USERS: "true"
+      APP_ADMIN_PASSWORD: QaAdminPass2026!
+      APP_ADMIN_PIN: "9999"
+      APP_SEED_DEMO: "false"
+      APP_SEED_DEMO_EXTRAS: "false"
+      APP_SEED_DEMO_CASHIER: "false"
+      APP_UPLOADS_DIR: /app/uploads
+    ports:
+      - "127.0.0.1:19180:8080"
+    volumes:
+      - bar_v4_qa_uploads:/app/uploads
+    networks:
+      bar-v4-qa-net:
+        # Alias dentro de la red QA aislada para compatibilidad con frontend/nginx.conf sin modificarlo
+        aliases:
+          - bar-backend
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/api/v1/categorias > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  bar-frontend-qa:
+    build:
+      context: ../frontend
+      dockerfile: Dockerfile.multistage
+    image: bar-v4-qa-frontend:qa
+    container_name: bar-frontend-qa
+    restart: "no"
+    depends_on:
+      bar-backend-qa:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:19181:8080"
+    networks:
+      - bar-v4-qa-net
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+volumes:
+  bar_v4_qa_postgres_data:
+    name: bar_v4_qa_postgres_data
+  bar_v4_qa_uploads:
+    name: bar_v4_qa_uploads
+
+networks:
+  bar-v4-qa-net:
+    name: bar-v4-qa-net
+    driver: bridge

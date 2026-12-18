@@ -58,7 +58,7 @@ public class CajaController {
         return ResponseEntity.ok(Map.of(
                 "abierto", turnoCajaService.hayTurnoAbierto(operator),
                 "doorShiftOpen", turnoCajaService.hasOpenDoorShift(operator),
-                "anyShiftOpen", turnoCajaService.anyShiftOpen()));
+                "anyShiftOpen", turnoCajaService.isOperationOpenFor(operator)));
     }
 
     // 3. Listar historial de turnos pasados con sus diferencias de arqueo (Admin o Cajero)

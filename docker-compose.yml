@@ -1,9 +1,6 @@
-name: bar-v4
-
 services:
   bar-database:
     image: postgres:16-alpine
-    container_name: bar-database
     restart: unless-stopped
     environment:
       POSTGRES_DB: ${DB_NAME:-jaranabar}
@@ -27,8 +24,6 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
-    image: bar-v4-backend:1.0.0
-    container_name: bar-backend
     restart: unless-stopped
     depends_on:
       bar-database:
@@ -38,10 +33,13 @@ services:
       # Zona horaria del bar: el backend guarda fechas sin zona (LocalDateTime) y el navegador las
       # interpreta en hora local; en UTC el KDS marcaba "Hace 0 min" y las horas salían +5 h
       TZ: ${APP_TIMEZONE:-America/Lima}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xmx384m}
       SERVER_PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://bar-database:5432/${DB_NAME:-jaranabar}
       SPRING_DATASOURCE_USERNAME: ${DB_USER:-jaranabar}
       SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?Debe definir DB_PASSWORD en el archivo .env}
+      SPRING_FLYWAY_USER: ${SPRING_FLYWAY_USER:-${DB_USER:-jaranabar}}
+      SPRING_FLYWAY_PASSWORD: ${SPRING_FLYWAY_PASSWORD:-${DB_PASSWORD}}
       PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-manual}
       PAYMENT_WEBHOOK_SECRET: ${PAYMENT_WEBHOOK_SECRET:-}
       PIN_PEPPER: ${PIN_PEPPER:-${JWT_SECRET}}
@@ -76,18 +74,16 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile.multistage
-    image: bar-v4-frontend:1.0.0
-    container_name: bar-frontend
     restart: unless-stopped
     depends_on:
       bar-backend:
         condition: service_healthy
     ports:
-      - "${FRONTEND_PORT:-9181}:80"
+      - "127.0.0.1:${FRONTEND_PORT:-9181}:8080"
     networks:
       - bar-v4-net
     healthcheck:
-      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1:8080/ || exit 1"]
       interval: 20s
       timeout: 5s
       retries: 3
@@ -95,11 +91,8 @@ services:
 
 volumes:
   bar_v4_postgres_data:
-    name: bar_v4_postgres_data
   bar_v4_uploads:
-    name: bar_v4_uploads
 
 networks:
   bar-v4-net:
-    name: bar-v4-net
     driver: bridge

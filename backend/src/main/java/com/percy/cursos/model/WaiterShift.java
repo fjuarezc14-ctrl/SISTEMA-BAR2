@@ -101,6 +101,15 @@ public class WaiterShift {
         this.status = Status.PENDING_HANDOVER;
     }
 
+    public void finishPendingHandover(BigDecimal counted, String denominations) {
+        close(counted, denominations);
+        difference = counted.subtract(openingFloat.add(paymentShift.getTotalEfectivoSistema()));
+        paymentShift.setFechaCierre(closedAt);
+        paymentShift.setConteoEfectivoCiego(counted);
+        paymentShift.setDiferencia(difference);
+        paymentShift.setEstado("CERRADO");
+    }
+
     public void finishDirect(BigDecimal counted, String denominations) {
         close(counted, denominations);
         difference = counted.subtract(openingFloat.add(paymentShift.getTotalEfectivoSistema()));

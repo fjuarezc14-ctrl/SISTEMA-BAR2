@@ -3,6 +3,8 @@ package com.percy.cursos.service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.ZoneId;
 import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.security.access.AccessDeniedException;
@@ -373,7 +375,9 @@ public class VentaService {
     public Venta anularVenta(Integer ventaId, AnularItemRequest req, String solicitante) {
         Usuario admin = pedidoService.validarPinAdmin(req.getPinAdmin(), solicitante);
 
-        Venta venta = obtenerPorId(ventaId);
+        Venta venta = ventaRepository.findByIdForUpdate(ventaId)
+                .or(() -> ventaRepository.findById(ventaId))
+                .orElseThrow(() -> new ResourceNotFoundException("Comprobante no encontrado con ID: " + ventaId));
         if ("ANULADA".equalsIgnoreCase(venta.getEstado())) {
             throw new ConflictException("El comprobante " + venta.getComprobante() + " ya fue anulado");
         }
@@ -482,16 +486,44 @@ public class VentaService {
 
     // Turno único (y abierto) en que se registraron todos los pagos de la venta; 409 en otro caso
     private TurnoCaja resolveOpenShiftOfSale(Venta venta) {
-        List<TurnoCaja> turnos = venta.getPagos().stream()
-                .map(Pago::getTurnoCaja)
-                .filter(t -> t != null)
-                .distinct()
-                .toList();
-        boolean pagosSinTurno = venta.getPagos().stream().anyMatch(p -> p.getTurnoCaja() == null);
-        if (turnos.size() != 1 || pagosSinTurno || !turnos.get(0).isOpen()) {
-            throw new ConflictException("Solo se pueden anular comprobantes del turno de caja abierto; "
-                    + venta.getComprobante() + " pertenece a un turno ya cerrado");
+        TurnoCaja turno;
+        if (venta.getPagos().isEmpty()) {
+            boolean legCreditSale = venta.getTotalVenta() != null
+                    && venta.getTotalVenta().compareTo(BigDecimal.ZERO) == 0
+                    && venta.getReservationCredit() != null
+                    && venta.getReservationCredit().compareTo(BigDecimal.ZERO) > 0;
+            turno = legCreditSale ? venta.getTurnoCaja() : null;
+            if (turno == null || !turno.isOpen()) {
+                throw new ConflictException("Solo se pueden anular comprobantes del turno de caja abierto; "
+                        + venta.getComprobante() + " pertenece a un turno ya cerrado");
+            }
+        } else {
+            List<TurnoCaja> turnos = venta.getPagos().stream()
+                    .map(Pago::getTurnoCaja)
+                    .filter(t -> t != null)
+                    .distinct()
+                    .toList();
+            boolean pagosSinTurno = venta.getPagos().stream().anyMatch(p -> p.getTurnoCaja() == null);
+            if (turnos.size() != 1 || pagosSinTurno || !turnos.get(0).isOpen()) {
+                throw new ConflictException("Solo se pueden anular comprobantes del turno de caja abierto; "
+                        + venta.getComprobante() + " pertenece a un turno ya cerrado");
+            }
+            turno = turnos.get(0);
         }
-        return turnos.get(0);
+
+        // QA-019: Las ventas de CAJA-DIGITAL solo pueden anularse dentro de la jornada operativa vigente (corte 06:00 Lima)
+        boolean isDigital = turno.getCashRegister() != null
+                && CashRegisterBootstrapService.DIGITAL_REGISTER_CODE.equals(turno.getCashRegister().getCode());
+        if (isDigital && venta.getFechaHoraEmision() != null) {
+            LocalDateTime nowLima = LocalDateTime.now(ZoneId.of("America/Lima"));
+            LocalDateTime jornadaInicio = nowLima.toLocalTime().isBefore(LocalTime.of(6, 0))
+                    ? nowLima.toLocalDate().minusDays(1).atTime(6, 0)
+                    : nowLima.toLocalDate().atTime(6, 0);
+            if (venta.getFechaHoraEmision().isBefore(jornadaInicio)) {
+                throw new ConflictException("No se pueden anular comprobantes digitales de jornadas anteriores a la actual ("
+                        + venta.getComprobante() + ").");
+            }
+        }
+        return turno;
     }
 }

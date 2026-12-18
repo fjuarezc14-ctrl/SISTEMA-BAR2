@@ -131,11 +131,11 @@ public class PedidoController {
     public ResponseEntity<Pedido> registrarComanda(
             @Valid @RequestBody CrearPedidoRequest req,
             Authentication authentication) {
-        if (!turnoCajaService.anyShiftOpen()) {
-            throw new ConflictException("La caja está cerrada. Pide al cajero abrir turno antes de tomar pedidos.");
-        }
         Usuario usuario = usuarioRepository.findByUsername(authentication.getName())
                 .orElseThrow(() -> new ResourceNotFoundException("Usuario autenticado no encontrado: " + authentication.getName()));
+        if (!turnoCajaService.isOperationOpenFor(usuario)) {
+            throw new ConflictException("La caja está cerrada. Pide al cajero abrir turno antes de tomar pedidos.");
+        }
 
         Pedido pedido = pedidoService.registrarComanda(req, usuario);
         return ResponseEntity.status(HttpStatus.CREATED).body(pedido);

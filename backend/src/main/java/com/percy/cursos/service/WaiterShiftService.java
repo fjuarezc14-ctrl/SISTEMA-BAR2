@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -14,12 +15,14 @@ import com.percy.cursos.dto.WaiterShiftResponse;
 import com.percy.cursos.exception.BadRequestException;
 import com.percy.cursos.exception.ConflictException;
 import com.percy.cursos.exception.ResourceNotFoundException;
+import com.percy.cursos.model.BusinessProfile;
 import com.percy.cursos.model.CashAuditEvent;
 import com.percy.cursos.model.QrOrderPayment;
 import com.percy.cursos.model.QrPaymentStatus;
 import com.percy.cursos.model.TurnoCaja;
 import com.percy.cursos.model.Usuario;
 import com.percy.cursos.model.WaiterShift;
+import com.percy.cursos.repository.BusinessProfileRepository;
 import com.percy.cursos.repository.CashAuditEventRepository;
 import com.percy.cursos.repository.QrOrderPaymentRepository;
 import com.percy.cursos.repository.PagoRepository;
@@ -40,19 +43,36 @@ public class WaiterShiftService {
     private final CashAuditEventRepository audit;
     private final TurnoCajaService cashShifts;
     private final PagoRepository salesPayments;
+    private final BusinessProfileRepository businessProfiles;
 
     public WaiterShiftService(WaiterShiftRepository shifts, UsuarioRepository users,
             QrOrderPaymentRepository payments, CashAuditEventRepository audit, TurnoCajaService cashShifts,
             PagoRepository salesPayments) {
+        this(shifts, users, payments, audit, cashShifts, salesPayments, null);
+    }
+
+    @Autowired
+    public WaiterShiftService(WaiterShiftRepository shifts, UsuarioRepository users,
+            QrOrderPaymentRepository payments, CashAuditEventRepository audit, TurnoCajaService cashShifts,
+            PagoRepository salesPayments, BusinessProfileRepository businessProfiles) {
         this.salesPayments = salesPayments;
         this.shifts = shifts;
         this.users = users;
         this.payments = payments;
         this.audit = audit;
         this.cashShifts = cashShifts;
+        this.businessProfiles = businessProfiles;
     }
 
     public WaiterShiftResponse.Shift open(Usuario waiter, WaiterShiftRequests.Open request) {
+        if (businessProfiles != null) {
+            boolean enabled = businessProfiles.findById(BusinessProfile.SINGLETON_ID)
+                    .map(bp -> Boolean.TRUE.equals(bp.getWaiterPersonalShiftEnabled()))
+                    .orElse(false);
+            if (!enabled) {
+                throw new ConflictException("Los turnos personales de mozo están desactivados en la configuración del negocio.");
+            }
+        }
         BigDecimal openingFloat = request.openingFloat() == null ? BigDecimal.ZERO : request.openingFloat();
         String denominations = validateCount(openingFloat, request.denominations());
         // El bloqueo del usuario serializa la comprobación incluso si todavía no existe ningún turno.
@@ -75,7 +95,7 @@ public class WaiterShiftService {
     @Transactional(propagation = Propagation.MANDATORY)
     public TurnoCaja paymentShift(Usuario operator) {
         if (!"ROLE_MESERO".equals(operator.getRol())) {
-            var physical = cashShifts.findOpenShiftForUser(operator);
+            var physical = cashShifts.findOpenShiftForUserForUpdate(operator);
             if (physical.isPresent()) return physical.get();
             if (!"ROLE_ADMIN".equals(operator.getRol())) return cashShifts.requireOpenShiftForOperator(operator);
         }
@@ -157,7 +177,14 @@ public class WaiterShiftService {
 
     WaiterShiftResponse.Shift finish(WaiterShift shift, Usuario operator, WaiterShiftRequests.Close request) {
         String denominations = validateCount(request.countedCash(), request.denominations());
-        shift.finishDirect(request.countedCash(), denominations);
+        boolean requiresHandover = shift.getFloatGivenBy() != null
+                && shift.getOpeningFloat() != null
+                && shift.getOpeningFloat().compareTo(BigDecimal.ZERO) > 0;
+        if (requiresHandover) {
+            shift.finishPendingHandover(request.countedCash(), denominations);
+        } else {
+            shift.finishDirect(request.countedCash(), denominations);
+        }
         shifts.flush();
         recordEvent(CashAuditEvent.Type.WAITER_SHIFT_CLOSED, operator, shift, request.countedCash());
         return WaiterShiftResponse.Shift.from(shift);

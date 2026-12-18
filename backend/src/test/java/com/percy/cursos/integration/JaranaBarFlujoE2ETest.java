@@ -481,6 +481,20 @@ class JaranaBarFlujoE2ETest {
         String tokenBartender = login("bartender1", "barra123");
         String tokenCajero = login("cajero1", "caja123");
 
+        // D2 (QA-017): Requiere turno físico abierto para operar pedidos de salón
+        String hayTurnoRes = mvc.perform(get("/api/v1/caja/hay-turno-abierto")
+                .header("Authorization", "Bearer " + tokenCajero))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        boolean openedHere = false;
+        if (!mapper.readTree(hayTurnoRes).path("anyShiftOpen").asBoolean(false)) {
+            mvc.perform(post("/api/v1/caja/abrir")
+                    .header("Authorization", "Bearer " + tokenCajero)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"fondoInicial\":50.00}"))
+                    .andExpect(status().isCreated());
+            openedHere = true;
+        }
+
         JsonNode piqueos = categoriaPorNombre("Piqueos y Cocina", "Piqueos y Tapas");
         org.junit.jupiter.api.Assertions.assertEquals("COCINA", piqueos.get("estacion").asText());
         int prodCocina = crearProducto(tokenAdmin, piqueos.get("id").asInt(), "Tequeños Test " + System.nanoTime(), "15.00");
@@ -581,6 +595,14 @@ class JaranaBarFlujoE2ETest {
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"estadoPreparacion\":\"LISTO\"}"))
                 .andExpect(status().isConflict());
+
+        if (openedHere) {
+            mvc.perform(post("/api/v1/caja/cerrar")
+                    .header("Authorization", "Bearer " + tokenCajero)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content("{\"conteoEfectivoCiego\":50.00,\"forzarCierre\":true}"))
+                    .andExpect(status().isOk());
+        }
     }
 
     @Test
@@ -706,6 +728,7 @@ class JaranaBarFlujoE2ETest {
     void testComprobantesPorFactory() throws Exception {
         String tokenAdmin = login("admin", "admin123");
         String tokenCajero = login("cajero1", "caja123");
+
         asegurarTurnoAbierto(tokenCajero);
 
         int catId = categoriaPorNombre("Cervezas y RTD", "Cervezas y Bebidas").get("id").asInt();
@@ -770,6 +793,7 @@ class JaranaBarFlujoE2ETest {
     void testAnulacionDeVenta() throws Exception {
         String tokenAdmin = login("admin", "admin123");
         String tokenCajero = login("cajero1", "caja123");
+
         String tokenMesero = login("mesero1", "mesero123");
         asegurarTurnoAbierto(tokenCajero);
 

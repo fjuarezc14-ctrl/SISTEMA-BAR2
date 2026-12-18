@@ -403,8 +403,11 @@ public class PedidoService {
         }
 
         Producto producto = detalle.getProducto();
-        producto.moverExistencias(detalle.getCantidad());
-        productoRepository.save(producto);
+        // QA-020: Solo restaurar inventario de ítems aún no preparados ni entregados (PENDIENTE)
+        if ("PENDIENTE".equalsIgnoreCase(detalle.getEstadoPreparacion())) {
+            producto.moverExistencias(detalle.getCantidad());
+            productoRepository.save(producto);
+        }
 
         // Bitácora: el ítem se elimina de la comanda, así que aquí queda el motivo, el monto y quién autorizó
         anulacionRepository.save(new Anulacion("ITEM", pedido.getId(), producto, detalle.getCantidad(),

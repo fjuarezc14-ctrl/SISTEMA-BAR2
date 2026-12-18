@@ -10,6 +10,7 @@ import java.util.Optional;
 import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -19,14 +20,18 @@ import com.percy.cursos.dto.CierreCajaRequest;
 import com.percy.cursos.dto.ResumenPendientesCajaDTO;
 import com.percy.cursos.exception.ConflictException;
 import com.percy.cursos.exception.ResourceNotFoundException;
+import com.percy.cursos.model.BusinessProfile;
 import com.percy.cursos.model.CashRegister;
 import com.percy.cursos.model.Pedido;
 import com.percy.cursos.model.TurnoCaja;
 import com.percy.cursos.model.Usuario;
+import com.percy.cursos.model.WaiterShift;
+import com.percy.cursos.repository.BusinessProfileRepository;
 import com.percy.cursos.repository.CashRegisterRepository;
 import com.percy.cursos.repository.PedidoRepository;
 import com.percy.cursos.repository.TurnoCajaRepository;
 import com.percy.cursos.repository.UsuarioRepository;
+import com.percy.cursos.repository.WaiterShiftRepository;
 
 /**
  * Turnos de caja con arqueo ciego individual (Multicaja).
@@ -48,17 +53,31 @@ public class TurnoCajaService {
     private final CashRegisterRepository cashRegisterRepository;
     private final UsuarioRepository userRepository;
     private final CashOpeningService cashOpening;
+    private final WaiterShiftRepository waiterShifts;
+    private final BusinessProfileRepository businessProfiles;
 
     public TurnoCajaService(
             TurnoCajaRepository turnoCajaRepository,
             PedidoRepository pedidoRepository,
             CashRegisterRepository cashRegisterRepository,
             UsuarioRepository userRepository, CashOpeningService cashOpening) {
+        this(turnoCajaRepository, pedidoRepository, cashRegisterRepository, userRepository, cashOpening, null, null);
+    }
+
+    @Autowired
+    public TurnoCajaService(
+            TurnoCajaRepository turnoCajaRepository,
+            PedidoRepository pedidoRepository,
+            CashRegisterRepository cashRegisterRepository,
+            UsuarioRepository userRepository, CashOpeningService cashOpening,
+            WaiterShiftRepository waiterShifts, BusinessProfileRepository businessProfiles) {
         this.turnoCajaRepository = turnoCajaRepository;
         this.pedidoRepository = pedidoRepository;
         this.cashRegisterRepository = cashRegisterRepository;
         this.userRepository = userRepository;
         this.cashOpening = cashOpening;
+        this.waiterShifts = waiterShifts;
+        this.businessProfiles = businessProfiles;
     }
 
     private static String soles(BigDecimal monto) {
@@ -133,10 +152,16 @@ public class TurnoCajaService {
         return turnoCajaRepository.save(new TurnoCaja(operator, register, openingFloat));
     }
 
+    /** Turno abierto del operador bloqueado FOR UPDATE desde la primera lectura para serializar cobros concurrentes. */
+    public Optional<TurnoCaja> findOpenShiftForUserForUpdate(Usuario user) {
+        return turnoCajaRepository.findOpenByUserIdForUpdate(user.getId()).stream()
+                .filter(TurnoCajaService::isPhysicalShift)
+                .findFirst();
+    }
+
     /** Turno abierto del operador o 409 si no tiene uno (requisito para cobrar). */
-    @Transactional(readOnly = true)
     public TurnoCaja requireOpenShiftForOperator(Usuario operator) {
-        return findOpenShiftForUser(operator)
+        return findOpenShiftForUserForUpdate(operator)
                 .orElseThrow(() -> new ConflictException(
                         "No tienes un turno de caja abierto. Abre tu turno en una caja libre para registrar cobros."));
     }
@@ -195,7 +220,22 @@ public class TurnoCajaService {
 
     @Transactional(readOnly = true)
     public boolean anyShiftOpen() {
-        return !turnoCajaRepository.findAllOpen().isEmpty();
+        return turnoCajaRepository.findAllOpen().stream()
+                .anyMatch(t -> t.getCashRegister() == null || !t.getCashRegister().isVirtualChannel());
+    }
+
+    @Transactional(readOnly = true)
+    public boolean isOperationOpenFor(Usuario operator) {
+        if (anyShiftOpen()) {
+            return true;
+        }
+        if (operator == null || waiterShifts == null || businessProfiles == null) {
+            return false;
+        }
+        boolean personalEnabled = businessProfiles.findById(BusinessProfile.SINGLETON_ID)
+                .map(bp -> Boolean.TRUE.equals(bp.getWaiterPersonalShiftEnabled()))
+                .orElse(false);
+        return personalEnabled && waiterShifts.findByWaiterIdAndStatus(operator.getId(), WaiterShift.Status.OPEN).isPresent();
     }
 
     @Transactional(readOnly = true)
@@ -295,14 +335,20 @@ public class TurnoCajaService {
     // ---------------------------------------------------------------------------------------------
 
     public void acumularVentaEnTurno(TurnoCaja turno, String metodoPago, BigDecimal monto) {
-        if ("EFECTIVO".equalsIgnoreCase(metodoPago)) {
-            turno.setTotalEfectivoSistema(turno.getTotalEfectivoSistema().add(monto));
-        } else if ("YAPE".equalsIgnoreCase(metodoPago) || "PLIN".equalsIgnoreCase(metodoPago)) {
-            turno.setTotalYapeSistema(turno.getTotalYapeSistema().add(monto));
-        } else if ("TARJETA".equalsIgnoreCase(metodoPago)) {
-            turno.setTotalTarjetaSistema(turno.getTotalTarjetaSistema().add(monto));
+        // QA-023: Bloqueo pesimista sobre TurnoCaja sin EntityManager.refresh() para preservar pagos mixtos en la misma tx
+        TurnoCaja locked = turnoCajaRepository.findByIdForUpdate(turno.getId())
+                .orElseThrow(() -> new ResourceNotFoundException("Turno de caja no encontrado con ID: " + turno.getId()));
+        if (!locked.isOpen()) {
+            throw new ConflictException("El turno de caja ya fue cerrado.");
         }
-        turnoCajaRepository.saveAndFlush(turno);
+        if ("EFECTIVO".equalsIgnoreCase(metodoPago)) {
+            locked.setTotalEfectivoSistema(locked.getTotalEfectivoSistema().add(monto));
+        } else if ("YAPE".equalsIgnoreCase(metodoPago) || "PLIN".equalsIgnoreCase(metodoPago)) {
+            locked.setTotalYapeSistema(locked.getTotalYapeSistema().add(monto));
+        } else if ("TARJETA".equalsIgnoreCase(metodoPago)) {
+            locked.setTotalTarjetaSistema(locked.getTotalTarjetaSistema().add(monto));
+        }
+        turnoCajaRepository.saveAndFlush(locked);
     }
 
     // Anulación de venta: descuenta del turno lo que se había acumulado por ese método de pago
@@ -330,6 +376,17 @@ public class TurnoCajaService {
                         + " mesas abiertas, " + pendientes.getVentasRapidasPendientes()
                         + " ventas rápidas). Cóbralas antes de cerrar o confirma el cierre forzado.");
             }
+            if (waiterShifts != null && !Boolean.TRUE.equals(req.getForzarCierre())) {
+                long pendingHandovers = waiterShifts.findByStatuses(List.of(WaiterShift.Status.PENDING_HANDOVER)).stream()
+                        .filter(ws -> ws.getFloatGivenBy() != null
+                                && ws.getOpeningFloat() != null
+                                && ws.getOpeningFloat().compareTo(BigDecimal.ZERO) > 0)
+                        .count();
+                if (pendingHandovers > 0) {
+                    throw new ConflictException("Hay " + pendingHandovers
+                            + " turno(s) de mozo pendiente(s) de rendición de sencillo. Recíbelos antes de cerrar la última caja o confirma cierre forzado.");
+                }
+            }
         }
 
         turno.setFechaCierre(LocalDateTime.now());
@@ -352,10 +409,10 @@ public class TurnoCajaService {
 
     private TurnoCaja resolveShiftToClose(Usuario operator, boolean isAdmin, Integer shiftId) {
         if (shiftId == null) {
-            return findOpenShiftForUser(operator)
+            return findOpenShiftForUserForUpdate(operator)
                     .orElseThrow(() -> new ResourceNotFoundException("No tienes un turno de caja abierto para cerrar"));
         }
-        TurnoCaja turno = turnoCajaRepository.findById(shiftId)
+        TurnoCaja turno = turnoCajaRepository.findByIdForUpdate(shiftId)
                 .orElseThrow(() -> new ResourceNotFoundException("Turno de caja no encontrado"));
         boolean own = turno.getUsuario().getId().equals(operator.getId());
         if (!own && !isAdmin) {

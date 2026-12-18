@@ -2,7 +2,9 @@ package com.percy.cursos.repository;
 
 import java.util.List;
 import java.util.Optional;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -28,6 +30,15 @@ public interface TableSessionRepository extends JpaRepository<TableSession, Inte
     List<TableSession> findByStatusInOrderByOpenedAtAsc(List<TableSessionStatus> statuses);
 
     List<TableSession> findByAssignedWaiterIdAndStatusOrderByOpenedAtDesc(Integer waiterId, TableSessionStatus status);
+
+    // QA-024: Bloqueo pesimista desde primera lectura para serializar cierre de sesión y pedidos QR
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT ts FROM TableSession ts WHERE ts.id = :id")
+    Optional<TableSession> findByIdForUpdate(@Param("id") Integer id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT ts FROM TableSession ts WHERE ts.sessionToken = :token")
+    Optional<TableSession> findBySessionTokenForUpdate(@Param("token") String token);
 
     Optional<TableSession> findBySessionToken(String sessionToken);
 }

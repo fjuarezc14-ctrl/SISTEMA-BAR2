@@ -65,8 +65,10 @@ public class ReceiptSeriesCounterService {
         Integer maxExisting = ventaRepository.findUltimoCorrelativo(serie);
         int baseline = maxExisting != null ? maxExisting : 0;
 
-        ReceiptSeriesCounter counter = counterRepository.findById(serie)
-                .orElseGet(() -> new ReceiptSeriesCounter(serie, baseline));
+        // QA-023: Inicialización concurrente atómica cuando la serie todavía no existe y bloqueo pesimista FOR UPDATE
+        counterRepository.ensureSeriesRow(serie, baseline);
+        ReceiptSeriesCounter counter = counterRepository.findBySeriesForUpdate(serie)
+                .orElseThrow(() -> new IllegalStateException("No se pudo bloquear el contador de serie " + serie));
 
         int current = Math.max(counter.getLastNumber() != null ? counter.getLastNumber() : 0, baseline);
         int allocated = current + 1;

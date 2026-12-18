@@ -1,6 +1,8 @@
 package com.percy.cursos.service;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -56,13 +58,23 @@ public class ShiftAutoCloseService {
         }
         waiterShifts.flush();
 
-        // Cajas físicas que sigan abiertas (los canales digitales virtuales se mantienen)
-        for (TurnoCaja turno : cashShifts.findAllOpen()) {
-            boolean virtual = turno.getCashRegister() != null && turno.getCashRegister().isVirtualChannel();
-            if (virtual) {
+        // Cajas físicas y CAJA-DIGITAL (se reabre automáticamente en el siguiente pago); COBRO-DIRECTO lo cierra WaiterShift
+        LocalDateTime nowLima = LocalDateTime.now(ZoneId.of("America/Lima"));
+        for (TurnoCaja openShift : cashShifts.findAllOpen()) {
+            TurnoCaja turno = cashShifts.findByIdForUpdate(openShift.getId()).orElse(openShift);
+            if (!turno.isOpen()) {
                 continue;
             }
-            turno.setFechaCierre(LocalDateTime.now());
+            String regCode = turno.getCashRegister() != null ? turno.getCashRegister().getCode() : "";
+            boolean isPersonal = CashRegisterBootstrapService.PERSONAL_REGISTER_CODE.equals(regCode);
+            if (isPersonal) {
+                continue;
+            }
+            turno.setFechaCierre(nowLima);
+            if (turno.getCashRegister() != null && turno.getCashRegister().isVirtualChannel()) {
+                turno.setConteoEfectivoCiego(BigDecimal.ZERO);
+                turno.setDiferencia(BigDecimal.ZERO);
+            }
             turno.setEstado("CERRADO");
             cashShifts.save(turno);
             audit.save(new CashAuditEvent(CashAuditEvent.Type.FORCE_CLOSE, null, turno.getUsuario(), turno, null,

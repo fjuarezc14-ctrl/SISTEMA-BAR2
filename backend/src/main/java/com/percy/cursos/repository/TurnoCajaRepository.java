@@ -4,10 +4,12 @@ import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import jakarta.persistence.LockModeType;
 import com.percy.cursos.model.CashRegister;
 import com.percy.cursos.model.TurnoCaja;
 
@@ -23,6 +25,15 @@ public interface TurnoCajaRepository extends JpaRepository<TurnoCaja, Integer> {
     // Turno(s) abierto(s) del operador; las reglas de negocio garantizan como máximo uno
     @Query("SELECT t FROM TurnoCaja t WHERE t.usuario.id = :userId AND t.estado = 'ABIERTO' ORDER BY t.fechaApertura DESC")
     List<TurnoCaja> findOpenByUserId(@Param("userId") Integer userId);
+
+    // QA-023: Bloqueo pesimista focalizado desde la primera lectura para serializar cobros/cierres concurrentes
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM TurnoCaja t WHERE t.id = :id")
+    Optional<TurnoCaja> findByIdForUpdate(@Param("id") Integer id);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT t FROM TurnoCaja t WHERE t.usuario.id = :userId AND t.estado = 'ABIERTO' ORDER BY t.fechaApertura DESC")
+    List<TurnoCaja> findOpenByUserIdForUpdate(@Param("userId") Integer userId);
 
     // Turno(s) abierto(s) en una caja; las reglas de negocio garantizan como máximo uno
     @Query("SELECT t FROM TurnoCaja t WHERE t.cashRegister.id = :registerId AND t.estado = 'ABIERTO' ORDER BY t.fechaApertura DESC")

@@ -22,3 +22,6 @@ frontend/.angular/
 
 # Archivos subidos en desarrollo local (QRs y capturas de pago)
 backend/uploads/
+
+# Artefactos y logs crudos generados durante la auditoría QA
+qa-artifacts/

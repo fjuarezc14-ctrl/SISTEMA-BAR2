@@ -87,7 +87,7 @@ class OperationalRulesTest {
         var service = new TableSessionService(sessions, payments, null, null, null, null);
         var session = new TableSession();
         var waiter = user(2, "ROLE_MESERO");
-        when(sessions.findById(8)).thenReturn(Optional.of(session));
+        when(sessions.findByIdForUpdate(8)).thenReturn(Optional.of(session));
         assertThrows(AccessDeniedException.class, () -> service.closeSession(8, waiter));
         session.setAssignedWaiter(user(3, "ROLE_MESERO"));
         assertThrows(AccessDeniedException.class, () -> service.closeSession(8, waiter));

@@ -12,13 +12,19 @@ public interface DetallePedidoRepository extends JpaRepository<DetallePedido, In
     List<DetallePedido> findByPedidoId(Integer pedidoId);
 
     // Cola FIFO de barra para el KDS (incluye ventas rápidas ya cobradas; ignora solo comandas anuladas)
-    @Query("SELECT d FROM DetallePedido d WHERE d.estadoPreparacion IN ('PENDIENTE', 'EN_PREPARACION', 'LISTO') AND d.pedido.estado <> 'ANULADO' ORDER BY d.fechaHoraEnvio ASC")
+    @Query("SELECT DISTINCT d FROM DetallePedido d "
+            + "JOIN FETCH d.pedido p LEFT JOIN FETCH p.mesa LEFT JOIN FETCH p.usuario LEFT JOIN FETCH p.tableSession "
+            + "JOIN FETCH d.producto pr LEFT JOIN FETCH pr.categoria LEFT JOIN FETCH pr.receta "
+            + "WHERE d.estadoPreparacion IN ('PENDIENTE', 'EN_PREPARACION', 'LISTO') "
+            + "AND p.estado <> 'ANULADO' "
+            + "ORDER BY d.fechaHoraEnvio ASC")
     List<DetallePedido> findColaBarraFifo();
 
     // Cola de servicio en vivo para meseros (incluye RECOGIDO hasta que se entrega en mesa)
-    @Query("SELECT d FROM DetallePedido d "
-            + "WHERE d.pedido.mesa IS NOT NULL "
-            + "AND d.pedido.estado <> 'ANULADO' "
+    @Query("SELECT DISTINCT d FROM DetallePedido d "
+            + "JOIN FETCH d.pedido p JOIN FETCH p.mesa LEFT JOIN FETCH p.usuario LEFT JOIN FETCH p.tableSession "
+            + "JOIN FETCH d.producto pr LEFT JOIN FETCH pr.categoria LEFT JOIN FETCH pr.receta "
+            + "WHERE p.estado <> 'ANULADO' "
             + "AND d.estadoPreparacion IN ('PENDIENTE', 'EN_PREPARACION', 'LISTO', 'RECOGIDO') "
             + "ORDER BY d.fechaHoraEnvio ASC")
     List<DetallePedido> findColaServicioMesas();

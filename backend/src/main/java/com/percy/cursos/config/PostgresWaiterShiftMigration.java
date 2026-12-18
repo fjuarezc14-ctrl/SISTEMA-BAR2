@@ -9,6 +9,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
 import org.springframework.jdbc.core.ConnectionCallback;
@@ -20,6 +21,7 @@ import com.percy.cursos.model.WaiterShift;
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE)
+@ConditionalOnProperty(name = "spring.flyway.enabled", havingValue = "false", matchIfMissing = true)
 class PostgresWaiterShiftMigration implements ApplicationRunner {
     private static final Logger log = LoggerFactory.getLogger(PostgresWaiterShiftMigration.class);
     private static final String CONSTRAINT = "waiter_shifts_status_check";
