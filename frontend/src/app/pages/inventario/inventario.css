@@ -265,9 +265,14 @@
   .stock-qty-row, .margin-breakdown { white-space: normal; flex-wrap: wrap; }
   .stock-action-cell { width: auto; white-space: normal; }
   .stock-action-cell .acciones-celda { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .4rem; width: 100%; }
+  .inventory-table tbody { display: grid; gap: .75rem; width: 100%; max-width: 100%; }
   .inventory-table tbody tr {
     display: grid;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
     min-width: 0;
+    overflow: hidden;
     border: 1px solid var(--color-borde);
     border-radius: var(--radio-md);
     padding: var(--card-padding);
