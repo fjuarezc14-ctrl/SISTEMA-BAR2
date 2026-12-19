@@ -95,7 +95,7 @@
                   <th role="columnheader" scope="col">Producto</th>
                   <th role="columnheader" scope="col">Categoría</th>
                   <th role="columnheader" scope="col">Stock</th>
-                  <th role="columnheader" scope="col">Margen unitario</th>
+                  <th role="columnheader" scope="col">Precio venta</th>
                   <th role="columnheader" scope="col">En carta</th>
                   <th role="columnheader" scope="col">Preparación</th>
                   <th role="columnheader" scope="col">Acciones</th>
@@ -119,18 +119,20 @@
                         <small>Mín. {{ p.stockMinimo }}</small>
                       </div>
                     </td>
-                    <td role="cell" class="stock-margin" data-label="Margen unitario">
+                    <td role="cell" class="stock-margin" data-label="Precio venta">
                       @if (p.soloInsumo) {
                         <small>Insumo · Costo {{ p.costoReferencial | currency:'PEN':'S/ ' }}</small>
                       } @else {
-                      @if (p.costoReferencial != null) {
-                        <strong class="margin-value" [class.negative-margin]="p.precioVenta < p.costoReferencial">
-                          {{ p.precioVenta - p.costoReferencial | currency:'PEN':'S/ ' }}
+                        <strong class="margin-value" [class.negative-margin]="p.costoReferencial != null && p.precioVenta < p.costoReferencial">
+                          {{ p.precioVenta | currency:'PEN':'S/ ' }}
                         </strong>
-                      } @else { <strong class="margin-value">—</strong> }
-                      <small class="margin-breakdown">
-                        Venta {{ p.precioVenta | currency:'PEN':'S/ ' }}@if (p.costoReferencial != null) { · Costo {{ p.costoReferencial | currency:'PEN':'S/ ' }} }
-                      </small>
+                        <small class="margin-breakdown">
+                          @if (p.costoReferencial != null) {
+                            Costo {{ p.costoReferencial | currency:'PEN':'S/ ' }} · Ganancia {{ p.precioVenta - p.costoReferencial | currency:'PEN':'S/ ' }}
+                          } @else {
+                            Sin costo registrado
+                          }
+                        </small>
                       }
                     </td>
                     <td role="cell" data-label="En carta">
@@ -374,7 +376,7 @@
           <input id="pPrecio" [readonly]="editandoInsumo()" type="number" appEditableNumber step="0.5" [ngModel]="nuevoProd().precioVenta" (ngModelChange)="nuevoProd.update(n => ({...n, precioVenta: $event}))" />
         </div>
         <div>
-          <label for="pCosto">Costo Ref. (S/)</label>
+          <label for="pCosto">Costo de compra (S/)</label>
           <input id="pCosto" type="number" appEditableNumber step="0.5" [ngModel]="nuevoProd().costoReferencial" (ngModelChange)="nuevoProd.update(n => ({...n, costoReferencial: $event}))" />
         </div>
       </div>
