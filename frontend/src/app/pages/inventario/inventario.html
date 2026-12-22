@@ -560,10 +560,10 @@
       <label for="catDesc">Descripción:</label>
       <input id="catDesc" type="text" maxlength="200" [ngModel]="formCategoria().descripcion" (ngModelChange)="formCategoria.update(f => ({...f, descripcion: $event}))" placeholder="Ej. Hamburguesas artesanales y sánguches" />
 
-      <label for="catEstacion">Estación de preparación (KDS):</label>
+      <label for="catEstacion">Estación de preparación:</label>
       <select id="catEstacion" [ngModel]="formCategoria().estacion" (ngModelChange)="formCategoria.update(f => ({...f, estacion: $event}))">
-        <option value="BARRA">🍸 Barra (tragos y bebidas)</option>
-        <option value="COCINA">🍔 Cocina (comidas y piqueos)</option>
+        <option value="BARRA">🍸 Barra</option>
+        <option value="COCINA">🍔 Cocina</option>
       </select>
 
       <div class="modal-botones">

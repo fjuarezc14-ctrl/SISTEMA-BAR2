@@ -20,7 +20,7 @@
         class="tab-btn"
         [class.activo]="modo() === 'pin'"
         (click)="modo.set('pin'); error.set(null); pin.set('')">
-        PIN Táctil (Personal)
+        PIN de acceso
       </button>
       <button
         type="button"
@@ -79,7 +79,7 @@
     @if (modo() === 'password') {
       <form (submit)="ingresar($event)" novalidate class="form-login">
         <label for="username">Usuario</label>
-        <input id="username" [formField]="formLogin.username" autocomplete="username" placeholder="Ej. admin" />
+        <input id="username" [formField]="formLogin.username" autocomplete="username" placeholder="Ingresa tu usuario" />
         @if (formLogin.username().touched() && formLogin.username().invalid()) {
           @for (e of formLogin.username().errors(); track e) {
             <small class="error">{{ e.message }}</small>
@@ -99,16 +99,5 @@
         </button>
       </form>
     }
-
-    <div class="login-ayuda">
-      <p class="ayuda-titulo">Credenciales de demostración</p>
-      <div class="ayuda-chips">
-        <span class="chip"><strong>Admin</strong> <span class="chip-pin">PIN 1111</span><small>admin / admin123</small></span>
-        <span class="chip"><strong>Cajero</strong> <span class="chip-pin">PIN 4444</span><small>cajero1 / caja123</small></span>
-        <span class="chip"><strong>Mesero</strong> <span class="chip-pin">PIN 2222</span><small>mesero1 / mesero123</small></span>
-        <span class="chip"><strong>Bartender</strong> <span class="chip-pin">PIN 3333</span><small>bartender1 / barra123</small></span>
-        <span class="chip"><strong>Puerta</strong> <span class="chip-pin">PIN 5555</span><small>host1 / host123</small></span>
-      </div>
-    </div>
   </div>
 </div>

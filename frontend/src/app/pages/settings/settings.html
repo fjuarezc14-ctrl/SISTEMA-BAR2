@@ -272,7 +272,7 @@
           <label style="margin:0;">
             <span>Corte diario de reservas web</span>
             <input type="time" [ngModel]="p.bookingCutoffTime" (ngModelChange)="patchPolicy({ bookingCutoffTime: $event })" />
-            <small class="texto-atenuado">Hora límite para reservar el mismo día (vacío = sin corte).</small>
+            <small class="texto-atenuado">Hora límite para reservar el mismo día.</small>
           </label>
           <label style="margin:0;">
             <span>Auto-confirmar hasta (personas)</span>
@@ -347,7 +347,7 @@
         </div>
 
         <label style="margin:0;">
-          <span>Aviso de liberación de mesa (no-show)</span>
+          <span>Aviso de liberación de mesa</span>
           <input type="text" maxlength="250" [ngModel]="p.noShowPolicyText ?? ''" (ngModelChange)="patchPolicy({ noShowPolicyText: $event })"
             placeholder="Ej. Si no llegan hasta la hora límite, la mesa será liberada." />
         </label>
@@ -557,7 +557,7 @@
 @if (showResetModal()) {
   <div class="modal-overlay" (click)="!resettingDemo() && showResetModal.set(false)">
     <div class="modal-contenido" role="dialog" aria-modal="true" (click)="$event.stopPropagation()">
-      <h3>🧹 Reiniciar datos operativos (Modo Dev)</h3>
+      <h3>🧹 Reiniciar datos operativos</h3>
       <p>
         Se borrarán <strong>pagos, ventas, pedidos, turnos de caja, reservas y tickets</strong> para empezar desde cero.
       </p>

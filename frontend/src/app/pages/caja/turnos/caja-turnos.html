@@ -85,13 +85,13 @@
     <dl class="detalle-turno montos">
       <dt>Fondo inicial</dt><dd>S/ {{ t.fondoInicial.toFixed(2) }}</dd>
       <dt>Esperado en gaveta</dt><dd>{{ soles(efectivoEsperado(t)) }}</dd>
-      <dt>Contado (ciego)</dt><dd>{{ t.conteoEfectivoCiego != null ? 'S/ ' + t.conteoEfectivoCiego.toFixed(2) : '—' }}</dd>
+      <dt>Efectivo contado</dt><dd>{{ t.conteoEfectivoCiego != null ? 'S/ ' + t.conteoEfectivoCiego.toFixed(2) : '—' }}</dd>
       <dt class="total">Resultado</dt>
       <dd class="total" [class.dif-falta]="(t.diferencia ?? 0) < 0" [class.dif-sobra]="(t.diferencia ?? 0) > 0">{{ textoDiferencia(t) }}</dd>
     </dl>
 
     @if (t.totalEfectivoSistema == null) {
-      <p class="nota-oculto">Los montos del sistema se ocultan mientras el turno está abierto (arqueo ciego).</p>
+      <p class="nota-oculto">Los montos del sistema se ocultan mientras el turno está abierto.</p>
     }
   }
 </app-panel-lateral>

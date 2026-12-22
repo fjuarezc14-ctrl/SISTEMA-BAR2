@@ -182,7 +182,7 @@
 
       @if (!verFinanzas()) {
         <div class="sin-datos-panel">
-          <p>Visible solo para el Administrador (arqueo ciego).</p>
+          <p>Visible solo para el Administrador.</p>
         </div>
       } @else {
       <div class="metodos-desglose">
@@ -211,7 +211,7 @@
         <!-- Tarjetas POS -->
         <div class="metodo-item">
           <div class="metodo-cab">
-            <span class="metodo-nombre">💳 Tarjeta (Visa / Mastercard)</span>
+            <span class="metodo-nombre">💳 Tarjeta</span>
             <strong>S/ {{ totalesPorMetodo().tarjeta.toFixed(2) }} ({{ totalesPorMetodo().pctTarjeta }}%)</strong>
           </div>
           <div class="metodo-barra-bg">

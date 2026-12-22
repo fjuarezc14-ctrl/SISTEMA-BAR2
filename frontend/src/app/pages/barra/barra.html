@@ -116,7 +116,7 @@
           <!-- Botón Táctil de Avance de Estado -->
           <div class="ticket-pie">
             @if (!puedeOperar()) {
-              <div class="despachado-texto">En cola (solo lectura)</div>
+              <div class="despachado-texto">En cola</div>
             } @else if (item.estadoPreparacion === 'PENDIENTE' && isDirectDispatch(item)) {
               <button type="button" class="btn btn-kds-accion btn-exito" (click)="entregar(item)"
                 [disabled]="procesandoIds().has(item.id)">{{ item.mesaId != null ? 'Recoger' : 'Despachar' }}</button>

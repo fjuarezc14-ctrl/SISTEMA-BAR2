@@ -59,17 +59,17 @@
       </div>
       <div class="tarjeta-balance balance-efectivo">
         <span class="balance-titulo">Efectivo Sistema</span>
-        <span class="balance-monto">{{ t.totalEfectivoSistema != null ? 'S/ ' + t.totalEfectivoSistema.toFixed(2) : 'Oculto (arqueo ciego)' }}</span>
+        <span class="balance-monto">{{ t.totalEfectivoSistema != null ? 'S/ ' + t.totalEfectivoSistema.toFixed(2) : 'Oculto' }}</span>
         <span class="balance-sub">Total cobrado en efectivo</span>
       </div>
       <div class="tarjeta-balance balance-yape">
         <span class="balance-titulo">Yape / Plin</span>
-        <span class="balance-monto">{{ t.totalYapeSistema != null ? 'S/ ' + t.totalYapeSistema.toFixed(2) : 'Oculto (arqueo ciego)' }}</span>
+        <span class="balance-monto">{{ t.totalYapeSistema != null ? 'S/ ' + t.totalYapeSistema.toFixed(2) : 'Oculto' }}</span>
         <span class="balance-sub">Transferencias digitales</span>
       </div>
       <div class="tarjeta-balance balance-tarjeta">
-        <span class="balance-titulo">Tarjetas (POS)</span>
-        <span class="balance-monto">{{ t.totalTarjetaSistema != null ? 'S/ ' + t.totalTarjetaSistema.toFixed(2) : 'Oculto (arqueo ciego)' }}</span>
+        <span class="balance-titulo">Tarjetas</span>
+        <span class="balance-monto">{{ t.totalTarjetaSistema != null ? 'S/ ' + t.totalTarjetaSistema.toFixed(2) : 'Oculto' }}</span>
         <span class="balance-sub">Visa / Mastercard</span>
       </div>
     </div>
@@ -143,7 +143,7 @@
       <div class="panel-precuenta panel-mostrador">
         <h3>1. Productos de la Venta</h3>
 
-        <label for="refMostrador">Nombre / Referencia (para Barra):</label>
+        <label for="refMostrador">Nombre o referencia:</label>
         <input id="refMostrador" type="text" maxlength="80" placeholder="Ej. Cliente Barra / Para llevar"
                [ngModel]="refMostrador()" (ngModelChange)="refMostrador.set($event)" />
 
@@ -232,7 +232,7 @@
         }
 
         <div class="campo-mesa-select">
-          <label for="selectMesaCobro">Cuenta a liquidar (mesa o venta rápida):</label>
+          <label for="selectMesaCobro">Cuenta a liquidar:</label>
           <select
             id="selectMesaCobro"
             [ngModel]="seleccion()"
@@ -299,7 +299,7 @@
 
             <div class="totales-precuenta">
               <div class="renglon-totales">
-                <span>Subtotal (Sin IGV):</span>
+                <span>Subtotal:</span>
                 <span>S/ {{ (totalPagar() / 1.18).toFixed(2) }}</span>
               </div>
               <div class="renglon-totales">

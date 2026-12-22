@@ -396,7 +396,7 @@
         <div class="grid-2">
           <label class="campo">
             <span>Nombre del titular *</span>
-            <input type="text" maxlength="100" placeholder="Ej. Camila Torres" [ngModel]="contactName()" (ngModelChange)="syncHostName($event)" />
+            <input type="text" maxlength="100" placeholder="Nombre completo" [ngModel]="contactName()" (ngModelChange)="syncHostName($event)" />
           </label>
 
           <label class="campo">
@@ -406,7 +406,7 @@
         </div>
 
         <div class="occasion-wrap">
-          <span class="zone-label">Motivo de la reserva (especificar si celebran cumpleaños)</span>
+          <span class="zone-label">Motivo de la reserva</span>
           <div class="occasion-chips">
             @for (occ of occasions; track occ) {
               <button type="button" class="occasion-chip" [class.activo]="occasion() === occ" (click)="applyOccasion(occ)">
@@ -449,14 +449,14 @@
 
           <label class="checkbox-later">
             <input type="checkbox" [ngModel]="completeListLater()" (ngModelChange)="completeListLater.set($event)" />
-            <span>Completar o editar el resto de la lista después (solo registro al titular ahora)</span>
+            <span>Completar la lista de invitados después</span>
           </label>
 
           @if (showBulkPaste()) {
             <div class="bulk-paste-box">
               <p class="guests-hint">Pega un nombre por línea y lo cargaremos automáticamente:</p>
               <textarea rows="5" [ngModel]="bulkListText()" (ngModelChange)="bulkListText.set($event)"
-                placeholder="Joshua Pérez&#10;Camila Torres&#10;Luis Gómez"></textarea>
+                placeholder="Un invitado por línea"></textarea>
               <button type="button" class="btn-primario" style="margin-top:8px;" (click)="applyBulkList()">Cargar nombres</button>
             </div>
           }

@@ -104,7 +104,7 @@
       <div class="buscador-compacto">
         <input
           type="text"
-          placeholder="Filtrar por usuario, IP o método (PIN / PASSWORD)..."
+          placeholder="Filtrar por usuario, IP o método..."
           [ngModel]="filtroAuditoria()"
           (ngModelChange)="filtroAuditoria.set($event)" />
       </div>
@@ -194,24 +194,24 @@
   @if (modalCrear()) {
 
       <label for="uNombre">Nombre y Apellidos:</label>
-      <input id="uNombre" type="text" [ngModel]="nuevoUsuario().nombreCompleto" (ngModelChange)="nuevoUsuario.update(n => ({...n, nombreCompleto: $event}))" placeholder="Ej. Carlos Mendoza" />
+      <input id="uNombre" type="text" [ngModel]="nuevoUsuario().nombreCompleto" (ngModelChange)="nuevoUsuario.update(n => ({...n, nombreCompleto: $event}))" placeholder="Nombre completo" />
 
-      <label for="uUser">Nombre de Usuario (Username):</label>
-      <input id="uUser" type="text" [ngModel]="nuevoUsuario().username" (ngModelChange)="nuevoUsuario.update(n => ({...n, username: $event}))" placeholder="Ej. cmendoza" />
+      <label for="uUser">Usuario:</label>
+      <input id="uUser" type="text" [ngModel]="nuevoUsuario().username" (ngModelChange)="nuevoUsuario.update(n => ({...n, username: $event}))" placeholder="Nombre de usuario" />
 
       <label for="uPass">Contraseña de Acceso:</label>
       <input id="uPass" type="password" [ngModel]="nuevoUsuario().password" (ngModelChange)="nuevoUsuario.update(n => ({...n, password: $event}))" placeholder="••••••••" />
 
-      <label for="uPin">PIN Táctil de 4 Dígitos (Para login rápido):</label>
-      <input id="uPin" type="text" maxlength="4" [ngModel]="nuevoUsuario().pin" (ngModelChange)="nuevoUsuario.update(n => ({...n, pin: $event}))" placeholder="Ej. 5555" />
+      <label for="uPin">PIN de 4 dígitos:</label>
+      <input id="uPin" type="text" maxlength="4" [ngModel]="nuevoUsuario().pin" (ngModelChange)="nuevoUsuario.update(n => ({...n, pin: $event}))" placeholder="4 dígitos" />
 
       <label for="uRol">Rol en el Bar:</label>
       <select id="uRol" [ngModel]="nuevoUsuario().rol" (ngModelChange)="cambiarRolNuevo($event)">
-        <option value="ROLE_MESERO">Mesero (Atención y Comandas)</option>
-        <option value="ROLE_BARTENDER">Bartender (Pantalla KDS)</option>
+        <option value="ROLE_MESERO">Mesero</option>
+        <option value="ROLE_BARTENDER">Bartender</option>
         <option value="ROLE_HOST">Puerta / Recepción</option>
-        <option value="ROLE_CAJERO">Cajero (Caja y Cobros)</option>
-        <option value="ROLE_ADMIN">Administrador (Control Total)</option>
+        <option value="ROLE_CAJERO">Cajero</option>
+        <option value="ROLE_ADMIN">Administrador</option>
       </select>
 
       @if (nuevoUsuario().rol === 'ROLE_MESERO') {
@@ -248,7 +248,7 @@
   @if (usuarioEditando(); as u) {
 
       <label for="edNombre">Nombre y Apellidos:</label>
-      <input id="edNombre" type="text" [ngModel]="editNombre()" (ngModelChange)="editNombre.set($event)" placeholder="Ej. Carlos Mendoza" />
+      <input id="edNombre" type="text" [ngModel]="editNombre()" (ngModelChange)="editNombre.set($event)" placeholder="Nombre completo" />
 
       <label for="edRol">Cambiar Rol:</label>
       <select id="edRol" [ngModel]="editRol()" (ngModelChange)="cambiarRolEdit($event)">
@@ -278,10 +278,10 @@
         </div>
       }
 
-      <label for="edPass">Nueva Contraseña (opcional, dejar en blanco para mantener la actual):</label>
+      <label for="edPass">Nueva contraseña (opcional):</label>
       <input id="edPass" type="password" autocomplete="new-password" [ngModel]="editPassword()" (ngModelChange)="editPassword.set($event)" placeholder="Mínimo 6 caracteres" />
 
-      <label for="edPin">Asignar Nuevo PIN Táctil (4 dígitos):</label>
+      <label for="edPin">Nuevo PIN de 4 dígitos:</label>
       <input id="edPin" type="text" maxlength="4" [ngModel]="editPin()" (ngModelChange)="editPin.set($event)" placeholder="Dejar en blanco para mantener actual" />
   }
   <ng-container ngProjectAs="[pie]">

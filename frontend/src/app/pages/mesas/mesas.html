@@ -186,7 +186,7 @@
       <label for="capMesa">Capacidad Sentados</label>
       <input id="capMesa" type="number" appEditableNumber min="1" max="40" [ngModel]="nuevaCapacidad()" (ngModelChange)="nuevaCapacidad.set($event)" />
 
-      <label for="capMaxMesa">Aforo Máximo en Grupo (incluye de pie)</label>
+      <label for="capMaxMesa">Aforo máximo del grupo</label>
       <input id="capMaxMesa" type="number" appEditableNumber min="1" max="50" [ngModel]="nuevaCapacidadMaxima()" (ngModelChange)="nuevaCapacidadMaxima.set($event)" />
 
       <label style="display:flex;align-items:center;gap:8px;margin-top:8px;">
@@ -355,7 +355,7 @@
         @if (md.estado !== 'LIBRE') {
           <p class="detalle-vacio">Mesa abierta sin pedido todavía. Toma el primer pedido para empezar la cuenta.</p>
         } @else {
-          <p class="detalle-vacio">La mesa ya está libre (la cuenta se cobró o se canceló).</p>
+          <p class="detalle-vacio">La mesa está libre.</p>
         }
       }
   }

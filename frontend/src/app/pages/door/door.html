@@ -420,7 +420,7 @@
 
           <label class="campo-check">
             <input type="checkbox" [ngModel]="admitImmediately()" (ngModelChange)="admitImmediately.set($event)" />
-            <span>Ingreso inmediato (+ aforo al emitir)</span>
+            <span>Registrar ingreso inmediato</span>
           </label>
         </div>
 
@@ -451,7 +451,7 @@
       <div class="events-header-row">
         <div>
           <h3>Eventos</h3>
-          <p class="events-sub">Cada evento tiene su propia landing pública (/evento/:id) personalizable con colores y portada.</p>
+          <p class="events-sub">Cada evento tiene su página pública personalizable con colores y portada.</p>
         </div>
         <button type="button" class="btn-primario btn-sm" (click)="showCreateEventModal.set(true)">+ Nuevo Evento</button>
       </div>
@@ -674,7 +674,7 @@
       <div class="form-grid">
         <label class="campo">
           <span>Nombre del titular *</span>
-          <input type="text" maxlength="100" [ngModel]="resContactName()" (ngModelChange)="syncCreateResHostName($event)" placeholder="Ej. Camila Torres" />
+          <input type="text" maxlength="100" [ngModel]="resContactName()" (ngModelChange)="syncCreateResHostName($event)" placeholder="Nombre completo" />
         </label>
         <label class="campo">
           <span>Teléfono *</span>

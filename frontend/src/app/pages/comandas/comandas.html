@@ -15,7 +15,7 @@
             id="selectMesa"
             [ngModel]="mesaSeleccionadaId()"
             (ngModelChange)="seleccionarMesa($event)">
-            <option [ngValue]="null">🚶 Sin mesa (Cliente de pie / Mozo)</option>
+            <option [ngValue]="null">🚶 Sin mesa / Barra</option>
             @for (m of mesas(); track m.id) {
               <option [ngValue]="m.id">
                 {{ m.numeroMesa }} (Cap: {{ m.capacidad }} | {{ m.estado }})
