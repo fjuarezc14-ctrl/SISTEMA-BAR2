@@ -57,7 +57,13 @@ export class Kiosk implements OnInit, OnDestroy {
   waiterTransferNotice = signal<string | null>(null);
 
   readonly quickNotes = ['Sin hielo', 'Bien helada', 'Poco dulce', 'Sin limón'];
-  private pollTimer?: ReturnType<typeof setInterval>;
+  private pollTimer?: ReturnType<typeof setTimeout>;
+  private readonly onVisibilityChange = () => {
+    if (!document.hidden && this.sessionToken && !this.sessionEnded()) {
+      this.refreshOrdersAndSession();
+      this.schedulePoll();
+    }
+  };
 
   // Agrupación editorial por categorías para mostrar la carta como menú impreso
   menuSections = computed<MenuSection[]>(() => {
@@ -115,9 +121,8 @@ export class Kiosk implements OnInit, OnDestroy {
       if (sToken) {
         this.sessionToken = sToken;
         this.loadKioskData();
-        if (!this.pollTimer) {
-          this.pollTimer = setInterval(() => this.refreshOrdersAndSession(), 5000);
-        }
+        document.addEventListener('visibilitychange', this.onVisibilityChange);
+        this.schedulePoll();
       } else if (tableQr) {
         this.resolveTableEntry(tableQr);
       } else {
@@ -128,7 +133,21 @@ export class Kiosk implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
-    if (this.pollTimer) clearInterval(this.pollTimer);
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
+    if (this.pollTimer) clearTimeout(this.pollTimer);
+  }
+
+  private schedulePoll(): void {
+    if (this.pollTimer) clearTimeout(this.pollTimer);
+    if (!this.sessionToken || this.sessionEnded()) return;
+    const hasActive = this.orders().some((o) =>
+      o.paymentStatus !== 'REJECTED' && o.items?.some((it) => it.preparationStatus !== 'ENTREGADO')
+    );
+    const delayMs = hasActive ? 8000 : 20000;
+    this.pollTimer = setTimeout(() => {
+      if (!document.hidden) this.refreshOrdersAndSession();
+      this.schedulePoll();
+    }, delayMs);
   }
 
   private resolveTableEntry(tableQrToken: string): void {

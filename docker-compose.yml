@@ -2,6 +2,21 @@ services:
   bar-database:
     image: postgres:16-alpine
     restart: unless-stopped
+    command:
+      - postgres
+      - -c
+      - shared_buffers=64MB
+      - -c
+      - effective_cache_size=128MB
+      - -c
+      - work_mem=4MB
+      - -c
+      - maintenance_work_mem=32MB
+      - -c
+      - max_connections=40
+      - -c
+      - checkpoint_completion_target=0.9
+    mem_limit: ${DB_MEM_LIMIT:-192m}
     environment:
       POSTGRES_DB: ${DB_NAME:-jaranabar}
       POSTGRES_USER: ${DB_USER:-jaranabar}
@@ -25,6 +40,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     restart: unless-stopped
+    mem_limit: ${BACKEND_MEM_LIMIT:-420m}
     depends_on:
       bar-database:
         condition: service_healthy
@@ -33,7 +49,7 @@ services:
       # Zona horaria del bar: el backend guarda fechas sin zona (LocalDateTime) y el navegador las
       # interpreta en hora local; en UTC el KDS marcaba "Hace 0 min" y las horas salían +5 h
       TZ: ${APP_TIMEZONE:-America/Lima}
-      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xmx384m}
+      JAVA_TOOL_OPTIONS: ${JAVA_TOOL_OPTIONS:--Xms64m -Xmx256m -XX:+UseSerialGC -XX:MaxMetaspaceSize=160m -XX:ReservedCodeCacheSize=64m -Xss256k -XX:MinHeapFreeRatio=10 -XX:MaxHeapFreeRatio=20}
       SERVER_PORT: 8080
       SPRING_DATASOURCE_URL: jdbc:postgresql://bar-database:5432/${DB_NAME:-jaranabar}
       SPRING_DATASOURCE_USERNAME: ${DB_USER:-jaranabar}
@@ -75,6 +91,7 @@ services:
       context: ./frontend
       dockerfile: Dockerfile.multistage
     restart: unless-stopped
+    mem_limit: ${FRONTEND_MEM_LIMIT:-64m}
     depends_on:
       bar-backend:
         condition: service_healthy

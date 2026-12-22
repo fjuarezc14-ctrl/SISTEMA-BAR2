@@ -373,7 +373,9 @@ export class Reserve implements OnInit, OnDestroy {
       const deadline = Date.parse(pass.paymentExpiresAt! + '-05:00');
       this.startClock({ deadline, checkout: pass.checkoutToken, code: pass.reservationCode, downloaded: waiting });
       if (!pass.receiptAvailable) this.loadMethods();
-      this.checkoutPoll = setInterval(() => this.refreshPayment(), waiting ? 10000 : 15000);
+      this.checkoutPoll = setInterval(() => {
+        if (!document.hidden) this.refreshPayment();
+      }, waiting ? 10000 : 15000);
       this.scrollTo('reservation-top');
       return;
     }

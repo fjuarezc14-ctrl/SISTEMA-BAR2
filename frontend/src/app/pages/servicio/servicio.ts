@@ -54,6 +54,9 @@ export class Servicio implements OnInit, OnDestroy {
   private intervaloHora: ReturnType<typeof setInterval> | null = null;
   private sincronizando = false;
   private cargaInicialLista = false;
+  private readonly onVisibilityChange = () => {
+    if (!document.hidden) this.cargarTablero(true);
+  };
 
   puedeCobrarEnServicio = computed(
     () => !this.auth.esMesero() || !!this.businessProfile.profile().waiterPersonalShiftEnabled
@@ -63,11 +66,17 @@ export class Servicio implements OnInit, OnDestroy {
     this.businessProfile.ensureLoaded();
     this.soloMisMesas.set(this.auth.esMesero());
     this.cargarTablero();
-    this.intervaloVivo = setInterval(() => this.cargarTablero(true), 7000);
-    this.intervaloHora = setInterval(() => this.horaActual.set(Date.now()), 30000);
+    document.addEventListener('visibilitychange', this.onVisibilityChange);
+    this.intervaloVivo = setInterval(() => {
+      if (!document.hidden) this.cargarTablero(true);
+    }, 7000);
+    this.intervaloHora = setInterval(() => {
+      if (!document.hidden) this.horaActual.set(Date.now());
+    }, 30000);
   }
 
   ngOnDestroy(): void {
+    document.removeEventListener('visibilitychange', this.onVisibilityChange);
     if (this.intervaloVivo) clearInterval(this.intervaloVivo);
     if (this.intervaloHora) clearInterval(this.intervaloHora);
   }

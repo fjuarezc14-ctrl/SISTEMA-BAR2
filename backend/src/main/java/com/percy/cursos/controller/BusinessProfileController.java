@@ -1,5 +1,6 @@
 package com.percy.cursos.controller;
 
+import java.util.concurrent.atomic.AtomicReference;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -22,6 +23,7 @@ import jakarta.validation.constraints.Size;
 public class BusinessProfileController {
 
     private final BusinessProfileRepository repository;
+    private final AtomicReference<BusinessProfile> cachedProfile = new AtomicReference<>();
 
     public BusinessProfileController(BusinessProfileRepository repository) {
         this.repository = repository;
@@ -42,8 +44,13 @@ public class BusinessProfileController {
 
     @GetMapping
     public ResponseEntity<BusinessProfile> getProfile() {
+        BusinessProfile cached = cachedProfile.get();
+        if (cached != null) {
+            return ResponseEntity.ok(cached);
+        }
         BusinessProfile profile = repository.findById(BusinessProfile.SINGLETON_ID)
                 .orElseGet(() -> repository.save(new BusinessProfile()));
+        cachedProfile.set(profile);
         return ResponseEntity.ok(profile);
     }
 
@@ -60,6 +67,8 @@ public class BusinessProfileController {
         profile.setReceiptFooter(req.receiptFooter().trim());
         profile.setWaiterPersonalShiftEnabled(Boolean.TRUE.equals(req.waiterPersonalShiftEnabled()));
         profile.setKitchenEnabled(Boolean.TRUE.equals(req.kitchenEnabled()));
-        return ResponseEntity.ok(repository.save(profile));
+        BusinessProfile saved = repository.save(profile);
+        cachedProfile.set(saved);
+        return ResponseEntity.ok(saved);
     }
 }
