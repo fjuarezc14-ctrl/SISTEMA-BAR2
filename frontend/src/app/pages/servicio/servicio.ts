@@ -8,6 +8,7 @@ import { DetallePedido } from '../../models/detalle-pedido.model';
 import { QrOrderSummary, TableSession } from '../../models/kiosk.model';
 import { Mesa } from '../../models/mesa.model';
 import { AuthService } from '../../services/auth.service';
+import { BusinessProfileService } from '../../services/business-profile.service';
 import { MesaService } from '../../services/mesa.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { PedidoService } from '../../services/pedido.service';
@@ -31,6 +32,7 @@ interface GrupoMesaItems {
 })
 export class Servicio implements OnInit, OnDestroy {
   protected auth = inject(AuthService);
+  protected businessProfile = inject(BusinessProfileService);
   private mesaService = inject(MesaService);
   private pedidoService = inject(PedidoService);
   private qrOps = inject(QrOperationsService);
@@ -53,7 +55,12 @@ export class Servicio implements OnInit, OnDestroy {
   private sincronizando = false;
   private cargaInicialLista = false;
 
+  puedeCobrarEnServicio = computed(
+    () => !this.auth.esMesero() || !!this.businessProfile.profile().waiterPersonalShiftEnabled
+  );
+
   ngOnInit(): void {
+    this.businessProfile.ensureLoaded();
     this.soloMisMesas.set(this.auth.esMesero());
     this.cargarTablero();
     this.intervaloVivo = setInterval(() => this.cargarTablero(true), 7000);

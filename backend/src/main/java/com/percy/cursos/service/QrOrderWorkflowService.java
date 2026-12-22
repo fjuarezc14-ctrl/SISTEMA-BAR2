@@ -95,12 +95,18 @@ public class QrOrderWorkflowService {
             throw new ConflictException("Esta orden no está pendiente de verificación digital");
         }
 
+        waiterShifts.requireWaiterCashAllowed(operator);
         ensureOrderAccess(qr.getTableSession(), operator);
         claimSessionIfUnassigned(qr.getTableSession(), operator);
         releaseOrderToKds(qr.getPedido());
 
-        TurnoCaja shift = "ROLE_CAJERO".equals(operator.getRol())
-                ? turnoCajaService.getOrOpenDigitalChannelShift(operator) : waiterShifts.paymentShift(operator);
+        TurnoCaja shift;
+        if ("ROLE_CAJERO".equals(operator.getRol())) {
+            shift = turnoCajaService.findOpenShiftForUserForUpdate(operator)
+                    .orElseGet(() -> turnoCajaService.getOrOpenDigitalChannelShift(operator));
+        } else {
+            shift = waiterShifts.paymentShift(operator);
+        }
         waiterShifts.linkPersonalPayment(qr, shift);
         List<ItemPagoRequest> pagos = List.of(buildPagoRequest(
                 qr.getDigitalChannel().name(),
@@ -161,6 +167,7 @@ public class QrOrderWorkflowService {
                 && qr.getStatus() != QrPaymentStatus.PENDING_DIGITAL_VERIFY) {
             throw new ConflictException("Esta orden QR ya fue cobrada o rechazada");
         }
+        waiterShifts.requireWaiterCashAllowed(operator);
         ensureOrderAccess(qr.getTableSession(), operator);
         TurnoCaja shift = waiterShifts.paymentShift(operator);
         claimSessionIfUnassigned(qr.getTableSession(), operator);
@@ -196,6 +203,7 @@ public class QrOrderWorkflowService {
             throw new ConflictException("Esta orden no está pendiente de cobro en mesa.");
         }
 
+        waiterShifts.requireWaiterCashAllowed(operator);
         ensureOrderAccess(qr.getTableSession(), operator);
         TurnoCaja ledger = waiterShifts.paymentShift(operator);
         claimSessionIfUnassigned(qr.getTableSession(), operator);
@@ -273,6 +281,7 @@ public class QrOrderWorkflowService {
 
     /** Rechaza un voucher fraudulento o anula una orden QR antes de que entre al KDS. */
     public QrOrderSummaryResponse rejectOrder(Integer qrPaymentId, QrOrderRejectRequest req, Usuario operator) {
+        waiterShifts.requireWaiterCashAllowed(operator);
         QrOrderPayment qr = findQrPayment(qrPaymentId);
         ensureOrderAccess(qr.getTableSession(), operator);
         if (qr.getStatus() == QrPaymentStatus.VERIFIED_AND_SETTLED || qr.getStatus() == QrPaymentStatus.COLLECTED_BY_WAITER) {

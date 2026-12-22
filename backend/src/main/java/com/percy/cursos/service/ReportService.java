@@ -88,38 +88,144 @@ public class ReportService {
     private Content cash(ReportPeriod period, Integer registerId) {
         List<Venta> sales = queries.sales(period.from(), period.to(), registerId);
         List<TurnoCaja> shifts = queries.shifts(period.from(), period.to(), registerId);
-        Map<String, Map<String, BigDecimal>> byRegister = new TreeMap<>();
+        Map<String, RegisterCashTotals> byRegister = new TreeMap<>();
         Map<String, Map<String, BigDecimal>> byChannel = new LinkedHashMap<>();
+        Map<Integer, ShiftSalesTotals> byShift = new HashMap<>();
         for (String channel : List.of("SALON", "QR_TABLE", "QUICK_SALE", "DOOR")) {
             byChannel.put(channel, new HashMap<>());
         }
         for (Venta sale : sales) {
-            Map<String, BigDecimal> registerTotals = byRegister.computeIfAbsent(registerCode(sale.getCashRegister()), key -> new HashMap<>());
+            CashRegister reg = sale.getCashRegister();
+            String code = registerCode(reg);
+            String name = reg != null ? reg.getName() : "Sin caja asignada";
+            boolean virtual = reg != null && reg.isVirtualChannel();
+            RegisterCashTotals registerTotals = byRegister.computeIfAbsent(code, key -> new RegisterCashTotals(code, name, virtual));
+            registerTotals.salesCount++;
+            if (sale.getTurnoCaja() != null) {
+                ShiftSalesTotals shiftTotals = byShift.computeIfAbsent(sale.getTurnoCaja().getId(), k -> new ShiftSalesTotals());
+                shiftTotals.salesCount++;
+                shiftTotals.revenue = shiftTotals.revenue.add(sale.getTotalVenta() != null ? sale.getTotalVenta() : ZERO);
+            }
             Map<String, BigDecimal> channelTotals = byChannel.get(channel(sale));
             sale.getPagos().forEach(payment -> {
-                registerTotals.merge(payment.getMetodoPago(), payment.getMontoPagado(), BigDecimal::add);
+                registerTotals.payments.merge(payment.getMetodoPago(), payment.getMontoPagado(), BigDecimal::add);
                 channelTotals.merge(payment.getMetodoPago(), payment.getMontoPagado(), BigDecimal::add);
             });
         }
         for (TurnoCaja shift : shifts) {
-            byRegister.computeIfAbsent(registerCode(shift.getCashRegister()), key -> new HashMap<>());
+            CashRegister reg = shift.getCashRegister();
+            String code = registerCode(reg);
+            String name = reg != null ? reg.getName() : "Sin caja asignada";
+            boolean virtual = reg != null && reg.isVirtualChannel();
+            RegisterCashTotals registerTotals = byRegister.computeIfAbsent(code, key -> new RegisterCashTotals(code, name, virtual));
+            registerTotals.shiftsCount++;
+            if (inside(shift.getFechaCierre(), period) && shift.getDiferencia() != null) {
+                registerTotals.difference = registerTotals.difference.add(shift.getDiferencia());
+            }
         }
+        List<RegisterCashTotals> activeRegisters = byRegister.values().stream()
+                .filter(r -> !r.virtual || r.salesCount > 0)
+                .toList();
+
+        List<Column> registerCols = new ArrayList<>();
+        registerCols.add(text("Caja"));
+        registerCols.add(text("Nombre"));
+        registerCols.add(number("Turnos"));
+        registerCols.add(number("Ventas"));
+        PAYMENT_METHODS.forEach(method -> registerCols.add(money(method)));
+        registerCols.add(money("Otros"));
+        registerCols.add(money("Total"));
+        registerCols.add(money("Diferencia de arqueos"));
+
+        int totalShifts = 0;
+        int totalSales = 0;
+        Map<String, BigDecimal> grandPayments = new HashMap<>();
+        BigDecimal grandOther = ZERO;
+        BigDecimal grandTotal = ZERO;
+        BigDecimal grandDiff = ZERO;
+        List<List<Object>> registerRows = new ArrayList<>();
+        for (RegisterCashTotals r : activeRegisters) {
+            List<Object> values = new ArrayList<>();
+            values.add(r.code);
+            values.add(r.name);
+            values.add(r.shiftsCount);
+            values.add(r.salesCount);
+            BigDecimal known = ZERO;
+            for (String method : PAYMENT_METHODS) {
+                BigDecimal amount = r.payments.getOrDefault(method, ZERO);
+                values.add(amount);
+                known = known.add(amount);
+                grandPayments.merge(method, amount, BigDecimal::add);
+            }
+            BigDecimal total = r.payments.values().stream().reduce(ZERO, BigDecimal::add);
+            BigDecimal other = total.subtract(known);
+            values.add(other);
+            values.add(total);
+            values.add(r.difference);
+            registerRows.add(values);
+
+            totalShifts += r.shiftsCount;
+            totalSales += r.salesCount;
+            grandOther = grandOther.add(other);
+            grandTotal = grandTotal.add(total);
+            grandDiff = grandDiff.add(r.difference);
+        }
+        if (!activeRegisters.isEmpty()) {
+            List<Object> totalRow = new ArrayList<>();
+            totalRow.add("TOTAL GENERAL");
+            totalRow.add("");
+            totalRow.add(totalShifts);
+            totalRow.add(totalSales);
+            for (String method : PAYMENT_METHODS) {
+                totalRow.add(grandPayments.getOrDefault(method, ZERO));
+            }
+            totalRow.add(grandOther);
+            totalRow.add(grandTotal);
+            totalRow.add(grandDiff);
+            registerRows.add(totalRow);
+        }
+
         List<List<Object>> shiftRows = shifts.stream()
                 .sorted(Comparator.comparing(TurnoCaja::getFechaApertura).reversed())
-                .map(shift -> row(shift.getId(), registerCode(shift.getCashRegister()), shift.getUsuario().getNombreCompleto(),
-                        time(shift.getFechaApertura()), time(shift.getFechaCierre()), shift.getEstado(),
-                        shift.getFondoInicial(), shift.getOpeningDifference(), shift.getConteoEfectivoCiego(), shift.getDiferencia()))
+                .map(shift -> {
+                    ShiftSalesTotals st = byShift.getOrDefault(shift.getId(), new ShiftSalesTotals());
+                    return row(shift.getId(), registerCode(shift.getCashRegister()), shift.getUsuario().getNombreCompleto(),
+                            time(shift.getFechaApertura()), time(shift.getFechaCierre()), shift.getEstado(),
+                            st.salesCount, st.revenue,
+                            shift.getFondoInicial(), shift.getOpeningDifference(), shift.getConteoEfectivoCiego(), shift.getDiferencia());
+                })
                 .toList();
         BigDecimal difference = sum(shifts, shift -> inside(shift.getFechaCierre(), period) ? shift.getDiferencia() : ZERO);
         return new Content(List.of("La recaudación usa la fecha de emisión. Cada arqueo corresponde al turno completo."),
                 List.of(metric("Recaudación", Format.MONEY, sum(sales, Venta::getTotalVenta)),
                         metric("Ventas emitidas", Format.NUMBER, sales.size()),
                         metric("Diferencia de cierres del periodo", Format.MONEY, difference)),
-                List.of(paymentSection("Recaudación por caja", "Caja", byRegister),
+                List.of(new Section("Recaudación por caja", registerCols, registerRows),
                         paymentSection("Recaudación por canal", "Canal", byChannel),
                         section("Turnos y arqueos", shiftRows, number("Turno"), text("Caja"), text("Cajero"),
-                                text("Apertura"), text("Cierre"), text("Estado"), money("Fondo"),
-                                money("Diferencia de apertura"), money("Contado"), money("Diferencia"))));
+                                text("Apertura"), text("Cierre"), text("Estado"), number("Ventas"), money("Total vendido"),
+                                money("Fondo"), money("Diferencia de apertura"), money("Contado"), money("Diferencia"))));
+    }
+
+    private static final class RegisterCashTotals {
+        private final String code;
+        private final String name;
+        private final boolean virtual;
+        private int shiftsCount;
+        private int salesCount;
+        private BigDecimal difference = ZERO;
+        private final Map<String, BigDecimal> payments = new HashMap<>();
+
+        private RegisterCashTotals(String code, String name, boolean virtual) {
+            this.code = code;
+            this.name = name;
+            this.virtual = virtual;
+        }
+    }
+
+    private static final class ShiftSalesTotals {
+        private int salesCount;
+        private BigDecimal revenue = ZERO;
     }
 
     private Content waiterCash(ReportPeriod period, Integer registerId) {

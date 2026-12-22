@@ -73,7 +73,7 @@
         <span class="balance-sub">Visa / Mastercard</span>
       </div>
     </div>
-    @if (auth.esAdmin() || auth.esCajero()) {
+    @if (auth.esAdmin() || (auth.esCajero() && businessProfile.profile().waiterPersonalShiftEnabled)) {
       <div style="margin-top:0.5rem;">
         <button type="button" class="btn-secundario btn-sm" aria-controls="rendiciones-mozos"
             [attr.aria-expanded]="showWaiterHandovers()"
@@ -113,6 +113,9 @@
       <span class="icono-bloqueo">🔒</span>
       @if (cargando()) {
         <p role="status">Consultando tu turno…</p>
+      } @else if (auth.esMesero()) {
+        <h3>Abre tu turno personal para poder cobrar tus mesas</h3>
+        <a class="btn btn-exito" routerLink="/caja/mi-turno">Ir a Mi turno</a>
       } @else {
         <h3>Abre el turno de caja para empezar a cobrar</h3>
         <button type="button" class="btn btn-exito" (click)="openShiftModal()">Abrir turno de caja</button>

@@ -10,9 +10,12 @@ import {
   RegisterSummary,
   ShiftSummary,
 } from '../../../models/cash-register.model';
+import { finalize } from 'rxjs';
+import { BusinessProfileService } from '../../../services/business-profile.service';
 import { CajaService } from '../../../services/caja.service';
 import { CashRegisterService } from '../../../services/cash-register.service';
 import { NotificacionService } from '../../../services/notificacion.service';
+import { ReportService } from '../../../services/report.service';
 
 type RangePreset = 'TODAY' | 'YESTERDAY' | 'LAST_7_DAYS' | 'THIS_MONTH' | 'CUSTOM';
 
@@ -46,6 +49,8 @@ function addDays(date: Date, days: number): Date {
 export class CashConsolidated implements OnInit, OnDestroy {
   private cashRegisterService = inject(CashRegisterService);
   private cajaService = inject(CajaService);
+  private reportService = inject(ReportService);
+  protected businessProfile = inject(BusinessProfileService);
   private notif = inject(NotificacionService);
 
   protected readonly methods = PAYMENT_METHOD_KEYS;
@@ -62,7 +67,15 @@ export class CashConsolidated implements OnInit, OnDestroy {
 
   summary = signal<ConsolidatedSummary | null>(null);
   loading = signal<boolean>(false);
+  exporting = signal<string | null>(null);
   expandedRegisterId = signal<number | null>(null);
+
+  showWaiterSections = computed(() => {
+    const s = this.summary();
+    return !!this.businessProfile.profile().waiterPersonalShiftEnabled
+      || (s?.waiterCashOnHand?.length ?? 0) > 0
+      || (s?.receivedHandovers?.length ?? 0) > 0;
+  });
 
   // Cierre administrativo de un turno (ej. cajero que se fue sin cerrar)
   closingShift = signal<{ register: RegisterSummary; shift: ShiftSummary } | null>(null);
@@ -76,6 +89,7 @@ export class CashConsolidated implements OnInit, OnDestroy {
   private refreshTimer?: ReturnType<typeof setInterval>;
 
   ngOnInit(): void {
+    this.businessProfile.ensureLoaded();
     this.load();
     // Refresco automático solo mientras se mira el día de hoy y la pestaña está visible
     this.refreshTimer = setInterval(() => {
@@ -142,6 +156,36 @@ export class CashConsolidated implements OnInit, OnDestroy {
         if (msg) this.notif.mostrar(msg);
       },
     });
+  }
+
+  exportReport(format: 'xlsx' | 'pdf', registerId: number | null = null, registerCode?: string): void {
+    if (!this.from() || !this.to() || this.exporting() !== null) return;
+    const key = `${format}-${registerId ?? 'all'}`;
+    this.exporting.set(key);
+    const toDate = new Date(`${this.to()}T00:00:00`);
+    const nextDay = toIsoDate(addDays(toDate, 1));
+    this.reportService
+      .download('cash', format, {
+        from: `${this.from()}T00:00`,
+        to: `${nextDay}T00:00`,
+        cashRegisterId: registerId,
+      })
+      .pipe(finalize(() => this.exporting.set(null)))
+      .subscribe({
+        next: (blob) => {
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement('a');
+          link.href = url;
+          const suffix = registerCode ? `-${registerCode.toLowerCase()}` : '-multicaja';
+          link.download = `reporte-caja${suffix}-${this.from()}.${format}`;
+          link.click();
+          setTimeout(() => URL.revokeObjectURL(url), 1000);
+        },
+        error: (e) => {
+          const msg = extraerErrorApi(e, 'No se pudo descargar el reporte.');
+          if (msg) this.notif.mostrar(msg, 'error');
+        },
+      });
   }
 
   toggleRegister(registerId: number): void {

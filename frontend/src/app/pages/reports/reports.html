@@ -17,7 +17,7 @@
   </header>
 
   <nav class="report-tabs tabs-segmentadas" aria-label="Reportes gerenciales">
-    @for (tab of tabs; track tab.id) {
+    @for (tab of tabs(); track tab.id) {
       <button type="button" [class.selected]="type() === tab.id" [class.activo]="type() === tab.id"
         [attr.aria-pressed]="type() === tab.id" (click)="selectTab(tab.id)">{{ tab.label }}</button>
     }

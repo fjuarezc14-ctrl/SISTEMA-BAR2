@@ -1,12 +1,13 @@
 import { CashAuditPanel } from './cash-audit-panel';
 import { DatePipe } from '@angular/common';
-import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { Subscription, finalize } from 'rxjs';
 import { extraerErrorApi } from '../../models/api-error';
 import { CashRegisterStatus } from '../../models/cash-register.model';
 import { ReportCell, ReportData, ReportFilter, ReportFormat, ReportKind } from '../../models/report.model';
+import { BusinessProfileService } from '../../services/business-profile.service';
 import { CashRegisterService } from '../../services/cash-register.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { ReportService } from '../../services/report.service';
@@ -23,20 +24,24 @@ type ReportTab = ReportKind | 'cash-audit';
 export class Reports implements OnInit {
   private readonly api = inject(ReportService);
   private readonly registersApi = inject(CashRegisterService);
+  private readonly businessProfile = inject(BusinessProfileService);
   private readonly notifications = inject(NotificacionService);
   private readonly destroyRef = inject(DestroyRef);
   private request?: Subscription;
   private appliedFilter?: ReportFilter;
 
-  readonly tabs: ReadonlyArray<{ id: ReportTab; label: string }> = [
-    { id: 'cash', label: 'Multicaja' },
-    { id: 'waiter-cash', label: 'Efectivo por mozo' },
-    { id: 'sales', label: 'Ventas y carta' },
-    { id: 'staff', label: 'Personal' },
-    { id: 'admissions', label: 'Reservas y aforo' },
-    { id: 'inventory', label: 'Inventario' },
-    { id: 'cash-audit', label: 'Bitácora de caja' },
-  ];
+  readonly tabs = computed<ReadonlyArray<{ id: ReportTab; label: string }>>(() => {
+    const showWaiterCash = !!this.businessProfile.profile().waiterPersonalShiftEnabled;
+    return [
+      { id: 'cash', label: 'Multicaja' },
+      ...(showWaiterCash ? [{ id: 'waiter-cash' as const, label: 'Efectivo por mozo' }] : []),
+      { id: 'sales', label: 'Ventas y carta' },
+      { id: 'staff', label: 'Personal' },
+      { id: 'admissions', label: 'Reservas y aforo' },
+      { id: 'inventory', label: 'Inventario' },
+      { id: 'cash-audit', label: 'Bitácora de caja' },
+    ];
+  });
 
   readonly presets: ReadonlyArray<{ id: Preset; label: string }> = [
     { id: 'today', label: 'Hoy' },
@@ -65,6 +70,7 @@ export class Reports implements OnInit {
   };
 
   ngOnInit(): void {
+    this.businessProfile.ensureLoaded();
     this.registersApi.list(true).pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
       next: (registers) => this.registers.set(registers),
       error: (error) => this.showError(error, 'No se pudieron cargar las cajas'),

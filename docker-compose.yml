@@ -51,7 +51,7 @@ services:
       APP_ADMIN_PIN: ${APP_ADMIN_PIN:-}
       APP_SEED_DEMO: ${APP_SEED_DEMO:-false}
       APP_SEED_DEMO_EXTRAS: ${APP_SEED_DEMO_EXTRAS:-false}
-      APP_SEED_DEMO_CASHIER: ${APP_SEED_DEMO_CASHIER:-false}
+      APP_SEED_DEMO_CASHIER: ${APP_SEED_DEMO_CASHIER:-true}
       # Directorio persistente de archivos subidos (QRs oficiales y capturas de pago)
       APP_UPLOADS_DIR: /app/uploads
     # Solo accesible desde el propio servidor: el tráfico público entra por Nginx (bar-frontend),

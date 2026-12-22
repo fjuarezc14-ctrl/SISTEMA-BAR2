@@ -534,7 +534,7 @@
           Permitir que los meseros abran su propia caja / turno personal
         </label>
         <small style="display:block;color:var(--texto-secundario);margin-top:0.25rem;">
-          Desactivado (recomendado para 1 sola caja): los meseros solo toman pedidos y liquidan en Caja. Activado: los meseros ven el aviso de turno personal para llevar efectivo propio.
+          Desactivado (recomendado para control estricto Multicaja): los meseros <strong>no pueden cobrar ni manejar dinero</strong>; solo atienden mesas y el cliente paga en Caja. Activado: los meseros pueden abrir turno personal y rendir efectivo en Caja.
         </small>
         <label class="check-habilitar" style="margin:0.75rem 0 0;">
           <input type="checkbox" [ngModel]="!!bf.kitchenEnabled" (ngModelChange)="patchBusinessForm({ kitchenEnabled: $event })" />

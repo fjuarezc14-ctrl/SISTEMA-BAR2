@@ -117,7 +117,7 @@ public class InitialBarData {
 
     private void seedRoles() {
         addRole("ROLE_ADMIN", "Administrador general del bar");
-        addRole("ROLE_MESERO", "Personal de salón y cobro en mesa");
+        addRole("ROLE_MESERO", "Personal de salón y atención en mesas");
         addRole("ROLE_BARTENDER", "Personal de barra y despacho KDS");
         addRole("ROLE_HOST", "Recepción, reservas y control de puerta");
         addRole("ROLE_CAJERO", "Personal de caja y cobros");
@@ -151,7 +151,7 @@ public class InitialBarData {
             addStaff("Lucía Quispe Castro", "mesero2", "mesero123", "2223", "ROLE_MESERO", adminPin);
             addStaff("Rodrigo Paredes León", "bartender1", "barra123", "3333", "ROLE_BARTENDER", adminPin);
             addStaff("Camila Rivas Mendoza", "host1", "host123", "5555", "ROLE_HOST", adminPin);
-            if (env.getProperty("app.seed.demo-cashier", Boolean.class, false)) {
+            if (env.getProperty("app.seed.demo-cashier", Boolean.class, true)) {
                 addStaff("Ana Vega Romero", "cajero1", "caja123", "4444", "ROLE_CAJERO", adminPin);
             }
         }

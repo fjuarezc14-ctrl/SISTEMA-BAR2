@@ -13,6 +13,7 @@ import { QrOrderSummary, TableSession } from '../../models/kiosk.model';
 import { Mesa, MesaDTO } from '../../models/mesa.model';
 import { Pedido } from '../../models/pedido.model';
 import { AuthService } from '../../services/auth.service';
+import { BusinessProfileService } from '../../services/business-profile.service';
 import { MesaService } from '../../services/mesa.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { PedidoService } from '../../services/pedido.service';
@@ -30,6 +31,7 @@ const INTERVALO_VIVO_MS = 8000;
 })
 export class Mesas implements OnInit, OnDestroy {
   protected auth = inject(AuthService);
+  protected businessProfile = inject(BusinessProfileService);
   private mesaService = inject(MesaService);
   private pedidoService = inject(PedidoService);
   private qrOps = inject(QrOperationsService);
@@ -126,13 +128,14 @@ export class Mesas implements OnInit, OnDestroy {
   });
 
   puedeCobrar = computed(() => this.auth.esAdmin() || this.auth.esCajero() ||
-    (this.auth.esMesero() && this.pedidoDetalle()?.usuario?.username === this.auth.sesion()?.username));
+    (this.auth.esMesero() && !!this.businessProfile.profile().waiterPersonalShiftEnabled
+      && this.pedidoDetalle()?.usuario?.username === this.auth.sesion()?.username));
   // El backend solo permite despachar/atender QR a Mesero y Admin (el cajero vería 403 en claim)
   puedeEntregar = computed(() => this.auth.esAdmin() || this.auth.esMesero());
 
   puedeConfirmarCobroQr(order: QrOrderSummary): boolean {
     if (this.auth.esAdmin()) return true;
-    if (!this.auth.esMesero()) return false;
+    if (!this.auth.esMesero() || !this.businessProfile.profile().waiterPersonalShiftEnabled) return false;
     if (!order.assignedWaiterUsername) return true;
     return order.assignedWaiterUsername === this.auth.sesion()?.username;
   }
@@ -159,6 +162,7 @@ export class Mesas implements OnInit, OnDestroy {
   });
 
   ngOnInit(): void {
+    this.businessProfile.ensureLoaded();
     this.cargarMesas();
     if (this.auth.esAdmin()) {
       this.reservationDoorService.listReservationZones()

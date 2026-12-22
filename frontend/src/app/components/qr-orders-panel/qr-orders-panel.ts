@@ -6,6 +6,7 @@ import { forkJoin } from 'rxjs';
 import { extraerErrorApi } from '../../models/api-error';
 import { QrOrderSummary, TableSession, WaiterOption } from '../../models/kiosk.model';
 import { AuthService } from '../../services/auth.service';
+import { BusinessProfileService } from '../../services/business-profile.service';
 import { NotificacionService } from '../../services/notificacion.service';
 import { QrOperationsService } from '../../services/qr-operations.service';
 import { SecureImageService } from '../../services/secure-image.service';
@@ -22,6 +23,7 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   updated = output<void>();
 
   protected auth = inject(AuthService);
+  protected businessProfile = inject(BusinessProfileService);
   private qrOps = inject(QrOperationsService);
   private secureImage = inject(SecureImageService);
   private notif = inject(NotificacionService);
@@ -115,11 +117,16 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   canClaimTable = computed(() => this.auth.esMesero() || this.auth.esAdmin());
 
   canOperateCashOrder(order: QrOrderSummary): boolean {
-    if (this.auth.esAdmin()) return true;
-    if (!this.auth.esMesero()) return false;
+    if (this.auth.esAdmin() || this.auth.esCajero()) return true;
+    if (!this.auth.esMesero() || !this.businessProfile.profile().waiterPersonalShiftEnabled) return false;
     // Híbrido: sin mozo asignado cualquiera cobra en 1 clic; con mozo asignado solo el propietario
     if (!order.assignedWaiterUsername) return true;
     return order.assignedWaiterUsername === this.auth.sesion()?.username;
+  }
+
+  canVerifyOrRejectQr(): boolean {
+    return this.auth.esAdmin() || this.auth.esCajero()
+      || (this.auth.esMesero() && !!this.businessProfile.profile().waiterPersonalShiftEnabled);
   }
 
   isLockedByOtherWaiter(order: QrOrderSummary): boolean {
@@ -137,10 +144,11 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   visibleOrders = computed(() => {
     const list = this.orders();
     if (this.mode() === 'CASHIER') {
+      const cashierCanCollectWaiterCash = this.auth.esAdmin() || this.auth.esCajero();
       return list.filter(
         (o) =>
           o.paymentStatus === 'PENDING_DIGITAL_VERIFY' ||
-          (this.auth.esAdmin() && o.paymentStatus === 'PENDING_WAITER_CASH') ||
+          (cashierCanCollectWaiterCash && o.paymentStatus === 'PENDING_WAITER_CASH') ||
             o.paymentStatus === 'COLLECTED_BY_WAITER'
       );
     }
@@ -148,6 +156,7 @@ export class QrOrdersPanel implements OnInit, OnDestroy {
   });
 
   ngOnInit(): void {
+    this.businessProfile.ensureLoaded();
     this.refresh();
     this.pollTimer = setInterval(() => {
       if (document.visibilityState === 'visible') {

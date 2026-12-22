@@ -67,7 +67,7 @@ public class QrOrderController {
     }
 
     @PostMapping("/{id}/collect-cash")
-    @PreAuthorize("hasAnyRole('ADMIN', 'MESERO')")
+    @PreAuthorize("hasAnyRole('ADMIN', 'MESERO', 'CAJERO')")
     public ResponseEntity<QrOrderSummaryResponse> collectCash(
             @PathVariable Integer id,
             Authentication authentication) {

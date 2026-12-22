@@ -5,6 +5,7 @@ import { adminGuard } from './guards/admin-guard';
 import { authGuard } from './guards/auth-guard';
 import { roleGuard } from './guards/role-guard';
 import { seccionValida } from './guards/seccion-guard';
+import { waiterCashGuard } from './guards/waiter-cash.guard';
 import { Login } from './pages/login/login';
 import { Mesas } from './pages/mesas/mesas';
 import { Barra } from './pages/barra/barra';
@@ -68,7 +69,11 @@ export const routes: Routes = [
     component: CajaShell,
     canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO', 'ROLE_MESERO'])],
     children: [
-      { path: '', loadComponent: () => import('./pages/caja/caja').then((m) => m.Caja) },
+      {
+        path: '',
+        canActivate: [waiterCashGuard],
+        loadComponent: () => import('./pages/caja/caja').then((m) => m.Caja),
+      },
       {
         path: 'pedidos',
         canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO', 'ROLE_CAJERO'])],
@@ -76,7 +81,7 @@ export const routes: Routes = [
       },
       {
         path: 'mi-turno',
-        canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO'])],
+        canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_MESERO']), waiterCashGuard],
         loadComponent: () => import('./pages/waiter-shift/waiter-shift').then((m) => m.WaiterShiftPage),
       },
       { path: 'comprobantes', canActivate: [roleGuard(['ROLE_ADMIN', 'ROLE_CAJERO'])], component: CajaComprobantes },

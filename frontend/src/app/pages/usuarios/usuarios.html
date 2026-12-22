@@ -214,6 +214,11 @@
         <option value="ROLE_ADMIN">Administrador (Control Total)</option>
       </select>
 
+      @if (nuevoUsuario().rol === 'ROLE_MESERO') {
+        <small style="display:block;margin-top:0.4rem;color:var(--texto-secundario);">
+          Nota: Mientras la opción de turno personal de mesero esté desactivada en Configuración, los meseros no podrán cobrar ni manejar efectivo aunque se les marque el módulo Caja.
+        </small>
+      }
       @if (nuevoUsuario().rol !== 'ROLE_ADMIN') {
         <div style="margin-top:0.85rem;">
           <span style="display:block;font-size:0.85rem;font-weight:600;margin-bottom:0.4rem;">Módulos permitidos:</span>
@@ -254,6 +259,11 @@
         <option value="ROLE_ADMIN">Administrador</option>
       </select>
 
+      @if (editRol() === 'ROLE_MESERO') {
+        <small style="display:block;margin-top:0.4rem;color:var(--texto-secundario);">
+          Nota: Mientras la opción de turno personal de mesero esté desactivada en Configuración, los meseros no podrán cobrar ni manejar efectivo aunque se les marque el módulo Caja.
+        </small>
+      }
       @if (editRol() !== 'ROLE_ADMIN') {
         <div style="margin-top:0.85rem;">
           <span style="display:block;font-size:0.85rem;font-weight:600;margin-bottom:0.4rem;">Módulos permitidos:</span>

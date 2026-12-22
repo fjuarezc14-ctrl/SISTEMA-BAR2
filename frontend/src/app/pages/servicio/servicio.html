@@ -5,7 +5,9 @@
     <div>
       <h2>Tablero de Servicio</h2>
       <p class="servicio-subtitulo">
-        Flujo en vivo: Tomar mesa → Cobrar en POS → Recoger en barra → Entregar en mesa
+        {{ puedeCobrarEnServicio()
+          ? 'Flujo en vivo: Tomar mesa → Cobrar en POS → Recoger en barra → Entregar en mesa'
+          : 'Flujo en vivo: Tomar mesa → Recoger en barra → Entregar en mesa (el cliente paga en Caja)' }}
       </p>
     </div>
 
@@ -110,9 +112,13 @@
               }
             </ul>
             <div class="card-acciones">
-              <button type="button" class="btn-cobrar" (click)="cobrarEnPos(q)">
-                💵 Cobrar en POS
-              </button>
+              @if (puedeCobrarEnServicio()) {
+                <button type="button" class="btn-cobrar" (click)="cobrarEnPos(q)">
+                  💵 Cobrar en POS
+                </button>
+              } @else {
+                <span class="tag tag-espera">⏳ Paga en Caja</span>
+              }
             </div>
           </div>
         }

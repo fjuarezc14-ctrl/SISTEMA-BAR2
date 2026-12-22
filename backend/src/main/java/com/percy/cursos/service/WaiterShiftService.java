@@ -64,14 +64,24 @@ public class WaiterShiftService {
         this.businessProfiles = businessProfiles;
     }
 
+    public boolean isWaiterPersonalShiftEnabled() {
+        if (businessProfiles == null) {
+            return true;
+        }
+        return businessProfiles.findById(BusinessProfile.SINGLETON_ID)
+                .map(bp -> Boolean.TRUE.equals(bp.getWaiterPersonalShiftEnabled()))
+                .orElse(false);
+    }
+
+    public void requireWaiterCashAllowed(Usuario operator) {
+        if (operator != null && "ROLE_MESERO".equals(operator.getRol()) && !isWaiterPersonalShiftEnabled()) {
+            throw new AccessDeniedException("Los meseros no tienen permiso para cobrar; el cliente debe pagar en Caja.");
+        }
+    }
+
     public WaiterShiftResponse.Shift open(Usuario waiter, WaiterShiftRequests.Open request) {
-        if (businessProfiles != null) {
-            boolean enabled = businessProfiles.findById(BusinessProfile.SINGLETON_ID)
-                    .map(bp -> Boolean.TRUE.equals(bp.getWaiterPersonalShiftEnabled()))
-                    .orElse(false);
-            if (!enabled) {
-                throw new ConflictException("Los turnos personales de mozo están desactivados en la configuración del negocio.");
-            }
+        if (!isWaiterPersonalShiftEnabled()) {
+            throw new ConflictException("Los turnos personales de mozo están desactivados en la configuración del negocio.");
         }
         BigDecimal openingFloat = request.openingFloat() == null ? BigDecimal.ZERO : request.openingFloat();
         String denominations = validateCount(openingFloat, request.denominations());
@@ -94,6 +104,7 @@ public class WaiterShiftService {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public TurnoCaja paymentShift(Usuario operator) {
+        requireWaiterCashAllowed(operator);
         if (!"ROLE_MESERO".equals(operator.getRol())) {
             var physical = cashShifts.findOpenShiftForUserForUpdate(operator);
             if (physical.isPresent()) return physical.get();

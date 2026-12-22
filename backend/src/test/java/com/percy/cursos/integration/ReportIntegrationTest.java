@@ -90,9 +90,17 @@ class ReportIntegrationTest {
         mvc.perform(report("cash", admin).param("cashRegisterId", register.getId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.metrics[0].value").value(25))
-                .andExpect(jsonPath("$.sections[0].rows[0][3]").value(25))
-                .andExpect(jsonPath("$.sections[2].columns[7].label").value("Diferencia de apertura"))
-                .andExpect(jsonPath("$.sections[2].rows[0][7]").value(-10));
+                .andExpect(jsonPath("$.sections[0].rows[0][1]").value(register.getName()))
+                .andExpect(jsonPath("$.sections[0].rows[0][2]").value(1))
+                .andExpect(jsonPath("$.sections[0].rows[0][3]").value(1))
+                .andExpect(jsonPath("$.sections[0].rows[0][6]").value(25))
+                .andExpect(jsonPath("$.sections[0].rows[0][9]").value(25))
+                .andExpect(jsonPath("$.sections[0].rows[1][0]").value("TOTAL GENERAL"))
+                .andExpect(jsonPath("$.sections[0].rows[1][9]").value(25))
+                .andExpect(jsonPath("$.sections[2].columns[7].label").value("Total vendido"))
+                .andExpect(jsonPath("$.sections[2].rows[0][7]").value(25))
+                .andExpect(jsonPath("$.sections[2].columns[9].label").value("Diferencia de apertura"))
+                .andExpect(jsonPath("$.sections[2].rows[0][9]").value(-10));
         mvc.perform(report("cash", admin).param("cashRegisterId", otherRegister.getId().toString()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.metrics[0].value").value(0));

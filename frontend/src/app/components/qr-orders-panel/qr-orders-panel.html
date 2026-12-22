@@ -108,13 +108,17 @@
                 <button type="button" class="btn-sm" (click)="openReceipt(o)">🖼 Ver Captura</button>
               }
               @if (o.paymentStatus === 'PENDING_DIGITAL_VERIFY') {
-                <button type="button" class="btn-exito btn-sm"
-                  [disabled]="busyId() === o.qrPaymentId || (auth.esMesero() && !cashCollectionEnabled())" (click)="verifyDigital(o)">
-                  ✓ Confirmar Pago
-                </button>
-                <button type="button" class="btn-peligro btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="openReject(o)">
-                  ✕ Rechazar
-                </button>
+                @if (canVerifyOrRejectQr()) {
+                  <button type="button" class="btn-exito btn-sm"
+                    [disabled]="busyId() === o.qrPaymentId || (auth.esMesero() && !cashCollectionEnabled())" (click)="verifyDigital(o)">
+                    ✓ Confirmar Pago
+                  </button>
+                  <button type="button" class="btn-peligro btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="openReject(o)">
+                    ✕ Rechazar
+                  </button>
+                } @else {
+                  <span class="qr-chip-waiter">⏳ Verifica Caja</span>
+                }
               }
               @if (o.paymentStatus === 'PENDING_WAITER_CASH' && canOperateCashOrder(o)) {
                 <button type="button" class="btn-primario btn-sm"
@@ -128,6 +132,8 @@
                 <button type="button" class="btn-peligro btn-sm" [disabled]="busyId() === o.qrPaymentId" (click)="openReject(o)">
                   ✕ Rechazar
                 </button>
+              } @else if (o.paymentStatus === 'PENDING_WAITER_CASH' && auth.esMesero() && !businessProfile.profile().waiterPersonalShiftEnabled) {
+                <span class="qr-chip-waiter">⏳ Paga en Caja</span>
               } @else if (o.paymentStatus === 'PENDING_WAITER_CASH' && isLockedByOtherWaiter(o)) {
                 <span class="qr-chip-waiter">🔒 Atiende {{ o.assignedWaiterName }}</span>
               }

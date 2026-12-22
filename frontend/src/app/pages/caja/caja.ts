@@ -58,7 +58,7 @@ const PATRON_RUC = /^(10|15|17|20)\d{9}$/;
 export class Caja implements OnInit, OnDestroy {
   protected auth = inject(AuthService);
   private cajaService = inject(CajaService);
-  private businessProfile = inject(BusinessProfileService);
+  protected businessProfile = inject(BusinessProfileService);
   private waiterShiftService = inject(WaiterShiftService);
   private cashRegisterService = inject(CashRegisterService);
   private ventaService = inject(VentaService);

@@ -11,9 +11,17 @@
         }
       </p>
     </div>
-    <button type="button" class="btn btn-secundario" [disabled]="loading()" (click)="load()">
-      {{ loading() ? 'Actualizando...' : '🔄 Actualizar' }}
-    </button>
+    <div style="display:flex;flex-wrap:wrap;gap:0.5rem;align-items:center;">
+      <button type="button" class="btn btn-secundario" [disabled]="!summary() || exporting() !== null" (click)="exportReport('xlsx')">
+        {{ exporting() === 'xlsx-all' ? 'Preparando Excel…' : '📊 Exportar Excel' }}
+      </button>
+      <button type="button" class="btn btn-secundario" [disabled]="!summary() || exporting() !== null" (click)="exportReport('pdf')">
+        {{ exporting() === 'pdf-all' ? 'Preparando PDF…' : '📄 Exportar PDF' }}
+      </button>
+      <button type="button" class="btn btn-secundario" [disabled]="loading()" (click)="load()">
+        {{ loading() ? 'Actualizando...' : '🔄 Actualizar' }}
+      </button>
+    </div>
   </div>
 
   <!-- Filtros de rango -->
@@ -56,6 +64,7 @@
       </article>
     </section>
 
+    @if (showWaiterSections()) {
     <section class="tarjeta-caja" aria-labelledby="waiter-cash-title">
       <h3 id="waiter-cash-title">Efectivo en manos de mozos</h3>
       <p>Saldo calculado para turnos abiertos y efectivo contado para turnos pendientes de rendición.</p>
@@ -104,6 +113,7 @@
         <p>No hubo rendiciones recibidas en el periodo.</p>
       }
     </section>
+    }
 
     <!-- Cajas con movimiento -->
     @if (registersWithActivity().length === 0) {
@@ -148,6 +158,14 @@
             <button type="button" class="btn-secundario btn-sm" (click)="toggleRegister(r.registerId)"
                     [attr.aria-expanded]="expandedRegisterId() === r.registerId">
               {{ expandedRegisterId() === r.registerId ? 'Ocultar turnos' : 'Ver ' + r.shiftsCount + (r.shiftsCount === 1 ? ' turno' : ' turnos') }}
+            </button>
+            <button type="button" class="btn-secundario btn-sm" [disabled]="exporting() !== null"
+                    (click)="exportReport('xlsx', r.registerId, r.code)" [title]="'Exportar Excel de ' + r.code">
+              {{ exporting() === 'xlsx-' + r.registerId ? '…' : '📊 Excel' }}
+            </button>
+            <button type="button" class="btn-secundario btn-sm" [disabled]="exporting() !== null"
+                    (click)="exportReport('pdf', r.registerId, r.code)" [title]="'Exportar PDF de ' + r.code">
+              {{ exporting() === 'pdf-' + r.registerId ? '…' : '📄 PDF' }}
             </button>
             @if (r.status === 'OPEN') {
               <button type="button" class="btn-peligro btn-sm" (click)="startClosing(r)">🔒 Cerrar turno</button>
